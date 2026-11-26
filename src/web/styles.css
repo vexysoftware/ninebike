@@ -210,3 +210,28 @@ details.more summary { cursor: pointer; font-size: var(--text-sm); font-weight: 
 .offer-preview { white-space: pre-wrap; font-family: inherit; background: var(--surface-2, var(--bg)); border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin: 0; line-height: 1.5; }
 .stat-link { text-decoration: none; color: inherit; transition: border-color .15s; }
 .stat-link:hover { border-color: var(--accent, var(--line)); }
+
+/* ---------------------------------------------------------------- cupom térmico (não fiscal) */
+.receipt-screen { min-height: 100vh; background: #e9e9e6; padding: 24px 12px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.receipt-actions { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.receipt { background: #fff; color: #000; font: 12px/1.35 "Courier New", ui-monospace, monospace; padding: 4mm 3mm; box-shadow: 0 2px 12px rgba(0,0,0,.15); }
+.receipt.w80 { width: 80mm; }
+.receipt.w58 { width: 58mm; font-size: 10.5px; }
+.receipt hr { border: 0; border-top: 1px dashed #000; margin: 6px 0; }
+.receipt .c { text-align: center; }
+.receipt .b { font-weight: 700; }
+.receipt .big { font-size: 1.25em; }
+.receipt .sm { font-size: .85em; }
+.receipt .row { display: flex; justify-content: space-between; gap: 8px; }
+.receipt .row span:last-child { white-space: nowrap; }
+.receipt .item { margin-bottom: 3px; white-space: pre-wrap; }
+@page w80 { size: 80mm auto; margin: 0; }
+@page w58 { size: 58mm auto; margin: 0; }
+@media print {
+  html, body { background: #fff !important; }
+  .no-print { display: none !important; }
+  .receipt-screen { padding: 0; background: #fff; min-height: 0; display: block; }
+  .receipt { box-shadow: none; padding: 2mm 2mm 6mm; }
+  .receipt.w80 { page: w80; }
+  .receipt.w58 { page: w58; }
+}

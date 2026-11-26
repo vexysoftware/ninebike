@@ -496,6 +496,15 @@ route('GET', '/api/v1/reports/ai', async (c) => ok(c, await q(c, 'ai_report', [r
 route('POST', '/api/v1/admin/ai-commission-rules', async (c) => command(c, 'ai_commission.rule', 'ai_commission_rule_create', [await body(c, S.aiCommissionRule)], 201));
 route('POST', '/api/v1/ai-attributions/{id}/removal', async (c) => command(c, 'ai_attribution.remove', 'ai_attribution_remove', [c.params.id, await body(c, S.reasonOnly)]));
 
+// ---------------------------------------------------------------- loja e cupom
+route('GET', '/api/v1/store', async (c) => ok(c, await q(c, 'store_get')));
+route('PATCH', '/api/v1/admin/store', async (c) => {
+  const p = await body(c, S.storeUpdate);
+  if (p.paper_width_mm !== 58 && p.paper_width_mm !== 80) throw fieldError('paper_width_mm', 'must_be_58_or_80');
+  return command(c, 'store.update', 'store_update', [p]);
+});
+route('GET', '/api/v1/orders/{id}/receipt', async (c) => ok(c, await q(c, 'order_receipt_print', [c.params.id])));
+
 // ---------------------------------------------------------------- venda rápida e caixa do dia
 route('POST', '/api/v1/quick-sales', async (c) => command(c, 'sale.quick', 'quick_sale', [await body(c, S.quickSale)], 201));
 route('POST', '/api/v1/orders/{id}/receipts', async (c) => command(c, 'order.receive', 'order_receive', [c.params.id, await body(c, S.orderReceive)], 201));

@@ -8,6 +8,7 @@ import { MfaPrompt } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
 import { AgentKeysCard, WebhooksCard } from './Commissions';
 import { FollowupsCard } from './SalesKit';
+import { StoreCard } from './Receipt';
 
 export function HomePage() {
   const { session } = useSession();
@@ -193,6 +194,7 @@ export function SettingsPage() {
           )}
         </section>
       </div>
+      <StoreCard />
       <PolicyCard />
       <FiscalSettingsCard />
       <AgentKeysCard />

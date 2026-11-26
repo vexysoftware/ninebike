@@ -17,6 +17,7 @@ import { FinancePage } from './pages/Finance';
 import { AIResultsPage, VisitsPage } from './pages/AI';
 import { ImportPage } from './pages/Import';
 import { CashPage, QuickSalePage } from './pages/Cash';
+import { ReceiptPage } from './pages/Receipt';
 import { OrderPage, QuoteEditorPage, QuotePage, SalesPage } from './pages/Sales';
 
 function RequireSession({ children, permission }: { children: ReactNode; permission?: string }) {
@@ -36,6 +37,7 @@ createRoot(document.getElementById('root')!).render(
           <Routes>
             <Route path="/" element={<Navigate to="/app" replace />} />
             <Route path="/app/entrar" element={<LoginPage />} />
+            <Route path="/app/vendas/:id/cupom" element={<RequireSession><ReceiptPage /></RequireSession>} />
             <Route path="/app" element={<RequireSession><Shell /></RequireSession>}>
               <Route index element={<HomePage />} />
               <Route path="pipeline" element={<PipelinePage />} />

@@ -139,7 +139,7 @@ export function QuotePage() {
       </PageHead>
       {d.expired && d.state === 'DRAFT' && <div className="alert alert-warn">Proposta vencida. Faça uma revisão para renovar a validade.</div>}
       <div className="table-wrap"><table className="table">
-        <thead><tr><th>Item</th><th className="num">Qtd.</th><th className="num">Preço</th><th className="num">Desconto</th><th className="num">Total</th></tr></thead>
+        <thead><tr><th>Item</th><th className="num">Qtd.</th><th className="num">Preço</th><th className="num">Desconto</th><th className="num">Total</th><th /></tr></thead>
         <tbody>{d.items.map((i) => <tr key={i.id}><td>{i.description}</td><td className="num">{i.quantity}</td><td className="num">{formatCents(i.unit_price_cents)}</td><td className="num">{i.discount_cents === '0' ? '—' : formatCents(i.discount_cents)}</td><td className="num">{formatCents(i.line_total_cents)}</td></tr>)}
           {d.freight_cents !== '0' && <tr><td colSpan={4}>Frete</td><td className="num">{formatCents(d.freight_cents)}</td></tr>}
           <tr><td colSpan={4}><strong>Total</strong></td><td className="num"><strong>{formatCents(d.total_cents)}</strong></td></tr></tbody>
@@ -197,25 +197,56 @@ export function SalesPage() {
   const [period, setPeriod] = useState({ from: '', to: '' });
   const qs = new URLSearchParams({ limit: '50', ...(cursor ? { cursor } : {}), ...(period.from ? { from: period.from } : {}), ...(period.to ? { to: period.to } : {}) });
   const list = useLoad(() => fetchOrders(`/api/v1/orders?${qs}`), [qs.toString()]);
+  const nav = useNavigate();
+  const cmd = useCommand();
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [model, setModel] = useState<'65' | '55'>('65');
+  const [progress, setProgress] = useState<string | null>(null);
+  const selectable = (o: Order) => o.commercial_state !== 'CANCELLED' && o.fiscal_state === 'NOT_PREPARED';
+  async function emitSelected() {
+    const ids = [...sel]; let okN = 0; const fail: string[] = [];
+    for (const [i, id] of ids.entries()) {
+      setProgress(`Gerando nota ${i + 1} de ${ids.length}…`);
+      const o = list.data?.data.find((x) => x.id === id);
+      const r = await cmd.run('POST', '/api/v1/fiscal-documents', { order_id: id, model }, { quiet: true });
+      if (r) okN++; else fail.push(`#${o?.display_number}`);
+    }
+    setProgress(null); setSel(new Set()); list.reload();
+    if (fail.length) window.alert(`${okN} nota(s) gerada(s). Não foi possível gerar: ${fail.join(', ')}.`);
+    if (okN) nav('/app/notas');
+  }
   return (
     <>
-      <PageHead title="Registro de vendas" subtitle={session?.profile === 'OWNER' ? 'Todas as vendas da loja.' : 'Suas vendas.'} />
+      <PageHead title="Registro de vendas"><Link className="btn btn-primary" to="/app/venda-rapida">Venda rápida</Link></PageHead>
       <div className="toolbar">
         <Field label="De">{(p) => <input {...p} type="date" className="input" value={period.from} onChange={(e) => { setCursor(null); setPeriod({ ...period, from: e.target.value }); }} />}</Field>
         <Field label="Até (exclusive)">{(p) => <input {...p} type="date" className="input" value={period.to} onChange={(e) => { setCursor(null); setPeriod({ ...period, to: e.target.value }); }} />}</Field>
       </div>
       {list.data && <div className="stats"><div className="stat"><div className="k">Pedidos (sem cancelados)</div><div className="v">{list.data.totals.count}</div></div>
         <div className="stat"><div className="k">Valor vendido</div><div className="v">{formatCents(list.data.totals.total_cents)}</div></div></div>}
+      {sel.size > 0 && (
+        <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', top: 8, zIndex: 5 }}>
+          <strong>{sel.size} venda(s) selecionada(s)</strong>
+          <select className="input" style={{ width: 'auto' }} aria-label="Modelo da nota" value={model} onChange={(e) => setModel(e.target.value as '65' | '55')}>
+            <option value="65">NFC-e (consumidor, balcão)</option><option value="55">NF-e (com endereço / empresa)</option></select>
+          <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void emitSelected()}>{progress ?? 'Emitir nota'}</button>
+          <button className="btn btn-ghost" onClick={() => setSel(new Set())}>Limpar</button>
+          <span className="subtle">Gera o rascunho de cada nota para revisão e aprovação.</span>
+        </div>)}
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? <Empty title="Nenhuma venda no período." /> : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Nº</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Pedido</th><th>Pagamento</th><th>Nota</th><th className="num">Total</th></tr></thead>
+          <thead><tr><th><input type="checkbox" aria-label="Selecionar todas sem nota" checked={list.data.data.filter(selectable).length > 0 && list.data.data.filter(selectable).every((o) => sel.has(o.id))}
+            onChange={(e) => setSel(e.target.checked ? new Set(list.data!.data.filter(selectable).map((o) => o.id)) : new Set())} /></th><th>Nº</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Pedido</th><th>Pagamento</th><th>Nota</th><th className="num">Total</th></tr></thead>
           <tbody>{list.data.data.map((o) => (
-            <tr key={o.id}><td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link></td><td className="subtle">{formatInstant(o.confirmed_at)}</td>
+            <tr key={o.id}><td>{selectable(o) && <input type="checkbox" aria-label={`Selecionar venda ${o.display_number}`} checked={sel.has(o.id)}
+              onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
+              <td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link></td><td className="subtle">{formatInstant(o.confirmed_at)}</td>
               <td>{o.customer.name}</td><td>{o.seller.name}</td>
               <td><Status tone={STATE[o.commercial_state]?.[1] ?? 'neutral'}>{STATE[o.commercial_state]?.[0] ?? o.commercial_state}</Status></td>
               <td><Status tone={o.coverage_state === 'FULL_CONFIRMED' ? 'ok' : 'warn'}>{COVERAGE[o.coverage_state] ?? o.coverage_state}</Status></td>
               <td><Status tone={o.fiscal_state === 'AUTHORIZED_EXTERNAL' ? 'ok' : 'neutral'}>{FISCAL[o.fiscal_state]}</Status></td>
-              <td className="num">{formatCents(o.total_cents)}</td></tr>))}</tbody>
+              <td className="num">{formatCents(o.total_cents)}</td>
+              <td><Link className="btn btn-ghost btn-sm" to={`/app/vendas/${o.id}/cupom`}>Cupom</Link></td></tr>))}</tbody>
         </table></div>
       )}
       {list.data?.page.has_more && <button className="btn" onClick={() => setCursor(list.data!.page.next_cursor)}>Próxima página</button>}
@@ -245,6 +276,7 @@ export function OrderPage() {
     <>
       <PageHead title={`Pedido #${d.display_number}`} subtitle={`${formatInstant(d.confirmed_at)} · ${d.seller.name}`}>
         <Status tone={STATE[d.commercial_state]?.[1] ?? 'neutral'}>{STATE[d.commercial_state]?.[0]}</Status>
+        <Link className="btn" to={`/app/vendas/${d.id}/cupom`}>Cupom</Link>
         <Link className="btn" to={`/app/propostas/${d.quote_id}`}>Proposta</Link>
         {d.commercial_state === 'CONFIRMED' && <button className="btn btn-primary" disabled={cmd.busy} onClick={async () => {
           let existing: string | undefined;

@@ -45,7 +45,7 @@ export function QuickSalePage() {
       ...(toCents(freight) !== '0' ? { freight_cents: toCents(freight) } : {}),
       payments: pays.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
     const r = await cmd.run<{ id: string; display_number: number }>('POST', '/api/v1/quick-sales', body, { success: 'Venda registrada.' });
-    if (r) nav(`/app/vendas/${r.id}`);
+    if (r) nav(`/app/vendas/${r.id}/cupom?auto=1`);
   }
 
   return (
