@@ -8,23 +8,19 @@
     "directory": "dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api/*", "/public/v1/*", "/agent/v1/*"]
+    "run_worker_first": ["/api/*", "/public/v1/*", "/agent/v1/*", "/health"]
   },
   "observability": { "enabled": true },
   "triggers": { "crons": ["*/5 * * * *"] },
   // Ambiente local: banco PostgreSQL local; segredos de dev em .dev.vars (fora do Git).
   "vars": { "ENVIRONMENT": "local", "APP_ORIGIN": "http://localhost:5173" },
   "env": {
-    "staging": {
-      "name": "ninebike-os-staging",
-      "vars": { "ENVIRONMENT": "staging", "APP_ORIGIN": "https://REPLACE-staging-domain" },
-      // Preencher com o ID do Hyperdrive do projeto Supabase de staging (papel ninebike_api).
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_STAGING_HYPERDRIVE_ID" }]
-    },
+    // Produção no Cloudflare (plano grátis permite uso comercial). Sem Hyperdrive: conecta ao pooler do Supabase
+    // com o papel restrito ninebike_api. Segredos (wrangler secret / painel): POSTGRES_URL, NINEBIKE_API_DB_PASSWORD,
+    // SUPABASE_JWT_SECRET, SUPABASE_SERVICE_ROLE_KEY. APP_ORIGIN vazio = usa o domínio da própria requisição.
     "production": {
-      "name": "ninebike-os",
-      "vars": { "ENVIRONMENT": "production", "APP_ORIGIN": "https://REPLACE-production-domain" },
-      "hyperdrive": [{ "binding": "HYPERDRIVE", "id": "REPLACE_PRODUCTION_HYPERDRIVE_ID" }]
+      "name": "ninebike",
+      "vars": { "ENVIRONMENT": "production", "APP_ORIGIN": "", "SUPABASE_URL": "https://jsmafmdypncntufapjrn.supabase.co" }
     }
   }
 }

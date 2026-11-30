@@ -45,3 +45,19 @@ export function buildDeps(env: RuntimeEnv, conn: string): { deps: AppDeps; close
   };
   return { deps, close: async () => { await Promise.all([sql.end({ timeout: 5 }), adminSql?.end({ timeout: 5 })]); } };
 }
+
+/** Conexão do backend com o papel restrito ninebike_api pelo pooler do Supabase (transaction mode). */
+export function apiDatabaseUrl(e: Record<string, string | undefined>): string | undefined {
+  if (e.DATABASE_URL) return e.DATABASE_URL;
+  const base = e.POSTGRES_URL; // postgres://postgres.<ref>:<senha>@aws-...pooler.supabase.com:6543/postgres
+  const pw = e.NINEBIKE_API_DB_PASSWORD;
+  if (!base || !pw) return undefined;
+  const u = new URL(base);
+  const ref = decodeURIComponent(u.username).split('.')[1];
+  u.username = ref ? `ninebike_api.${ref}` : 'ninebike_api';
+  u.password = encodeURIComponent(pw);
+  u.searchParams.delete('supa');
+  u.searchParams.set('sslmode', 'require');
+  return u.toString();
+}
+

@@ -1,0 +1,46 @@
+# Backup diário gratuito do banco (Supabase) no GitHub Actions.
+# O arquivo sai CRIPTOGRAFADO (AES-256, gpg) porque contém dados de clientes; fica 90 dias como artefato da execução.
+# Segredos do repositório (Settings → Secrets and variables → Actions):
+#   SUPABASE_DB_URL      conexão do Supabase em "Session pooler" (porta 5432), usuário postgres.<ref>
+#   BACKUP_PASSPHRASE    senha longa para criptografar/abrir o backup (guarde fora do GitHub!)
+name: backup-banco
+on:
+  schedule:
+    - cron: '17 6 * * *' # 03:17 em São Paulo
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Conferir segredos
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$DB" ] || [ -z "$PASS" ]; then echo "::error::Configure SUPABASE_DB_URL e BACKUP_PASSPHRASE nos secrets do repositório."; exit 1; fi
+      - name: Dump (pg_dump 17) e criptografia
+        env:
+          DB: ${{ secrets.SUPABASE_DB_URL }}
+          PASS: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          STAMP=$(date -u +%Y-%m-%d)
+          docker run --rm -e DB -v "$PWD:/out" postgres:17 bash -c '
+            pg_dump "$DB" --no-owner --no-privileges --format=custom \
+              --schema=identity --schema=audit --schema=integrations --schema=crm --schema=inventory \
+              --schema=sales --schema=finance --schema=fiscal --schema=api --file=/out/ninebike.dump
+            pg_dump "$DB" --no-owner --no-privileges --table=public.ninebike_migrations --format=custom --file=/out/migrations.dump
+            pg_dump "$DB" --data-only --table=auth.users --format=custom --file=/out/auth-users.dump'
+          tar -cf "ninebike-$STAMP.tar" ninebike.dump migrations.dump auth-users.dump
+          gpg --batch --yes --pinentry-mode loopback --passphrase "$PASS" --symmetric --cipher-algo AES256 -o "ninebike-$STAMP.tar.gpg" "ninebike-$STAMP.tar"
+          rm -f ninebike.dump migrations.dump auth-users.dump "ninebike-$STAMP.tar"
+          ls -lh ninebike-*.tar.gpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: backup-ninebike
+          path: ninebike-*.tar.gpg
+          retention-days: 90
+          if-no-files-found: error
