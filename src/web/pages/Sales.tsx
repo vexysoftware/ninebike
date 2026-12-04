@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError, accessToken, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatDateOnly, formatInstant, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, formatCents, formatDateOnly, formatInstant, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
 
@@ -217,15 +217,15 @@ export function SalesPage() {
   }
   return (
     <>
-      <PageHead title="Registro de vendas"><Link className="btn btn-primary" to="/app/venda-rapida">Venda rápida</Link></PageHead>
-      <div className="toolbar">
-        <Field label="De">{(p) => <input {...p} type="date" className="input" value={period.from} onChange={(e) => { setCursor(null); setPeriod({ ...period, from: e.target.value }); }} />}</Field>
-        <Field label="Até (exclusive)">{(p) => <input {...p} type="date" className="input" value={period.to} onChange={(e) => { setCursor(null); setPeriod({ ...period, to: e.target.value }); }} />}</Field>
+      <PageHead title="Vendas" subtitle="Pedidos confirmados, pagamento e nota de cada venda."><Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link></PageHead>
+      <div className="filters">
+        <PeriodFilter allowAll value={period} onChange={(p) => { setCursor(null); setPeriod(p); }} />
       </div>
-      {list.data && <div className="stats"><div className="stat"><div className="k">Pedidos (sem cancelados)</div><div className="v">{list.data.totals.count}</div></div>
-        <div className="stat"><div className="k">Valor vendido</div><div className="v">{formatCents(list.data.totals.total_cents)}</div></div></div>}
+      {list.data && <div className="stats">
+        <div className="stat"><div className="k"><Icon name="cart" />Pedidos</div><div className="v">{list.data.totals.count}</div><div className="subtle">Sem os cancelados</div></div>
+        <div className="stat"><div className="k"><Icon name="money" />Valor vendido</div><div className="v">{formatCents(list.data.totals.total_cents)}</div><div className="subtle">Total dos pedidos no período</div></div></div>}
       {sel.size > 0 && (
-        <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', top: 8, zIndex: 5 }}>
+        <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', top: 68, zIndex: 4 }}>
           <strong>{sel.size} venda(s) selecionada(s)</strong>
           <Select className="input" style={{ width: 'auto' }} aria-label="Modelo da nota" value={model} onChange={(e) => setModel(e.target.value as '65' | '55')}>
             <option value="65">NFC-e (consumidor, balcão)</option><option value="55">NF-e (com endereço / empresa)</option></Select>
@@ -236,20 +236,20 @@ export function SalesPage() {
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? <Empty title="Nenhuma venda no período." /> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th><input type="checkbox" aria-label="Selecionar todas sem nota" checked={list.data.data.filter(selectable).length > 0 && list.data.data.filter(selectable).every((o) => sel.has(o.id))}
-            onChange={(e) => setSel(e.target.checked ? new Set(list.data!.data.filter(selectable).map((o) => o.id)) : new Set())} /></th><th>Nº</th><th>Data</th><th>Cliente</th><th>Vendedor</th><th>Pedido</th><th>Pagamento</th><th>Nota</th><th className="num">Total</th></tr></thead>
+            onChange={(e) => setSel(e.target.checked ? new Set(list.data!.data.filter(selectable).map((o) => o.id)) : new Set())} /></th><th>Pedido</th><th>Cliente</th><th>Situação</th><th>Pagamento</th><th>Nota</th><th className="num">Total</th><th><span className="visually-hidden">Cupom</span></th></tr></thead>
           <tbody>{list.data.data.map((o) => (
             <tr key={o.id}><td>{selectable(o) && <input type="checkbox" aria-label={`Selecionar venda ${o.display_number}`} checked={sel.has(o.id)}
               onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
-              <td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link></td><td className="subtle">{formatInstant(o.confirmed_at)}</td>
-              <td>{o.customer.name}</td><td>{o.seller.name}</td>
+              <td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link><div className="subtle">{formatInstant(o.confirmed_at)}</div></td>
+              <td><div className="cell-flex"><Avatar name={o.customer.name} /><div>{o.customer.name}<div className="subtle">{o.seller.name}</div></div></div></td>
               <td><Status tone={STATE[o.commercial_state]?.[1] ?? 'neutral'}>{STATE[o.commercial_state]?.[0] ?? o.commercial_state}</Status></td>
               <td><Status tone={o.coverage_state === 'FULL_CONFIRMED' ? 'ok' : 'warn'}>{COVERAGE[o.coverage_state] ?? o.coverage_state}</Status></td>
               <td><Status tone={o.fiscal_state === 'AUTHORIZED_EXTERNAL' ? 'ok' : 'neutral'}>{FISCAL[o.fiscal_state]}</Status></td>
               <td className="num">{formatCents(o.total_cents)}</td>
-              <td><Link className="btn btn-ghost btn-sm" to={`/app/vendas/${o.id}/cupom`}>Cupom</Link></td></tr>))}</tbody>
+              <td className="num"><Link className="btn btn-ghost btn-sm icon-btn" title="Cupom" aria-label={`Cupom da venda ${o.display_number}`} to={`/app/vendas/${o.id}/cupom`}><Icon name="print" /></Link></td></tr>))}</tbody>
         </table></div>
       )}
-      {list.data?.page.has_more && <button className="btn" onClick={() => setCursor(list.data!.page.next_cursor)}>Próxima página</button>}
+      {list.data?.page.has_more && <div className="pager"><button className="btn btn-sm" onClick={() => setCursor(list.data!.page.next_cursor)}>Próxima página <Icon name="chevron" /></button></div>}
     </>
   );
 }

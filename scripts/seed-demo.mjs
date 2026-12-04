@@ -215,6 +215,36 @@ await soft('datas', async () => {
   }
 });
 
+// ---------------------------------------------------------------- fornecedores, despesas e rascunhos de nota
+const suppliers = [];
+for (const [name, trade_name, email] of [['Distribuidora Pedal Forte Ltda', 'Pedal Forte', 'vendas@pedalforte.example'],
+  ['Baterias Volt Sul Ltda', 'Volt Sul', 'comercial@voltsul.example'], ['Imobiliária Centro', 'Imobiliária Centro', 'aluguel@imobcentro.example']]) {
+  const r = await soft('fornecedor', () => call(owner, 'POST', '/api/v1/suppliers', { name, person_type: 'PJ', trade_name, email }));
+  if (r) suppliers.push(r.id ?? r.contact_id);
+}
+const cats = (await soft('categorias', () => call(owner, 'GET', '/api/v1/expense-categories'))) ?? [];
+const cat = (re) => (cats.find((c) => re.test(c.name)) ?? cats[0])?.id;
+const month = dateIn(0).slice(0, 8) + '01';
+const expenses = [['Aluguel da loja', /aluguel|ocupa/i, 4800, 5, suppliers[2]], ['Energia elétrica', /energia|utilid|conta/i, 690, -2, null],
+  ['Internet e telefone', /internet|telefon|utilid/i, 219, 8, null], ['Compra de baterias 48V', /mercad|estoque|compra/i, 7500, 12, suppliers[1]],
+  ['Contador', /contab|servi/i, 950, 15, null], ['Anúncios no Instagram', /market|public|anún/i, 1200, -5, null]];
+let paid = 0;
+for (const [i, [description, re, value, due, supplier]] of expenses.entries()) {
+  const id = cat(re);
+  if (!id) break;
+  const e = await soft('despesa', () => call(owner, 'POST', '/api/v1/expenses', { description, category_id: id, amount_cents: reais(value), competence_month: month,
+    due_date: dateIn(due), ...(supplier ? { supplier_contact_id: supplier } : {}) }));
+  const exp = Array.isArray(e) ? e[0] : e;
+  if (exp && i % 3 === 1) {
+    const full = (await call(owner, 'GET', '/api/v1/expenses?status=')).find((x) => x.description === description);
+    if (full && await soft('pagamento', () => call(owner, 'POST', `/api/v1/expenses/${full.id}/payments`, { expected_version: full.version, amount_cents: reais(value), paid_on: dateIn(-1), method: 'PIX' }))) paid++;
+  }
+}
+const someOrders = await admin`select id from sales.orders order by id limit 3`;
+let drafts = 0;
+for (const o of someOrders) if (await soft('nota', () => call(owner, 'POST', '/api/v1/fiscal-documents', { order_id: o.id, model: '65' }))) drafts++;
+console.log(`✓ ${suppliers.length} fornecedores, ${expenses.length} despesas (${paid} pagas), ${drafts} rascunhos de nota`);
+
 // ---------------------------------------------------------------- sinais do WhatsApp e visitas (via cliente de agente)
 const crm = await soft('crm', () => call(owner, 'GET', '/api/v1/crm/settings'));
 if (crm) await soft('responsável por leads', () => call(owner, 'PATCH', '/api/v1/crm/settings', { expected_version: crm.version, default_lead_owner_id: users.camila.id }));

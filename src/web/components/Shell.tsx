@@ -92,7 +92,7 @@ export function Shell() {
           <NavGroup id="nav-atendimento" icon="chat" label="Atendimento" current={inService} items={[
             { to: '/app/visitas', icon: 'calendar', label: 'Visitas' },
             { to: '/app/aniversariantes', icon: 'cake', label: 'Aniversariantes' },
-            { to: '/app/ia', icon: 'chat', label: 'Resultados do WhatsApp', show: isOwner },
+            { to: '/app/ia', icon: 'chat', label: 'WhatsApp', show: isOwner },
             { to: '/app/importar', icon: 'upload', label: 'Importar contatos', show: can('crm.manage') },
           ]} />
           <NavGroup id="nav-gestao" icon="chart" label="Gestão" current={inManagement} items={[

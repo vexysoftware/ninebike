@@ -2,7 +2,7 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Segmented, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 type Payment = { id: string; amount_cents: string; paid_on: string; method: string; note: string | null; reversed_at: string | null; reversed_reason: string | null };
@@ -28,10 +28,7 @@ export function FinancePage() {
   return (
     <>
       <PageHead title="Financeiro" subtitle="Contas a pagar e resultado gerencial da loja." />
-      <div className="toolbar" role="tablist" style={{ marginBottom: 16 }}>
-        <button role="tab" aria-selected={tab === 'ap'} className={`btn ${tab === 'ap' ? 'btn-primary' : ''}`} onClick={() => setTab('ap')}>Contas a pagar</button>
-        <button role="tab" aria-selected={tab === 'result'} className={`btn ${tab === 'result' ? 'btn-primary' : ''}`} onClick={() => setTab('result')}>Resultado do mês</button>
-      </div>
+      <div className="filters"><Segmented label="Seção do financeiro" value={tab} onChange={setTab} options={[['ap', 'Contas a pagar'], ['result', 'Resultado do mês']] as const} /></div>
       {tab === 'ap' ? <Payables /> : <ResultView />}
     </>
   );
@@ -51,13 +48,12 @@ function Payables() {
   const total = (list.data ?? []).reduce((s, e) => s + BigInt(e.open_cents), 0n);
   return (
     <>
-      <div className="toolbar" style={{ marginBottom: 16 }}>
-        <Field label="Mostrar">{(p) => (
-          <Select {...p} className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
-            <option value="OPEN">A pagar</option><option value="OVERDUE">Vencidas</option><option value="PAID">Pagas</option><option value="">Todas</option>
-          </Select>)}</Field>
+      <div className="filters">
+        <Select className="input" aria-label="Mostrar contas" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <option value="OPEN">A pagar</option><option value="OVERDUE">Vencidas</option><option value="PAID">Pagas</option><option value="">Todas</option>
+        </Select>
         <div className="grow" />
-        {mayOperate && <button className="btn btn-primary" style={{ alignSelf: 'end' }} onClick={() => setCreating(true)}>Nova despesa</button>}
+        {mayOperate && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Nova despesa</button>}
       </div>
       {mayOperate && cats.error && <ErrorBox error={cats.error} onRetry={cats.reload} />}
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma conta nesta lista." /> : (

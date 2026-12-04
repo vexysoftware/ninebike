@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, Field, Status, formatInstant, useLoad, Select } from '../components/ui';
+import { Empty, Field, Icon, Status, formatInstant, useLoad, Select } from '../components/ui';
 
 type Target = 'name' | 'mobile_phone' | 'cpf' | 'email' | 'birthday' | 'notes' | '';
 const TARGETS: Array<[Target, string]> = [['', '— ignorar —'], ['name', 'Nome'], ['mobile_phone', 'Celular / WhatsApp'], ['cpf', 'CPF'],
@@ -104,7 +104,7 @@ export function ImportPage() {
         <div className="card-head"><h2>1. Arquivo</h2></div>
         <p className="subtle" style={{ marginBottom: 12 }}>Exporte os clientes do sistema antigo em <strong>CSV</strong> (no Excel: Salvar como → CSV). Precisa de nome e celular; CPF, e-mail, nascimento e observação são opcionais.
           Celular ou CPF já cadastrado é pulado. Contatos importados são clientes da loja e não contam como trazidos pela IA.</p>
-        <input type="file" accept=".csv,text/csv,.txt" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Arquivo CSV" />
+        <label className="btn"><Icon name="upload" /> Escolher arquivo CSV<input type="file" className="visually-hidden" accept=".csv,text/csv,.txt" onChange={(e) => void onFile(e.target.files?.[0])} aria-label="Arquivo CSV" /></label>
         {err && <div className="alert alert-danger" role="alert" style={{ marginTop: 12 }}>{err}</div>}
       </section>
 

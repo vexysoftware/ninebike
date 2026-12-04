@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 
 type Visit = { id: string; contact_id: string; contact_name: string; mobile_phone: string | null; opportunity_id: string | null; scheduled_at: string;
   state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; interest_product: string | null; seller_name: string; version: number };
@@ -25,9 +25,8 @@ export function VisitsPage() {
   return (
     <>
       <PageHead title="Visitas" />
-      <div className="toolbar" role="tablist" style={{ marginBottom: 16 }}>
-        {([['today', 'Hoje'], ['week', 'Próximos 7 dias'], ['past', 'Últimos 30 dias']] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={range === k} className={`btn ${range === k ? 'btn-primary' : ''}`} onClick={() => setRange(k)}>{l}</button>))}
+      <div className="filters">
+        <Segmented label="Período" value={range} onChange={setRange} options={[['today', 'Hoje'], ['week', 'Próximos 7 dias'], ['past', 'Últimos 30 dias']] as const} />
       </div>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma visita neste período." /> : (
         <section className="card"><div className="table-wrap" style={{ border: 0 }}><table className="table">
@@ -36,7 +35,7 @@ export function VisitsPage() {
             <tr key={v.id}>
               <td>{formatInstant(v.scheduled_at)}</td>
               <td><Link to={`/app/contatos/${v.contact_id}`}>{v.contact_name}</Link><div className="subtle">{v.seller_name}</div></td>
-              <td>{v.interest_product ?? '—'}{v.note && <div className="subtle">{v.note}</div>}</td>
+              <td className="wrap">{v.interest_product ?? '—'}{v.note && <div className="subtle">{v.note}</div>}</td>
               <td>{v.source === 'whatsapp_ai' ? <Status tone="info">IA</Status> : 'Loja'}</td>
               <td><Status tone={VSTATE[v.state][0]}>{VSTATE[v.state][1]}</Status></td>
               <td><div className="unit-row">
@@ -192,9 +191,8 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
 
 export function AIResultsPage() {
   const [view, setView] = useState<'sales' | 'signals' | 'commission'>('sales');
-  const first = `${ymd(new Date()).slice(0, 7)}-01`;
-  const [from, setFrom] = useState(first);
-  const [to, setTo] = useState(ymd(new Date(Date.now() + 86400000)));
+  const [from, setFrom] = useState(monthPeriod().from);
+  const [to, setTo] = useState(monthPeriod().to);
   const rep = useLoad(() => view === 'commission' ? api.get<Report>(`/api/v1/reports/ai?from=${from}&to=${to}`) : Promise.resolve(null), [from, to, view]);
   const charges = useLoad(() => view === 'commission' ? api.get<Charge[]>(`/api/v1/ai-charges?from=${from}&to=${to}`) : Promise.resolve([]), [from, to, view]);
   const cmd = useCommand();
@@ -208,14 +206,10 @@ export function AIResultsPage() {
   return (
     <>
       <PageHead title="Resultados do WhatsApp" />
-      <div className="toolbar" role="group" aria-label="Resultados do WhatsApp">
-        {([['sales', 'Vendas e clientes'], ['signals', 'Atendimentos'], ['commission', 'Comissões e cobranças']] as const).map(([id, label]) => (
-          <button key={id} type="button" className={`btn ${view === id ? 'btn-primary' : ''}`} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
-        ))}
-      </div>
-      <div className="toolbar" style={{ marginBottom: 16 }}>
-        <Field label="De">{(p) => <input {...p} type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
-        <Field label="Até">{(p) => <input {...p} type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
+      <div className="filters">
+        <Segmented label="Resultados do WhatsApp" value={view} onChange={setView} options={[['sales', 'Vendas e clientes'], ['signals', 'Atendimentos'], ['commission', 'Comissões e cobranças']] as const} />
+        <div className="grow" />
+        <PeriodFilter value={{ from, to }} onChange={(p) => { setFrom(p.from); setTo(p.to); }} />
       </div>
       {view === 'sales' && <WhatsAppResults from={from} to={to} />}
       {view === 'signals' && <SignalList from={from} to={to} />}

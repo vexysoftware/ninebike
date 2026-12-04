@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, Select } from '../components/ui';
+import { Empty, ErrorBox, Field, Loading, PeriodFilter, Status, formatCents, formatInstant, monthPeriod, useLoad, Select, type Period } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
 
@@ -15,17 +15,10 @@ type Rule = { configured: false } | { configured: true; version: number; default
 const pct = (bps: number) => `${(bps / 100).toLocaleString('pt-BR', { maximumFractionDigits: 2 })}%`;
 const STATE = { ACCRUED: ['warn', 'A pagar'], PAID: ['ok', 'Paga'], REVERSED: ['neutral', 'Estornada'] } as const;
 
-function monthRange(offset = 0) {
-  const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + offset);
-  const iso = (x: Date) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-01`;
-  const next = new Date(d); next.setMonth(next.getMonth() + 1);
-  return { from: iso(d), to: iso(next) };
-}
-
 export function CommissionsPage() {
   const { session } = useSession();
   const isOwner = session?.profile === 'OWNER';
-  const [range, setRange] = useState(monthRange());
+  const [range, setRange] = useState<Period>(monthPeriod());
   const [seller, setSeller] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const cmd = useCommand();
@@ -42,25 +35,22 @@ export function CommissionsPage() {
 
   return (
     <>
-      <PageHead title="Comissões" subtitle={isOwner ? '' : ''} />
+      <PageHead title="Comissões" subtitle="Comissão da equipe sobre pedidos confirmados, sem frete." />
       {rule.data && !rule.data.configured && (
-        <div className="alert" role="status" style={{ marginBottom: 16 }}>
+        <div className="alert" role="status">
           Nenhuma regra de comissão configurada. Pedidos confirmados sem regra não geram comissão (nenhum valor é presumido).
           {isOwner && ' Defina a regra abaixo.'}
         </div>)}
-      {rule.data?.configured && !isOwner && <p className="muted" style={{ marginBottom: 16 }}>Seu percentual atual: <strong>{pct(rule.data.my_bps)}</strong> sobre o valor do pedido sem frete.</p>}
+      {rule.data?.configured && !isOwner && <p className="muted">Seu percentual atual: <strong>{pct(rule.data.my_bps)}</strong> sobre o valor do pedido sem frete.</p>}
 
-      <div className="toolbar" style={{ marginBottom: 16 }}>
-        <Field label="De">{(p) => <input {...p} type="date" className="input" value={range.from} onChange={(e) => setRange({ ...range, from: e.target.value })} />}</Field>
-        <Field label="Até (exclusivo)">{(p) => <input {...p} type="date" className="input" value={range.to} onChange={(e) => setRange({ ...range, to: e.target.value })} />}</Field>
-        <button className="btn btn-sm" style={{ alignSelf: 'end' }} onClick={() => setRange(monthRange(0))}>Este mês</button>
-        <button className="btn btn-sm" style={{ alignSelf: 'end' }} onClick={() => setRange(monthRange(-1))}>Mês passado</button>
+      <div className="filters">
+        <PeriodFilter value={range} onChange={setRange} />
+        <div className="grow" />
         {isOwner && st.data && (
-          <Field label="Vendedor">{(p) => (
-            <Select {...p} className="input" value={seller} onChange={(e) => setSeller(e.target.value)}>
-              <option value="">Todos</option>
-              {st.data!.by_seller.map((s) => <option key={s.seller_id} value={s.seller_id}>{s.seller_name}</option>)}
-            </Select>)}</Field>)}
+          <Select className="input" aria-label="Vendedor" value={seller} onChange={(e) => setSeller(e.target.value)}>
+            <option value="">Todos os vendedores</option>
+            {st.data!.by_seller.map((s) => <option key={s.seller_id} value={s.seller_id}>{s.seller_name}</option>)}
+          </Select>)}
       </div>
 
       {st.loading ? <Loading /> : st.error ? <ErrorBox error={st.error} onRetry={st.reload} /> : (
@@ -120,7 +110,7 @@ function RuleCard({ rule, onDone }: { rule: Rule | null; onDone: () => void }) {
         {users.data?.users.filter((u) => u.active).map((u) => (
           <Field key={u.id} label={`${u.name} (%)`} optional help="Vazio = usa o padrão">{(p) => <input {...p} className="input" inputMode="decimal" value={ov[u.id] ?? ''}
             placeholder={cur?.overrides[u.id] != null ? String(cur.overrides[u.id] / 100) : ''} onChange={(e) => setOv({ ...ov, [u.id]: e.target.value })} />}</Field>))}
-        <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy}>Salvar nova versão</button></div>
+        <div className="form-actions" style={{ gridColumn: '1 / -1' }}><button className="btn btn-primary" disabled={cmd.busy}>Salvar nova versão</button></div>
       </form>
     </section>
   );

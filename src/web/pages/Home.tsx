@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
+import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
 import { MfaPrompt } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
@@ -197,8 +197,8 @@ export function SettingsPage() {
   return (
     <>
       <PageHead title="Configurações" />
-      {manageAccess && <div className="toolbar" role="group" aria-label="Seções de configurações">
-        {sections.map(([id, label]) => <button key={id} type="button" aria-pressed={section === id} className={`btn ${section === id ? 'btn-primary' : ''}`} onClick={() => setParams({ secao: id }, { replace: true })}>{label}</button>)}
+      {manageAccess && <div className="filters">
+        <Segmented label="Seções de configurações" value={section} onChange={(id) => setParams({ secao: id }, { replace: true })} options={sections} />
       </div>}
       {section === 'equipe' && <>
       <section className="card">

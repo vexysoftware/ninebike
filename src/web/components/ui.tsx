@@ -211,6 +211,59 @@ export function Select({ children, className, style, id, disabled, 'aria-label':
   );
 }
 
+// ---------------------------------------------------------------- período: atalhos + intervalo personalizado ("até" exibido inclusivo)
+export type Period = { from: string; to: string }; // `to` exclusivo, como a API espera; vazio = sem limite
+const spToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+export const addDaysIso = (s: string, n: number) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+export function monthPeriod(offset = 0): Period {
+  const [y, m] = spToday().split('-').map(Number);
+  const iso = (mm: number) => new Date(Date.UTC(y, mm, 1)).toISOString().slice(0, 10);
+  return { from: iso(m - 1 + offset), to: iso(m + offset) };
+}
+const PRESETS: Array<[string, string, () => Period]> = [
+  ['month', 'Este mês', () => monthPeriod(0)],
+  ['last', 'Mês passado', () => monthPeriod(-1)],
+  ['30d', '30 dias', () => ({ from: addDaysIso(spToday(), -29), to: addDaysIso(spToday(), 1) })],
+];
+const rangeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', day: 'numeric', month: 'short' });
+export function PeriodFilter({ value, onChange, allowAll }: { value: Period; onChange: (p: Period) => void; allowAll?: boolean }) {
+  const hit = allowAll && !value.from && !value.to ? 'all' : PRESETS.find(([, , f]) => { const p = f(); return p.from === value.from && p.to === value.to; })?.[0];
+  const [custom, setCustom] = useState(!hit);
+  const active = custom ? 'custom' : hit ?? 'custom';
+  const options: Array<[string, string]> = [...(allowAll ? [['all', 'Tudo'] as [string, string]] : []), ...PRESETS.map(([k, l]) => [k, l] as [string, string]), ['custom', 'Personalizado']];
+  const last = value.to ? addDaysIso(value.to, -1) : '';
+  const label = value.from && value.to ? `${rangeFmt.format(new Date(`${value.from}T00:00:00Z`))} – ${rangeFmt.format(new Date(`${last}T00:00:00Z`))}`.replace(/\./g, '') : 'Todo o período';
+  return (
+    <div className="period">
+      <div className="segmented" role="group" aria-label="Período">
+        {options.map(([k, l]) => (
+          <button key={k} type="button" aria-pressed={active === k} onClick={() => {
+            if (k === 'custom') { setCustom(true); return; }
+            setCustom(false);
+            onChange(k === 'all' ? { from: '', to: '' } : PRESETS.find(([id]) => id === k)![2]());
+          }}>{l}</button>))}
+      </div>
+      {active === 'custom' ? (
+        <div className="period-range">
+          <Icon name="calendar" />
+          <input type="date" aria-label="Data inicial" value={value.from} max={last || undefined} onChange={(e) => onChange({ ...value, from: e.target.value })} />
+          <span aria-hidden="true">até</span>
+          <input type="date" aria-label="Data final" value={last} min={value.from || undefined} onChange={(e) => onChange({ ...value, to: e.target.value ? addDaysIso(e.target.value, 1) : '' })} />
+        </div>
+      ) : <span className="period-label"><Icon name="calendar" />{label}</span>}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- alternador de seções (substitui botões soltos com btn-primary)
+export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<readonly [T, string]>; onChange: (v: T) => void }) {
+  return (
+    <div className="segmented" role="group" aria-label={label}>
+      {options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
+    </div>
+  );
+}
+
 // ---------------------------------------------------------------- menu de ações secundárias (botão "Mais ações")
 export type MenuItem = { label: string; icon?: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
 export function Menu({ label, items, icon = 'more', text }: { label: string; items: MenuItem[]; icon?: string; text?: string }) {
