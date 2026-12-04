@@ -63,6 +63,52 @@ type Report = { rule: { version: number; bps: number; window_days: number } | nu
 const REASON: Record<string, string> = { LEAD: 'Lead', VISIT: 'Visita', PAYMENT: 'Cobrança', MANUAL: 'Manual' };
 const CSTATE: Record<string, [string, string]> = { CREATED: ['warn', 'Aguardando'], PAID_REPORTED: ['info', 'Pago (informado)'], EXPIRED: ['neutral', 'Expirou'], CANCELLED: ['neutral', 'Cancelada'] };
 
+type WhatsAppSignal = { contact_id: string; customer_name: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT'; occurred_at: string };
+type WhatsAppReport = {
+  contacts: Array<WhatsAppSignal & { product_interest: string | null; scheduled_at: string | null }>;
+  orders: Array<WhatsAppSignal & { order_id: string; number: number; confirmed_at: string; total_cents: string }>;
+};
+const signalLabel = (kind: WhatsAppSignal['kind']) => kind === 'PURCHASE_INTENT' ? 'Intenção de compra' : 'Interesse em visitar';
+
+function WhatsAppResults({ from, to }: { from: string; to: string }) {
+  const report = useLoad(() => api.get<WhatsAppReport>(`/api/v1/reports/whatsapp?from=${from}&to=${to}`), [from, to]);
+  if (report.loading) return <Loading />;
+  if (report.error) return <ErrorBox error={report.error} onRetry={report.reload} />;
+  if (!report.data) return null;
+  const { contacts, orders } = report.data;
+  return <>
+    <section className="card">
+      <div className="card-head"><h2>Clientes atendidos pelo WhatsApp</h2></div>
+      {!contacts.length ? <Empty title="Nenhum cliente cadastrado com atendimento neste período." /> : (
+        <div className="table-wrap" style={{ border: 0 }}><table className="table">
+          <thead><tr><th>Cliente</th><th>Atendimento</th><th>Produto de interesse</th><th>Visita prevista</th></tr></thead>
+          <tbody>{contacts.map((c) => (
+            <tr key={c.contact_id}>
+              <td><Link to={`/app/contatos/${c.contact_id}`}>{c.customer_name}</Link></td>
+              <td>{signalLabel(c.kind)}<div className="subtle">{formatInstant(c.occurred_at)}</div></td>
+              <td>{c.product_interest ?? '—'}</td><td>{c.scheduled_at ? formatInstant(c.scheduled_at) : '—'}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </section>
+    <section className="card">
+      <div className="card-head"><h2>Vendas após atendimento no WhatsApp</h2></div>
+      {!orders.length ? <Empty title="Nenhuma venda confirmada após atendimento neste período." /> : (
+        <div className="table-wrap" style={{ border: 0 }}><table className="table">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Data da venda</th><th>Atendimento</th><th className="num">Valor</th></tr></thead>
+          <tbody>{orders.map((o) => (
+            <tr key={o.order_id}>
+              <td><Link to={`/app/vendas/${o.order_id}`}>#{o.number}</Link></td><td>{o.customer_name}</td>
+              <td>{formatInstant(o.confirmed_at)}</td><td>{signalLabel(o.kind)}</td><td className="num">{formatCents(o.total_cents)}</td>
+            </tr>
+          ))}</tbody>
+        </table></div>
+      )}
+    </section>
+  </>;
+}
+
 export function AIResultsPage() {
   const first = `${ymd(new Date()).slice(0, 7)}-01`;
   const [from, setFrom] = useState(first);
@@ -84,6 +130,7 @@ export function AIResultsPage() {
         <Field label="De">{(p) => <input {...p} type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
         <Field label="Até">{(p) => <input {...p} type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
       </div>
+      <WhatsAppResults from={from} to={to} />
       {rep.loading ? <Loading /> : rep.error ? <ErrorBox error={rep.error} onRetry={rep.reload} /> : r && (<>
         <div className="stats">
           <div className="stat"><div className="k">Clientes trazidos</div><div className="v">{r.customers_attributed}</div></div>

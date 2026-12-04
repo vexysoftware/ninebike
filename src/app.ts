@@ -456,6 +456,22 @@ route('POST', '/agent/v1/leads', async (c) => {
 
 // ---------------------------------------------------------------- IA: visitas e cobranças (rotas da chave)
 async function hashed(args: Record<string, unknown>) { return { ...args, request_hash: await sha256Hex(canonical(args)) }; }
+route('POST', '/agent/v1/lead-signals', async (c) => {
+  const p = await body(c, S.whatsappLeadSignal);
+  const raw = p.mobile_phone.trim();
+  if (!(raw.includes('@') ? /^\d+@(?:s\.whatsapp\.net|c\.us)$/i.test(raw) : /^\+?[\d ()-]+$/.test(raw)))
+    throw fieldError('mobile_phone', 'verified_phone_required');
+  if (p.scheduled_at && (p.kind !== 'VISIT_INTENT' || Date.parse(p.scheduled_at) < Date.parse(p.occurred_at)))
+    throw fieldError('scheduled_at', 'invalid_visit_schedule');
+  const args = {
+    event_id: p.event_id.toLowerCase(), mobile_e164: agentPhone(raw, 'mobile_phone'),
+    kind: p.kind, occurred_at: new Date(p.occurred_at).toISOString(), note: p.note.trim(),
+    name: p.name ?? null, product_interest: p.product_interest ?? null, budget_cents: p.budget_cents ?? null,
+    expected_purchase_date: p.expected_purchase_date ?? null, scheduled_at: p.scheduled_at ? new Date(p.scheduled_at).toISOString() : null,
+  };
+  const r = await aq(c, 'whatsapp_lead_signal_create', [await hashed(args)]) as { replayed: boolean };
+  return ok(c, r, r.replayed ? 200 : 201);
+});
 route('POST', '/agent/v1/visits', async (c) => {
   const p = await body(c, S.agentVisit);
   const args = { event_id: p.event_id.toLowerCase(), mobile_e164: agentPhone(p.mobile_phone, 'mobile_phone'), name: p.name?.trim() ?? null,
@@ -493,6 +509,7 @@ route('POST', '/api/v1/visits/{id}/state', async (c) => command(c, 'visit.state'
 route('GET', '/api/v1/ai-charges', async (c) => ok(c, await q(c, 'ai_charge_list', [rangeParams(c)])));
 route('POST', '/api/v1/ai-charges/{id}/review', async (c) => command(c, 'ai_charge.review', 'ai_charge_review', [c.params.id, await body(c, S.aiChargeReview)]));
 route('GET', '/api/v1/reports/ai', async (c) => ok(c, await q(c, 'ai_report', [rangeParams(c)])));
+route('GET', '/api/v1/reports/whatsapp', async (c) => ok(c, await q(c, 'whatsapp_lead_report', [rangeParams(c)])));
 route('POST', '/api/v1/admin/ai-commission-rules', async (c) => command(c, 'ai_commission.rule', 'ai_commission_rule_create', [await body(c, S.aiCommissionRule)], 201));
 route('POST', '/api/v1/ai-attributions/{id}/removal', async (c) => command(c, 'ai_attribution.remove', 'ai_attribution_remove', [c.params.id, await body(c, S.reasonOnly)]));
 

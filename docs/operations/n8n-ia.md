@@ -17,7 +17,7 @@ Limite: 120 requisições por minuto por chave. Acima disso a resposta é `429`.
 
 ## 2. O que a IA pode fazer
 
-A IA tem acesso apenas às três permissões abaixo.
+Estas são as rotas básicas para atender e registrar interesse.
 
 | Permissão | Rota | Para quê |
 | --- | --- | --- |
@@ -25,6 +25,7 @@ A IA tem acesso apenas às três permissões abaixo.
 | `catalog.read` | `GET /products/{id}` | Detalhe de um modelo |
 | `customers.read` | `GET /customers/by-phone?phone=<número ou JID>` | Saber se o contato já é cliente, quem é o vendedor e o que já comprou |
 | `leads.write` | `POST /leads` | Registrar lead ou anotação da conversa no CRM |
+| `leads.write` | `POST /lead-signals` | Registrar intenção de compra ou visita para o fluxo de venda presencial |
 
 A IA **não** acessa:
 - custo, margem ou fornecedor;
@@ -223,3 +224,36 @@ Base da comissão:
 - mais as cobranças da IA pagas e confirmadas que não viraram pedido.
 
 O percentual e a janela são definidos pelo dono em **Resultados da IA**. O dono também pode **contestar** um cliente, com motivo registrado.
+
+## 10. Atendimento no WhatsApp, venda presencial
+
+Para a operação em que a loja registra os clientes e confirma as vendas presencialmente, use `POST /agent/v1/lead-signals` com uma chave de escopo `leads.write`. O evento é registrado sem criar outro contato, abrir pedido ou registrar recebimento. A loja cadastra o cliente e lança a venda no fluxo normal.
+
+### O que registrar
+
+| Campo | Origem e regra |
+| --- | --- |
+| `event_id` | UUID determinístico por instância, ID da mensagem e tipo de evento |
+| `mobile_phone` | Celular verificado da mensagem recebida, em E.164 ou JID de telefone |
+| `kind` | `PURCHASE_INTENT` para compromisso verbal de compra ou `VISIT_INTENT` quando a pessoa disser que pretende ir à loja |
+| `occurred_at` | Horário original da mensagem, em ISO 8601 UTC (`Z`) |
+| `note` | Resumo curto do que a pessoa confirmou |
+| `name`, `product_interest`, `budget_cents`, `expected_purchase_date` | Envie só os dados informados na conversa. Preço em centavos como texto e data no formato `AAAA-MM-DD` |
+| `scheduled_at` | Só para `VISIT_INTENT` com data e hora combinadas, em ISO 8601 UTC |
+
+Perguntas genéricas de preço, horário ou endereço não disparam o evento. Guarde o contexto comercial como resumo, sem a transcrição e sem solicitar CPF ou e-mail no WhatsApp para este fluxo.
+
+### Onde conectar
+
+1. Em **NINE BIKE - ENTRADA E SAIDA**, use os dados originais de `webhookEvo` para acrescentar o ID e o horário da mensagem aos campos do nó `acionaMultiagentes`. Prefira o `remoteJidAlt` quando for um JID de telefone (`@s.whatsapp.net` ou `@c.us`). Caso contrário, use o `remoteJid` quando for JID de telefone. Restrinja esta integração a conversas individuais. Não converta um `@lid` em número removendo o sufixo.
+2. Em **NINE BIKE - CONSOLE VENDAS**, declare os novos campos no nó `recebeDadosExternos`. Use uma ferramenta de workflow na qual o agente informa apenas o tipo do evento e os fatos comerciais. Fixe o telefone, o ID e o horário a partir do webhook, fora dos parâmetros preenchidos pelo modelo.
+3. No subfluxo de registro, calcule SHA-256 de `ninebike|<id_da_mensagem>|<tipo>` com um nó Crypto e formate os primeiros 32 caracteres como UUID. Para um resultado hexadecimal `h`, a expressão JS é `` `${h.slice(0,8)}-${h.slice(8,12)}-5${h.slice(13,16)}-a${h.slice(17,20)}-${h.slice(20,32)}` ``. O HTTP Request envia o JSON para `POST /agent/v1/lead-signals` com Header Auth. Omita campos opcionais desconhecidos no JSON.
+4. Use os mesmos campos e o mesmo UUID em cada reenvio. `201` registra, `200` confirma uma repetição já registrada, `409` indica que o mesmo ID chegou com conteúdo diferente. Reenvie falhas temporárias da rede, `429` e `5xx` sem recalcular os dados. Em `401`, `403` ou `422`, registre o erro para correção do fluxo.
+
+### Conferência
+
+Em **Resultados da IA**, os contatos aparecem na seção **Clientes atendidos pelo WhatsApp** quando houver um único cadastro de cliente para o telefone. O nome do cadastro da loja é o exibido. Um celular em dois contatos ativos fica fora da associação até a duplicidade ser resolvida.
+
+**Vendas após atendimento no WhatsApp** mostra o primeiro pedido presencial confirmado depois de cada sinal, dentro de 90 dias. O telefone usado no pedido precisa continuar associado a um único cliente. Pedidos cancelados ou anteriores à intenção ficam fora. As regras de comissão, recebimentos e cobrança existentes continuam independentes.
+
+Antes de publicar o n8n, valide com um número autorizado estes quatro casos: WhatsApp antes do cadastro, cadastro antes do WhatsApp, celular compartilhado e reenvio do evento. Só o pedido confirmado no Ninebike deve aparecer como venda.
