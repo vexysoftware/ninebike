@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatInstant, parseMoneyInput, useLoad, useToast } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInput, formatCents, formatInstant, parseMoneyInput, useLoad, useToast, Select } from '../components/ui';
 import { useSession } from '../session';
 import { OfferCard } from './SalesKit';
 
@@ -26,14 +26,47 @@ const UNIT_STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral']> =
 };
 const MOVE: Record<string, string> = { RECEIPT: 'Entrada', ADJUSTMENT_IN: 'Ajuste (+)', ADJUSTMENT_OUT: 'Baixa', RECOUNT_IN: 'Recontagem (+)', RECOUNT_OUT: 'Recontagem (−)' };
 
-function Photo({ id, size = 40 }: { id: string | null; size?: number }) {
+function usePhotoUrl(id: string | null) {
   const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null);
   useEffect(() => {
     let alive = true;
     if (id) api.get<{ url: string }>(`/api/v1/attachments/${id}/access`).then((r) => alive && setPhoto({ id, url: r.url }), () => {});
     return () => { alive = false; };
   }, [id]);
-  return <span className="thumb" style={{ width: size, height: size }}>{photo && id === photo.id ? <img src={photo.url} alt="" /> : <Icon name="bike" />}</span>;
+  return photo && photo.id === id ? photo.url : null;
+}
+function Photo({ id, size = 40, type }: { id: string | null; size?: number; type?: Product['type'] }) {
+  const url = usePhotoUrl(id);
+  return <span className="thumb" style={{ width: size, height: size }}>{url ? <img src={url} alt="" /> : <Icon name={type === 'ACCESSORY' ? 'box' : 'bike'} />}</span>;
+}
+
+const typeLabel = (t: Product['type']) => (t === 'BIKE' ? 'Bike' : t === 'ACCESSORY' ? 'Acessório' : null);
+function stockLevel(p: Product): ['ok' | 'low' | 'out' | 'unknown', string] {
+  if (!p.active || !p.counts.known || p.counts.available === null) return ['unknown', 'Não conferido'];
+  if (p.counts.available === 0) return ['out', 'Esgotado'];
+  if (p.minimum_stock !== null && p.counts.available <= p.minimum_stock) return ['low', `${p.counts.available} un. · repor`];
+  return ['ok', `${p.counts.available} disponíve${p.counts.available === 1 ? 'l' : 'is'}`];
+}
+function ProductStatus({ p }: { p: Product }) {
+  return p.active && p.counts.known ? null : p.archived_reason ? <Status tone="neutral">Arquivado</Status> : <Status tone="warn">A conferir</Status>;
+}
+
+function ProductCard({ p }: { p: Product }) {
+  const url = usePhotoUrl(p.primary_photo_id);
+  const [level, text] = stockLevel(p);
+  return (
+    <article className="product-card">
+      <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={p.type === 'ACCESSORY' ? 'box' : 'bike'} /><span>{p.category ?? typeLabel(p.type) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
+      <div className="body">
+        <Link className="name" to={`/app/estoque/${p.id}`}>{p.name}</Link>
+        <span className="meta">{[typeLabel(p.type), p.brand, p.color].filter(Boolean).join(' · ') || p.sku}</span>
+        <div className="foot">
+          <span className="price">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</span>
+          <span className="stock-pill" data-level={level}>{text}</span>
+        </div>
+      </div>
+    </article>
+  );
 }
 
 export function InventoryPage() {
@@ -44,50 +77,66 @@ export function InventoryPage() {
   const [status, setStatus] = useState('ALL');
   const [cursors, setCursors] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
+  const [view, setView] = useState<'grid' | 'list'>(() => { try { return sessionStorage.getItem('nb-catalog-view') === 'list' ? 'list' : 'grid'; } catch { return 'grid'; } });
+  useEffect(() => { try { sessionStorage.setItem('nb-catalog-view', view); } catch { /* opcional */ } }, [view]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (q.trim() !== query) { setQuery(q.trim()); setCursors([]); } }, 350);
+    return () => clearTimeout(t);
+  }, [q]); // eslint-disable-line react-hooks/exhaustive-deps
   const nav = useNavigate();
   const cursor = cursors.at(-1);
   const list = useLoad(() => api.page<Product>(`/api/v1/catalog/products?${new URLSearchParams({ limit: '40', catalog_status: status,
     ...(query ? { q: query } : {}), ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) })}`), [query, type, status, cursor]);
   return (
     <>
-      <PageHead title="Catálogo e estoque" subtitle="Consulte produtos e confira a disponibilidade na loja.">
+      <PageHead title="Catálogo e estoque" subtitle="Consulte produtos, preços e a disponibilidade na loja.">
         {can('catalog.manage') && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Novo produto</button>}
       </PageHead>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setCursors([]); }}>
-        <div className="field search"><label htmlFor="iq" className="visually-hidden">Buscar</label>
-          <input id="iq" className="input" placeholder="Buscar por modelo, SKU ou marca" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <Field label="Situação">{(props) => <select {...props} className="input" value={status} onChange={(e) => { setStatus(e.target.value); setCursors([]); }}>
+      <form className="catalog-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setCursors([]); }}>
+        <div className="search input-icon"><Icon name="search" /><label htmlFor="iq" className="visually-hidden">Buscar produto</label>
+          <input id="iq" type="search" className="input" placeholder="Buscar por modelo, SKU ou marca" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <Select className="input" aria-label="Situação" value={status} onChange={(e) => { setStatus(e.target.value); setCursors([]); }}>
           <option value="ALL">Todos no catálogo</option><option value="ACTIVE">Ativos</option>
           <option value="PENDING">A conferir</option><option value="ARCHIVED">Arquivados</option>
-        </select>}</Field>
-        <Field label="Tipo">{(props) => <select {...props} className="input" value={type} onChange={(e) => { setType(e.target.value); setCursors([]); }}>
+        </Select>
+        <Select className="input" aria-label="Tipo" value={type} onChange={(e) => { setType(e.target.value); setCursors([]); }}>
           <option value="">Todos os tipos</option><option value="BIKE">Bikes</option><option value="ACCESSORY">Acessórios</option>
-        </select>}</Field>
-        <button className="btn"><Icon name="search" /> Buscar</button>
+        </Select>
+        <div className="segmented" role="group" aria-label="Visualização">
+          <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><Icon name="grid" /> Grade</button>
+          <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" /> Lista</button>
+        </div>
       </form>
-      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? (
-        <Empty title="Nenhum produto nesta seleção." />
+      {list.loading ? (view === 'grid'
+        ? <div className="product-grid" aria-busy="true" aria-label="Carregando">{Array.from({ length: 8 }, (_, i) => <div key={i} className="product-card"><div className="media skeleton" style={{ borderRadius: 0 }} /><div className="body"><div className="skeleton" /><div className="skeleton" style={{ width: '60%' }} /></div></div>)}</div>
+        : <Loading />)
+        : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? (
+        <Empty icon="search" title="Nenhum produto nesta seleção." />
+      ) : view === 'grid' ? (
+        <div className="product-grid">{list.data.data.map((p) => <ProductCard key={p.id} p={p} />)}</div>
       ) : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Produto</th><th>SKU</th><th className="num">Preço</th><th className="num">Disponível</th><th>Situação</th></tr></thead>
-          <tbody>{list.data.data.map((p) => (
-            <tr key={p.id}>
-              <td><div className="cell-flex"><Photo id={p.primary_photo_id} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
-                <div className="subtle">{[p.type === 'BIKE' ? 'Bike' : p.type === 'ACCESSORY' ? 'Acessório' : null, p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
-              <td className="mono">{p.sku}</td>
-              <td className="num">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</td>
-              <td className="num">{p.active && p.counts.known ? p.counts.available : '—'}</td>
-              <td>{p.active && p.counts.known ? <Status tone="ok">Ativo</Status> : p.archived_reason ? <Status tone="neutral">Arquivado</Status> : <Status tone="warn">A conferir</Status>}</td>
-            </tr>))}</tbody>
+          <thead><tr><th>Produto</th><th>SKU</th><th className="num">Preço</th><th>Estoque</th></tr></thead>
+          <tbody>{list.data.data.map((p) => {
+            const [level, text] = stockLevel(p);
+            return (
+              <tr key={p.id}>
+                <td><div className="cell-flex"><Photo id={p.primary_photo_id} type={p.type} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
+                  <div className="subtle">{[typeLabel(p.type), p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
+                <td className="mono subtle">{p.sku}</td>
+                <td className="num">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</td>
+                <td><div className="unit-row"><span className="stock-pill" data-level={level}>{text}</span><ProductStatus p={p} /></div></td>
+              </tr>);
+          })}</tbody>
         </table></div>
       )}
-      {(cursors.length > 0 || list.data?.page.has_more) && <div className="toolbar" aria-label="Páginas do catálogo">
-        <button className="btn" type="button" disabled={list.loading || !cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>Anterior</button>
+      {(cursors.length > 0 || list.data?.page.has_more) && <div className="pager" aria-label="Páginas do catálogo">
+        <button className="btn btn-sm" type="button" disabled={list.loading || !cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}><Icon name="chevronLeft" /> Anterior</button>
         <span className="subtle">Página {cursors.length + 1}</span>
-        <button className="btn" type="button" disabled={list.loading || !list.data?.page.next_cursor} onClick={() => {
+        <button className="btn btn-sm" type="button" disabled={list.loading || !list.data?.page.next_cursor} onClick={() => {
           const next = list.data?.page.next_cursor;
           if (next) setCursors([...cursors, next]);
-        }}>Próxima</button>
+        }}>Próxima <Icon name="chevron" /></button>
       </div>}
       <ProductCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav(`/app/estoque/${id}`)} />
     </>
@@ -129,7 +178,7 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
         {cmd.error instanceof HttpError && !fieldOf(cmd.error) && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <Field label="Nome do modelo" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />}</Field>
         <div className="form-grid">
-          <Field label="Tipo">{(p) => <select {...p} className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="BIKE">Bike (unidade por peça)</option><option value="ACCESSORY">Acessório / peça (quantidade)</option></select>}</Field>
+          <Field label="Tipo">{(p) => <Select {...p} className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="BIKE">Bike (unidade por peça)</option><option value="ACCESSORY">Acessório / peça (quantidade)</option></Select>}</Field>
           <Field label="Quantidade inicial" help="Gera entrada auditada. Zero não cria estoque." error={fe('initial_quantity')}>
             {(p) => <input {...p} className="input" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value.replace(/\D/g, '') })} disabled={!can('inventory.manage')} />}</Field>
           <Field label="Preço de venda" optional help="Necessário para gerar proposta." error={fe('sale_price_cents')}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="12.900,00" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}</Field>
@@ -166,13 +215,15 @@ export function ProductDetailPage() {
   const close = (reload = true) => { setDlg(null); if (reload) p.reload(); };
   return (
     <>
-      <PageHead title={d.name} subtitle={d.sku}>
-        {editable && <button className="btn" onClick={() => setDlg('edit')}>Editar produto</button>}
-        {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}>Conferir estoque</button>}
-        {manage && d.active && <>
-          <button className="btn" onClick={() => setDlg('recount')}>Recontagem</button>
-          <button className="btn" onClick={() => setDlg('adjust')}>Ajuste</button>
-          <button className="btn btn-primary" onClick={() => setDlg('receipt')}>Registrar entrada</button></>}
+      <PageHead title={d.name} subtitle={[d.sku, typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
+        <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
+          { label: 'Editar produto', icon: 'edit', onSelect: () => setDlg('edit'), disabled: !editable },
+          { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
+          { label: 'Ajuste de estoque', icon: 'sort', onSelect: () => setDlg('adjust'), disabled: !(manage && d.active) },
+          { label: 'Arquivar produto', icon: 'archive', danger: true, onSelect: () => setDlg('archive'), disabled: !editable },
+        ]} />
+        {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}><Icon name="checkCircle" /> Conferir estoque</button>}
+        {manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
       </PageHead>
       {!d.counts.known && <div className="alert alert-warn">{pending ? 'Produto importado. Confira a quantidade física antes de vender.' : 'Estoque ainda não conferido.'}</div>}
       {d.counts.known && <div className="stats">
@@ -204,7 +255,6 @@ export function ProductDetailPage() {
             </div>)}
           </div>}
           {editable && <PhotoUpload productId={d.id} onDone={p.reload} />}
-          {editable && <div style={{ marginTop: 16 }}><button className="btn btn-ghost btn-danger" onClick={() => setDlg('archive')}>Arquivar produto</button></div>}
         </section>
         {d.units && (
           <section className="card">
@@ -362,9 +412,9 @@ function OpeningDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
       type, counted_quantity: Number(count), reason: 'Contagem física para abertura do produto importado' };
     if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/opening`, body, { success: 'Produto ativado com o estoque contado.' })) onClose();
   }}>
-    <Field label="Tipo de produto">{(props) => <select {...props} className="input" value={type} onChange={(e) => setType(e.target.value)} required>
+    <Field label="Tipo de produto">{(props) => <Select {...props} className="input" value={type} onChange={(e) => setType(e.target.value)} required>
       <option value="">Selecione</option><option value="BIKE">Bike</option><option value="ACCESSORY">Acessório</option>
-    </select>}</Field>
+    </Select>}</Field>
     <Field label="Quantidade contada na loja" help="Informe de 0 a 200. Cada bike recebe um código individual.">{(props) => (
       <input {...props} className="input" type="number" min={0} max={200} step={1} value={count} onChange={(e) => setCount(e.target.value)} required />
     )}</Field>

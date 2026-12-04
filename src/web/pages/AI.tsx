@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 
 type Visit = { id: string; contact_id: string; contact_name: string; mobile_phone: string | null; opportunity_id: string | null; scheduled_at: string;
   state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; interest_product: string | null; seller_name: string; version: number };
@@ -108,7 +108,7 @@ function SignalCorrection({ signal, onClose, onSaved }: { signal: SignalDetails;
         budget_cents, expected_purchase_date: form.expected || null, scheduled_at, note: form.note, reason: form.reason };
       if (await cmd.run('PATCH', `/api/v1/whatsapp-signals/${signal.id}`, body, { success: 'Correção registrada no histórico.' })) onSaved();
     }}>
-      <Field label="Tipo">{(p) => <select {...p} className="input" value={form.kind} onChange={(e) => set('kind', e.target.value)}><option value="PURCHASE_INTENT">Intenção de compra</option><option value="VISIT_INTENT">Interesse em visitar</option></select>}</Field>
+      <Field label="Tipo">{(p) => <Select {...p} className="input" value={form.kind} onChange={(e) => set('kind', e.target.value)}><option value="PURCHASE_INTENT">Intenção de compra</option><option value="VISIT_INTENT">Interesse em visitar</option></Select>}</Field>
       <Field label="Nome no WhatsApp" optional>{(p) => <input {...p} className="input" value={form.name} maxLength={200} onChange={(e) => set('name', e.target.value)} />}</Field>
       <Field label="Produto" optional>{(p) => <input {...p} className="input" value={form.product} maxLength={200} onChange={(e) => set('product', e.target.value)} />}</Field>
       <Field label="Orçamento" optional error={budgetError}>{(p) => <input {...p} className="input" inputMode="decimal" value={form.budget} onChange={(e) => set('budget', e.target.value)} />}</Field>

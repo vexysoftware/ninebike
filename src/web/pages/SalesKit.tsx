@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, useToast, waLink } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, useToast, waLink, Select } from '../components/ui';
 
 const brl = (cents: number) => formatCents(String(Math.round(cents)));
 
@@ -34,9 +34,9 @@ export function OfferCard({ name, priceCents, available, color, size, brand }: {
       <div className="form-grid" style={{ marginBottom: 12 }}>
         <Field label="Desconto Pix (%)">{(p) => <input {...p} className="input" inputMode="decimal" value={pix} onChange={(e) => setPix(e.target.value)} />}</Field>
         <Field label="Parcelas">{(p) => (
-          <select {...p} className="input" value={n} onChange={(e) => setN(Number(e.target.value))}>
+          <Select {...p} className="input" value={n} onChange={(e) => setN(Number(e.target.value))}>
             {[1, 2, 3, 4, 5, 6, 10, 12, 18].map((x) => <option key={x} value={x}>{x}x de {brl(price / x)}</option>)}
-          </select>)}</Field>
+          </Select>)}</Field>
         <Field label="Celular do cliente" optional>{(p) => <input {...p} className="input" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(11) 99999-9999" />}</Field>
       </div>
       <pre className="offer-preview">{msg}</pre>
@@ -63,23 +63,25 @@ export function FollowupsCard() {
   };
   return (
     <section className="card">
-      <div className="card-head"><h2>Clientes para retomar</h2>
-        <select className="input" style={{ width: 'auto' }} aria-label="Sem contato há" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-          {[2, 3, 7, 15, 30].map((d) => <option key={d} value={d}>Há {d} dias ou mais</option>)}
-        </select></div>
-      {f.loading ? <Loading /> : f.error ? <ErrorBox error={f.error} onRetry={f.reload} /> : !f.data?.length ? <Empty title="Nenhum cliente aguardando retorno." /> : (
-        <><ul className="timeline">{(all ? f.data : f.data.slice(0, 6)).map((x) => (
-          <li key={x.opportunity_id}><span className="dot" />
-            <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%', flexWrap: 'wrap' }}>
-              <div style={{ flex: 1, minWidth: 160 }}>
-                <Link to={`/app/pipeline?abrir=${x.opportunity_id}`}>{x.name}</Link>{' '}
-                <Status tone={x.days >= 7 ? 'danger' : 'warn'}>{x.days} dia(s)</Status>
-                <div className="subtle">{x.stage}{x.interest ? ` · ${x.interest}` : ''} · {x.seller_name}</div>
-              </div>
+      <div className="card-head"><h2>Clientes para retomar {f.data && <span className="count">{f.data.length}</span>}</h2>
+        <Select className="input" style={{ width: 200 }} aria-label="Sem contato há" value={days} onChange={(e) => setDays(Number(e.target.value))}>
+          {[2, 3, 7, 15, 30].map((d) => <option key={d} value={d}>Sem contato há {d}+ dias</option>)}
+        </Select></div>
+      {f.loading ? <Loading /> : f.error ? <ErrorBox error={f.error} onRetry={f.reload} /> : !f.data?.length ? <Empty icon="checkCircle" title="Nenhum cliente aguardando retorno." /> : (
+        <><ul className="rows">{(all ? f.data : f.data.slice(0, 6)).map((x) => (
+          <li key={x.opportunity_id}>
+            <Avatar name={x.name} />
+            <div className="row-main">
+              <Link className="row-title" to={`/app/pipeline?abrir=${x.opportunity_id}`}>{x.name}</Link>
+              <span className="row-meta">{x.stage}{x.interest ? ` · ${x.interest}` : ''} · {x.seller_name}</span>
+            </div>
+            <div className="row-side">
+              <Status tone={x.days >= 7 ? 'danger' : 'warn'}>{x.days} {x.days === 1 ? 'dia' : 'dias'}</Status>
               {x.mobile_phone && <a className="btn btn-sm" target="_blank" rel="noreferrer" title={formatPhone(x.mobile_phone)}
-                href={`${waLink(x.mobile_phone)}?text=${encodeURIComponent(nudge(x))}`}>Chamar</a>}
-            </div></li>))}</ul>
-        {f.data.length > 6 && <button className="btn btn-ghost btn-sm" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver todos (${f.data.length})`}</button>}</>)}
+                href={`${waLink(x.mobile_phone)}?text=${encodeURIComponent(nudge(x))}`}><Icon name="chat" /> Chamar</a>}
+            </div>
+          </li>))}</ul>
+        {f.data.length > 6 && <button className="btn btn-ghost btn-sm rows-more" onClick={() => setAll(!all)}>{all ? 'Mostrar menos' : `Ver todos os ${f.data.length}`}</button>}</>)}
     </section>
   );
 }

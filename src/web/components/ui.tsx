@@ -1,41 +1,256 @@
-import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
-// ---------------------------------------------------------------- ícones (traço, 24px)
+// ---------------------------------------------------------------- ícones (traço 1,6 numa grade de 24px, cantos arredondados)
 const paths: Record<string, ReactNode> = {
-  home: <path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" />,
-  users: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.5 3.4-5 6.5-5s5.7 1.5 6.5 5M16 4.5a3.5 3.5 0 0 1 0 7M18 15c2 .6 3.2 2.2 3.5 5" /></>,
-  kanban: <><rect x="3" y="4" width="5" height="16" rx="1" /><rect x="10" y="4" width="5" height="10" rx="1" /><rect x="17" y="4" width="4" height="13" rx="1" /></>,
-  bike: <><circle cx="6" cy="16" r="4" /><circle cx="18" cy="16" r="4" /><path d="M6 16l4-8h5l3 8M10 8H8M13 8l-3 8" /></>,
-  cake: <><path d="M4 20h16v-7H4zM4 15c2 1.5 4 1.5 5.3 0s4-1.5 5.4 0 4 1.5 5.3 0M12 13V9M12 6.5c-.8-.8-.8-2 0-3 .8 1 .8 2.2 0 3z" /></>,
-  truck: <><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17" cy="17.5" r="1.8" /></>,
-  settings: <><circle cx="12" cy="12" r="3" /><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" /></>,
-  plus: <path d="M12 5v14M5 12h14" />,
-  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>,
-  grip: <><circle cx="9" cy="6" r="1.2" /><circle cx="15" cy="6" r="1.2" /><circle cx="9" cy="12" r="1.2" /><circle cx="15" cy="12" r="1.2" /><circle cx="9" cy="18" r="1.2" /><circle cx="15" cy="18" r="1.2" /></>,
-  more: <><circle cx="5" cy="12" r="1.3" /><circle cx="12" cy="12" r="1.3" /><circle cx="19" cy="12" r="1.3" /></>,
-  close: <path d="M6 6l12 12M18 6L6 18" />,
-  chevron: <path d="m10 6 6 6-6 6" />,
-  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
-  sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
-  moon: <path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z" />,
-  arrowUp: <path d="M12 19V5M5 12l7-7 7 7" />,
-  arrowDown: <path d="M12 5v14M19 12l-7 7-7-7" />,
-  phone: <path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z" />,
-  logout: <path d="M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 16l-4-4 4-4M6 12h10" />,
-  list: <path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />,
-  check: <path d="M5 12l5 5 9-10" />,
-  calendar: <><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M3 10h18M8 3v4M16 3v4" /></>,
-  spark: <path d="M12 3l2 6 6 2-6 2-2 6-2-6-6-2 6-2z" />,
-  send: <path d="M21 3L10 14M21 3l-7 18-4-7-7-4z" />,
-  money: <><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></>,
-  receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />,
+  home: <><path d="M4 10.5 12 4l8 6.5V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z" /></>,
+  users: <><circle cx="9.5" cy="8.5" r="3.25" /><path d="M3.75 19.5c.6-3.1 2.9-4.75 5.75-4.75s5.15 1.65 5.75 4.75" /><path d="M15.5 5.6a3.1 3.1 0 0 1 0 5.8M17.5 14.9c1.6.6 2.6 2.1 2.9 4.6" /></>,
+  user: <><circle cx="12" cy="8.5" r="3.5" /><path d="M5 20c.7-3.4 3.4-5.25 7-5.25S18.3 16.6 19 20" /></>,
+  kanban: <><rect x="3.75" y="4" width="16.5" height="16" rx="2.5" /><path d="M9.25 4v16M14.75 4v16" /><path d="M6.25 7.5h.5M11.75 7.5h.5M17.25 7.5h.5" /></>,
+  bike: <><circle cx="6" cy="15.5" r="3.75" /><circle cx="18" cy="15.5" r="3.75" /><path d="m6 15.5 3.5-6.75h6.25L18 15.5M9.5 8.75 12 15.5h1.5l2.25-6.75M8 6.25h3M14.5 6.25h2l-.75 2.5" /></>,
+  cake: <><path d="M4.5 20.25h15v-6.5a1.75 1.75 0 0 0-1.75-1.75H6.25A1.75 1.75 0 0 0 4.5 13.75z" /><path d="M4.5 15.75c1.6 1.2 3.15 1.2 4.75 0s3.15-1.2 4.75 0 3.15 1.2 5 0M12 12V8.75" /><path d="M12 6.75c-.85-.7-.9-1.8 0-3 .9 1.2.85 2.3 0 3z" /></>,
+  truck: <><path d="M3.25 6.75A1.75 1.75 0 0 1 5 5h8.25v10.5h-10zM13.25 9h3.6l3.9 3.9v2.6h-7.5" /><circle cx="7.25" cy="17.25" r="1.75" /><circle cx="17" cy="17.25" r="1.75" /></>,
+  settings: <><path d="M10.3 3.6a1.75 1.75 0 0 1 3.4 0l.2.8a1.75 1.75 0 0 0 2.5 1.1l.7-.4a1.75 1.75 0 0 1 2.4 2.4l-.4.7a1.75 1.75 0 0 0 1.1 2.5l.8.2a1.75 1.75 0 0 1 0 3.4l-.8.2a1.75 1.75 0 0 0-1.1 2.5l.4.7a1.75 1.75 0 0 1-2.4 2.4l-.7-.4a1.75 1.75 0 0 0-2.5 1.1l-.2.8a1.75 1.75 0 0 1-3.4 0l-.2-.8a1.75 1.75 0 0 0-2.5-1.1l-.7.4a1.75 1.75 0 0 1-2.4-2.4l.4-.7a1.75 1.75 0 0 0-1.1-2.5l-.8-.2a1.75 1.75 0 0 1 0-3.4l.8-.2a1.75 1.75 0 0 0 1.1-2.5l-.4-.7a1.75 1.75 0 0 1 2.4-2.4l.7.4a1.75 1.75 0 0 0 2.5-1.1z" /><circle cx="12" cy="12" r="2.75" /></>,
+  plus: <path d="M12 5.5v13M5.5 12h13" />,
+  search: <><circle cx="11" cy="11" r="6.25" /><path d="m19.5 19.5-3.9-3.9" /></>,
+  grip: <><circle cx="9" cy="6.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="6.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="9" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="12" r="1.1" fill="currentColor" stroke="none" /><circle cx="9" cy="17.5" r="1.1" fill="currentColor" stroke="none" /><circle cx="15" cy="17.5" r="1.1" fill="currentColor" stroke="none" /></>,
+  more: <><circle cx="5.5" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" /><circle cx="18.5" cy="12" r="1.2" fill="currentColor" stroke="none" /></>,
+  close: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
+  chevron: <path d="m9.5 6 6 6-6 6" />,
+  chevronDown: <path d="m6 9.5 6 6 6-6" />,
+  chevronLeft: <path d="m14.5 6-6 6 6 6" />,
+  updown: <path d="m8 9.5 4-4 4 4M8 14.5l4 4 4-4" />,
+  menu: <path d="M4.5 7h15M4.5 12h15M4.5 17h9" />,
+  sidebar: <><rect x="3.75" y="4.5" width="16.5" height="15" rx="2.5" /><path d="M9.5 4.5v15" /></>,
+  sun: <><circle cx="12" cy="12" r="3.75" /><path d="M12 3v1.5M12 19.5V21M3 12h1.5M19.5 12H21M5.6 5.6l1.1 1.1M17.3 17.3l1.1 1.1M5.6 18.4l1.1-1.1M17.3 6.7l1.1-1.1" /></>,
+  moon: <path d="M19.5 14.6A7.75 7.75 0 0 1 9.4 4.5a7.75 7.75 0 1 0 10.1 10.1z" />,
+  arrowUp: <path d="M12 19V5.5M6 11.5l6-6 6 6" />,
+  arrowDown: <path d="M12 5v13.5M18 12.5l-6 6-6-6" />,
+  arrowRight: <path d="M5 12h13.5M12.5 6l6 6-6 6" />,
+  arrowUpRight: <path d="M7.5 16.5 16.5 7.5M9 7.5h7.5V15" />,
+  trendUp: <path d="m3.75 16.5 5.5-5.5 3.5 3.5 7.5-7.5M15 7h5.25v5.25" />,
+  trendDown: <path d="m3.75 7.5 5.5 5.5 3.5-3.5 7.5 7.5M15 17h5.25v-5.25" />,
+  phone: <path d="M6.5 4h2.6l1.6 4.1-2 1.3a10.5 10.5 0 0 0 5.9 5.9l1.3-2 4.1 1.6v2.6A2.5 2.5 0 0 1 17.5 20 13.5 13.5 0 0 1 4 6.5 2.5 2.5 0 0 1 6.5 4z" />,
+  chat: <path d="M12 3.75a8.25 8.25 0 0 0-7.2 12.3l-1.05 4.2 4.3-1.1A8.25 8.25 0 1 0 12 3.75zM8.5 10.5h7M8.5 13.75h4.5" />,
+  logout: <path d="M14 4.5h3.75a1.75 1.75 0 0 1 1.75 1.75v11.5a1.75 1.75 0 0 1-1.75 1.75H14M10 16.5 5.5 12 10 7.5M5.5 12H15" />,
+  list: <path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />,
+  grid: <><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></>,
+  check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  checkCircle: <><circle cx="12" cy="12" r="8.25" /><path d="m8.5 12.25 2.4 2.4 4.6-5" /></>,
+  alert: <><path d="M10.4 4.6a1.85 1.85 0 0 1 3.2 0l6.9 12a1.85 1.85 0 0 1-1.6 2.8H5.1a1.85 1.85 0 0 1-1.6-2.8z" /><path d="M12 9.5v4M12 16.5h.01" /></>,
+  clock: <><circle cx="12" cy="12" r="8.25" /><path d="M12 7.5V12l3 2" /></>,
+  calendar: <><rect x="3.75" y="5.25" width="16.5" height="15" rx="2.5" /><path d="M3.75 10h16.5M8.25 3.25v3.5M15.75 3.25v3.5" /></>,
+  spark: <path d="M12 3.5c.4 3.9 2.6 6.1 6.5 6.5-3.9.4-6.1 2.6-6.5 6.5-.4-3.9-2.6-6.1-6.5-6.5 3.9-.4 6.1-2.6 6.5-6.5zM18.5 15.5c.2 1.5 1 2.3 2.5 2.5-1.5.2-2.3 1-2.5 2.5-.2-1.5-1-2.3-2.5-2.5 1.5-.2 2.3-1 2.5-2.5z" />,
+  send: <path d="M20.25 3.75 10.5 13.5M20.25 3.75 14 20.25l-3.5-6.75-6.75-3.5z" />,
+  money: <><rect x="2.75" y="6" width="18.5" height="12" rx="2.25" /><circle cx="12" cy="12" r="2.5" /><path d="M6 9.5v.01M18 14.5v.01" /></>,
+  wallet: <><path d="M4 7.25A2.25 2.25 0 0 1 6.25 5h10.5v3" /><path d="M4 7.25v10.5A2.25 2.25 0 0 0 6.25 20h12.5a1.25 1.25 0 0 0 1.25-1.25V9.25A1.25 1.25 0 0 0 18.75 8H6.25A2.25 2.25 0 0 1 4 7.25z" /><path d="M16.25 14h.01" /></>,
+  receipt: <path d="M6 3.75h12v16.5l-2.4-1.5-2.4 1.5-2.4-1.5-2.4 1.5L6 20.25zM9.25 8.5h5.5M9.25 12h5.5M9.25 15.5h3" />,
+  cart: <><path d="M3.5 4.5h2l2.1 10.25a1.5 1.5 0 0 0 1.5 1.25h7.8a1.5 1.5 0 0 0 1.45-1.1L20 8H6.4" /><circle cx="9.5" cy="19.5" r="1.15" /><circle cx="17" cy="19.5" r="1.15" /></>,
+  bolt: <path d="M13.25 3.5 5.5 13.25h6l-.75 7.25 7.75-9.75h-6z" />,
+  box: <><path d="M12 3.5 19.75 7.6v8.8L12 20.5l-7.75-4.1V7.6z" /><path d="M4.25 7.6 12 11.75l7.75-4.15M12 11.75v8.75" /></>,
+  tag: <><path d="M3.75 4.75v6.1a1.75 1.75 0 0 0 .5 1.25l7.4 7.4a1.75 1.75 0 0 0 2.5 0l5.1-5.1a1.75 1.75 0 0 0 0-2.5l-7.4-7.4a1.75 1.75 0 0 0-1.25-.5h-6.1a.75.75 0 0 0-.75.75z" /><circle cx="8" cy="8.5" r="1.25" /></>,
+  filter: <path d="M4 6h16M7 12h10M10 18h4" />,
+  sort: <path d="M7 4.5v15M3.75 16.25 7 19.5l3.25-3.25M17 19.5v-15M13.75 7.75 17 4.5l3.25 3.25" />,
+  copy: <><rect x="8.25" y="8.25" width="11.5" height="11.5" rx="2.25" /><path d="M15.75 8.25V6A1.75 1.75 0 0 0 14 4.25H6A1.75 1.75 0 0 0 4.25 6v8A1.75 1.75 0 0 0 6 15.75h2.25" /></>,
+  edit: <path d="M14.5 5.5 18.5 9.5M4.5 19.5l1-4.5L16 4.5a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L9 18.5z" />,
+  archive: <><rect x="3.5" y="4.5" width="17" height="4.25" rx="1.25" /><path d="M5 8.75v9.5A1.75 1.75 0 0 0 6.75 20h10.5A1.75 1.75 0 0 0 19 18.25v-9.5M10 12.5h4" /></>,
+  refresh: <path d="M19.5 12a7.5 7.5 0 0 1-13.1 5M4.5 12a7.5 7.5 0 0 1 13.1-5M17.75 3.5v3.75H14M6.25 20.5v-3.75H10" />,
+  pin: <><path d="M12 20.5s-6.5-5.4-6.5-10.75a6.5 6.5 0 0 1 13 0C18.5 15.1 12 20.5 12 20.5z" /><circle cx="12" cy="9.75" r="2.25" /></>,
+  store: <><path d="M4.25 9.5V19a1 1 0 0 0 1 1h13.5a1 1 0 0 0 1-1V9.5" /><path d="M3.5 5.25A1.25 1.25 0 0 1 4.75 4h14.5a1.25 1.25 0 0 1 1.25 1.25V7.5a2.5 2.5 0 0 1-4.25 1.8 2.5 2.5 0 0 1-4.25 0 2.5 2.5 0 0 1-4.25 0A2.5 2.5 0 0 1 3.5 7.5zM9.75 20v-5h4.5v5" /></>,
+  chart: <><path d="M4 4.5v13.75A1.75 1.75 0 0 0 5.75 20H20" /><path d="M8 15.5V12M12 15.5V8.5M16 15.5v-5" /></>,
+  inbox: <><path d="M4 13.5 6.4 6a1.5 1.5 0 0 1 1.45-1h8.3A1.5 1.5 0 0 1 17.6 6L20 13.5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z" /><path d="M4 13.5h4.25l1.25 2.25h5l1.25-2.25H20" /></>,
+  upload: <path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 15v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3" />,
+  shield: <path d="M12 3.5 19 6.25v5.25c0 4.4-2.9 7.6-7 9-4.1-1.4-7-4.6-7-9V6.25z" />,
+  eye: <><path d="M2.75 12S6 5.5 12 5.5 21.25 12 21.25 12 18 18.5 12 18.5 2.75 12 2.75 12z" /><circle cx="12" cy="12" r="2.75" /></>,
+  print: <><path d="M7 8.5V4h10v4.5M7 16.5H5.25A1.75 1.75 0 0 1 3.5 14.75v-4.5a1.75 1.75 0 0 1 1.75-1.75h13.5a1.75 1.75 0 0 1 1.75 1.75v4.5a1.75 1.75 0 0 1-1.75 1.75H17" /><path d="M7 13.5h10V20H7z" /></>,
 };
 export function Icon({ name, label }: { name: keyof typeof paths | string; label?: string }) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"
       aria-hidden={label ? undefined : true} role={label ? 'img' : undefined} aria-label={label}>
       {paths[name]}
     </svg>
+  );
+}
+
+// ---------------------------------------------------------------- avatar com iniciais e tom estável por nome
+const AVATAR_TONES = 6;
+export function initials(name: string | null | undefined) {
+  return (name ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]).join('').toUpperCase() || '?';
+}
+export function Avatar({ name, size = 'md' }: { name: string | null | undefined; size?: 'sm' | 'md' | 'lg' }) {
+  let h = 0;
+  for (const ch of name ?? '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return <span className={`avatar avatar-${size}`} data-tone={h % AVATAR_TONES} aria-hidden="true">{initials(name)}</span>;
+}
+
+// ---------------------------------------------------------------- popover ancorado: posição fixa para não ser cortado por rolagem/diálogo
+function usePopoverPosition(open: boolean, anchor: React.RefObject<HTMLElement | null>, align: 'start' | 'end' = 'start') {
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; minWidth: number; maxHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = anchor.current?.getBoundingClientRect();
+      if (!r) return;
+      const vh = window.innerHeight;
+      const below = vh - r.bottom - 12;
+      const above = r.top - 12;
+      const up = below < 220 && above > below;
+      const left = align === 'end' ? Math.max(8, r.right - Math.max(r.width, 200)) : Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8);
+      setPos(up ? { bottom: vh - r.top + 6, left, minWidth: r.width, maxHeight: Math.min(320, above) }
+        : { top: r.bottom + 6, left, minWidth: r.width, maxHeight: Math.min(320, below) });
+    };
+    place();
+    window.addEventListener('resize', place);
+    window.addEventListener('scroll', place, true);
+    return () => { window.removeEventListener('resize', place); window.removeEventListener('scroll', place, true); };
+  }, [open, anchor, align]);
+  return pos;
+}
+function useDismiss(open: boolean, refs: Array<React.RefObject<HTMLElement | null>>, close: () => void) {
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: PointerEvent) => { if (!refs.some((r) => r.current?.contains(e.target as Node))) close(); };
+    document.addEventListener('pointerdown', onDown, true);
+    return () => document.removeEventListener('pointerdown', onDown, true);
+  }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+// ---------------------------------------------------------------- seletor padrão: mesmo contrato do <select>, lista própria com teclado
+type Opt = { value: string; label: string; disabled: boolean };
+const setNativeValue = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!;
+/**
+ * Substitui `<select>` sem mudar quem usa: o select nativo continua no DOM (valor, onChange, required, formulário),
+ * oculto; o botão mostra o valor e abre uma lista com setas, Home/End, Enter/Espaço, Escape, Tab e busca por letra.
+ */
+export function Select({ children, className, style, id, disabled, 'aria-label': ariaLabel, 'aria-describedby': describedBy,
+  'aria-invalid': invalid, ...native }: React.SelectHTMLAttributes<HTMLSelectElement>) {
+  const auto = useId();
+  const triggerId = id ?? `${auto}-trigger`;
+  const listId = `${auto}-list`;
+  const nativeRef = useRef<HTMLSelectElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLUListElement>(null);
+  const [opts, setOpts] = useState<Opt[]>([]);
+  const [selected, setSelected] = useState(-1);
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const typed = useRef({ text: '', at: 0 });
+  const pos = usePopoverPosition(open, trigger);
+  useDismiss(open, [trigger, list], () => setOpen(false));
+  // Lê as opções renderizadas pelo próprio select (aceita <option> soltas, mapas e componentes que devolvem options).
+  useLayoutEffect(() => {
+    const el = nativeRef.current;
+    if (!el) return;
+    const next = Array.from(el.options, (o) => ({ value: o.value, label: o.text, disabled: o.disabled }));
+    setOpts((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next));
+    setSelected(el.selectedIndex);
+  });
+  useEffect(() => { if (open) list.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' }); }, [open, active]);
+  function choose(i: number) {
+    const el = nativeRef.current;
+    const o = opts[i];
+    setOpen(false);
+    trigger.current?.focus();
+    if (!el || !o || o.disabled || i === el.selectedIndex) return;
+    setNativeValue.call(el, o.value);
+    el.dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  const step = (from: number, dir: 1 | -1) => {
+    for (let i = from + dir; i >= 0 && i < opts.length; i += dir) if (!opts[i].disabled) return i;
+    return from;
+  };
+  function openAt(i: number) { setActive(Math.max(0, i)); setOpen(true); }
+  function onKey(e: React.KeyboardEvent) {
+    if (disabled) return;
+    const k = e.key;
+    if (!open) {
+      if (['ArrowDown', 'ArrowUp', 'Enter', ' '].includes(k)) { e.preventDefault(); openAt(selected < 0 ? step(-1, 1) : selected); }
+      else if (k.length === 1 && /\S/.test(k)) typeahead(k, false);
+      return;
+    }
+    if (k === 'ArrowDown') { e.preventDefault(); setActive((a) => step(a, 1)); }
+    else if (k === 'ArrowUp') { e.preventDefault(); setActive((a) => step(a, -1)); }
+    else if (k === 'Home') { e.preventDefault(); setActive(step(-1, 1)); }
+    else if (k === 'End') { e.preventDefault(); setActive(step(opts.length, -1)); }
+    else if (k === 'Enter' || k === ' ') { e.preventDefault(); choose(active); }
+    else if (k === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+    else if (k === 'Tab') setOpen(false);
+    else if (k.length === 1 && /\S/.test(k)) typeahead(k, true);
+  }
+  function typeahead(ch: string, moveOnly: boolean) {
+    const now = Date.now();
+    typed.current = { text: (now - typed.current.at > 700 ? '' : typed.current.text) + ch.toLowerCase(), at: now };
+    const start = moveOnly ? active : selected;
+    const order = [...opts.keys()].slice(start + 1).concat([...opts.keys()].slice(0, start + 1));
+    const hit = order.find((i) => !opts[i].disabled && opts[i].label.toLowerCase().startsWith(typed.current.text));
+    if (hit === undefined) return;
+    if (moveOnly) setActive(hit); else choose(hit);
+  }
+  const current = opts[selected];
+  return (
+    <div className={`select ${className?.replace(/\binput\b/, '').trim() ?? ''}`} style={style} data-open={open || undefined}>
+      <select ref={nativeRef} {...native} disabled={disabled} tabIndex={-1} aria-hidden="true" className="select-native">{children}</select>
+      <button ref={trigger} type="button" id={triggerId} className="input select-trigger" disabled={disabled}
+        role="combobox" aria-haspopup="listbox" aria-expanded={open} aria-controls={open ? listId : undefined}
+        aria-activedescendant={open ? `${listId}-${active}` : undefined} aria-label={ariaLabel}
+        aria-describedby={describedBy} aria-invalid={invalid}
+        onClick={() => (open ? setOpen(false) : openAt(selected))} onKeyDown={onKey}>
+        <span className="select-value">{current?.label ?? ' '}</span>
+        <Icon name="updown" />
+      </button>
+      {open && pos && (
+        <ul ref={list} id={listId} role="listbox" className="popover select-list" aria-labelledby={triggerId} tabIndex={-1}
+          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.minWidth, maxHeight: pos.maxHeight }}>
+          {opts.map((o, i) => (
+            <li key={`${o.value}-${i}`} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={i === selected} aria-disabled={o.disabled || undefined}
+              data-active={i === active || undefined} onPointerMove={() => !o.disabled && setActive(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => choose(i)}>
+              <span>{o.label}</span>{i === selected && <Icon name="check" />}
+            </li>))}
+        </ul>)}
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------- menu de ações secundárias (botão "Mais ações")
+export type MenuItem = { label: string; icon?: string; onSelect: () => void; danger?: boolean; disabled?: boolean };
+export function Menu({ label, items, icon = 'more', text }: { label: string; items: MenuItem[]; icon?: string; text?: string }) {
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const auto = useId();
+  const pos = usePopoverPosition(open, trigger, 'end');
+  useDismiss(open, [trigger, list], () => setOpen(false));
+  useEffect(() => { if (open) list.current?.querySelectorAll<HTMLElement>('[role="menuitem"]')[active]?.focus(); }, [open, active]);
+  const visible = items.filter((i) => !i.disabled);
+  if (!visible.length) return null;
+  const close = () => { setOpen(false); trigger.current?.focus(); };
+  function onKey(e: React.KeyboardEvent) {
+    const n = visible.length;
+    if (e.key === 'ArrowDown') { e.preventDefault(); setActive((a) => (a + 1) % n); }
+    else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((a) => (a - 1 + n) % n); }
+    else if (e.key === 'Home') { e.preventDefault(); setActive(0); }
+    else if (e.key === 'End') { e.preventDefault(); setActive(n - 1); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); }
+    else if (e.key === 'Tab') setOpen(false);
+  }
+  return (
+    <>
+      <button ref={trigger} type="button" className={`btn ${text ? '' : 'icon-btn'}`} aria-label={text ? undefined : label} title={text ? undefined : label}
+        aria-haspopup="menu" aria-expanded={open} aria-controls={open ? auto : undefined}
+        onClick={() => { setActive(0); setOpen(!open); }} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setActive(0); setOpen(true); } }}>
+        <Icon name={icon} />{text && <span>{text}</span>}
+      </button>
+      {open && pos && (
+        <div ref={list} id={auto} role="menu" aria-label={label} className="popover menu-list" onKeyDown={onKey}
+          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: Math.max(200, pos.minWidth) }}>
+          {visible.map((it, i) => (
+            <button key={it.label} type="button" role="menuitem" tabIndex={i === active ? 0 : -1} className={it.danger ? 'danger' : undefined}
+              onPointerMove={() => setActive(i)} onClick={() => { setOpen(false); it.onSelect(); }}>
+              {it.icon && <Icon name={it.icon} />}<span>{it.label}</span>
+            </button>))}
+        </div>)}
+    </>
   );
 }
 
@@ -106,7 +321,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {items.map((t) => <div key={t.id} className={`toast ${t.kind === 'error' ? 'toast-error' : ''}`}>{t.text}</div>)}
+        {items.map((t) => <div key={t.id} className={`toast ${t.kind === 'error' ? 'toast-error' : ''}`}><Icon name={t.kind === 'error' ? 'alert' : 'checkCircle'} /><span>{t.text}</span></div>)}
       </div>
     </ToastCtx.Provider>
   );
@@ -117,8 +332,8 @@ export function Status({ tone, children }: { tone: 'ok' | 'warn' | 'danger' | 'i
   return <span className={`status status-${tone}`}>{children}</span>;
 }
 
-export function Empty({ title, children }: { title: string; children?: ReactNode }) {
-  return <div className="empty"><strong>{title}</strong>{children}</div>;
+export function Empty({ title, children, icon = 'inbox' }: { title: string; children?: ReactNode; icon?: string }) {
+  return <div className="empty"><span className="empty-icon"><Icon name={icon} /></span><strong>{title}</strong>{children}</div>;
 }
 
 export function Loading({ rows = 3 }: { rows?: number }) {
