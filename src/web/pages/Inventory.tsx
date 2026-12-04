@@ -9,6 +9,7 @@ import { OfferCard } from './SalesKit';
 type Counts = { known: boolean; physical_on_hand: number | null; available: number | null; reserved: number | null; committed: number | null; inspection_maintenance: number | null };
 type Product = {
   id: string; name: string; sku: string; type: 'BIKE' | 'ACCESSORY' | null; active: boolean; sale_price_cents: string | null;
+  migration_pending: boolean; archived_reason: string | null;
   reference_cost_cents?: string | null; brand: string | null; category: string | null; size: string | null; color: string | null;
   location: string | null; minimum_stock: number | null; warranty_note: string | null; variant_description: string | null;
   primary_photo_id: string | null; counts: Counts; inventory_version: number; version: number; supplier_name?: string | null;
@@ -26,13 +27,13 @@ const UNIT_STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral']> =
 const MOVE: Record<string, string> = { RECEIPT: 'Entrada', ADJUSTMENT_IN: 'Ajuste (+)', ADJUSTMENT_OUT: 'Baixa', RECOUNT_IN: 'Recontagem (+)', RECOUNT_OUT: 'Recontagem (−)' };
 
 function Photo({ id, size = 40 }: { id: string | null; size?: number }) {
-  const [url, setUrl] = useState<string | null>(null);
+  const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null);
   useEffect(() => {
     let alive = true;
-    if (id) api.get<{ url: string }>(`/api/v1/attachments/${id}/access`).then((r) => alive && setUrl(r.url), () => {});
+    if (id) api.get<{ url: string }>(`/api/v1/attachments/${id}/access`).then((r) => alive && setPhoto({ id, url: r.url }), () => {});
     return () => { alive = false; };
   }, [id]);
-  return <span className="thumb" style={{ width: size, height: size }}>{url ? <img src={url} alt="" /> : <Icon name="bike" />}</span>;
+  return <span className="thumb" style={{ width: size, height: size }}>{photo && id === photo.id ? <img src={photo.url} alt="" /> : <Icon name="bike" />}</span>;
 }
 
 export function InventoryPage() {
@@ -40,41 +41,54 @@ export function InventoryPage() {
   const [q, setQ] = useState('');
   const [query, setQuery] = useState('');
   const [type, setType] = useState('');
+  const [status, setStatus] = useState('ALL');
+  const [cursors, setCursors] = useState<string[]>([]);
   const [creating, setCreating] = useState(false);
   const nav = useNavigate();
-  const list = useLoad(() => api.page<Product>(`/api/v1/catalog/products?limit=100${query ? `&q=${encodeURIComponent(query)}` : ''}${type ? `&type=${type}` : ''}`), [query, type]);
+  const cursor = cursors.at(-1);
+  const list = useLoad(() => api.page<Product>(`/api/v1/catalog/products?${new URLSearchParams({ limit: '40', catalog_status: status,
+    ...(query ? { q: query } : {}), ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) })}`), [query, type, status, cursor]);
   return (
     <>
-      <PageHead title="Catálogo e estoque" subtitle="Disponível = físico em loja menos reservado, vendido e em inspeção.">
+      <PageHead title="Catálogo e estoque" subtitle="Consulte produtos e confira a disponibilidade na loja.">
         {can('catalog.manage') && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Novo produto</button>}
       </PageHead>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); }}>
+      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setCursors([]); }}>
         <div className="field search"><label htmlFor="iq" className="visually-hidden">Buscar</label>
           <input id="iq" className="input" placeholder="Buscar por modelo, SKU ou marca" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <div className="segmented" role="group" aria-label="Tipo">
-          {[['', 'Todos'], ['BIKE', 'Bikes'], ['ACCESSORY', 'Acessórios']].map(([v, l]) => <button type="button" key={v} aria-pressed={type === v} onClick={() => setType(v)}>{l}</button>)}
-        </div>
+        <Field label="Situação">{(props) => <select {...props} className="input" value={status} onChange={(e) => { setStatus(e.target.value); setCursors([]); }}>
+          <option value="ALL">Todos no catálogo</option><option value="ACTIVE">Ativos</option>
+          <option value="PENDING">A conferir</option><option value="ARCHIVED">Arquivados</option>
+        </select>}</Field>
+        <Field label="Tipo">{(props) => <select {...props} className="input" value={type} onChange={(e) => { setType(e.target.value); setCursors([]); }}>
+          <option value="">Todos os tipos</option><option value="BIKE">Bikes</option><option value="ACCESSORY">Acessórios</option>
+        </select>}</Field>
         <button className="btn"><Icon name="search" /> Buscar</button>
       </form>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? (
-        <Empty title="Nenhum produto cadastrado.">{can('catalog.manage') && <button className="btn btn-primary" onClick={() => setCreating(true)}>Cadastrar modelo</button>}</Empty>
+        <Empty title="Nenhum produto nesta seleção." />
       ) : (
         <div className="table-wrap"><table className="table">
-          <thead><tr><th>Modelo</th><th>SKU</th><th className="num">Preço</th><th className="num">Físico</th><th className="num">Disponível</th><th className="num">Reservado</th><th className="num">Vendido</th><th className="num">Inspeção</th></tr></thead>
+          <thead><tr><th>Produto</th><th>SKU</th><th className="num">Preço</th><th className="num">Disponível</th><th>Situação</th></tr></thead>
           <tbody>{list.data.data.map((p) => (
             <tr key={p.id}>
               <td><div className="cell-flex"><Photo id={p.primary_photo_id} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
-                <div className="subtle">{[p.type === 'BIKE' ? 'Bike' : 'Acessório', p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
+                <div className="subtle">{[p.type === 'BIKE' ? 'Bike' : p.type === 'ACCESSORY' ? 'Acessório' : null, p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
               <td className="mono">{p.sku}</td>
               <td className="num">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</td>
-              {p.counts.known ? <>
-                <td className="num">{p.counts.physical_on_hand}</td>
-                <td className="num" style={{ fontWeight: 600 }}>{p.counts.available}</td>
-                <td className="num">{p.counts.reserved}</td><td className="num">{p.counts.committed}</td><td className="num">{p.counts.inspection_maintenance}</td>
-              </> : <td colSpan={5}><Status tone="warn">Abertura de estoque não conferida</Status></td>}
+              <td className="num">{p.active && p.counts.known ? p.counts.available : '—'}</td>
+              <td>{p.active && p.counts.known ? <Status tone="ok">Ativo</Status> : p.archived_reason ? <Status tone="neutral">Arquivado</Status> : <Status tone="warn">A conferir</Status>}</td>
             </tr>))}</tbody>
         </table></div>
       )}
+      {(cursors.length > 0 || list.data?.page.has_more) && <div className="toolbar" aria-label="Páginas do catálogo">
+        <button className="btn" type="button" disabled={list.loading || !cursors.length} onClick={() => setCursors(cursors.slice(0, -1))}>Anterior</button>
+        <span className="subtle">Página {cursors.length + 1}</span>
+        <button className="btn" type="button" disabled={list.loading || !list.data?.page.next_cursor} onClick={() => {
+          const next = list.data?.page.next_cursor;
+          if (next) setCursors([...cursors, next]);
+        }}>Próxima</button>
+      </div>}
       <ProductCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav(`/app/estoque/${id}`)} />
     </>
   );
@@ -141,25 +155,30 @@ export function ProductDetailPage() {
   const { id } = useParams();
   const { can } = useSession();
   const p = useLoad(() => api.get<ProductDetail>(`/api/v1/catalog/products/${id}`), [id]);
-  const [dlg, setDlg] = useState<null | 'receipt' | 'adjust' | 'recount' | 'edit' | 'archive' | { unit: Unit }>(null);
+  const [dlg, setDlg] = useState<null | 'receipt' | 'adjust' | 'recount' | 'edit' | 'archive' | 'opening' | { unit: Unit }>(null);
+  const photoCmd = useCommand();
   if (p.loading && !p.data) return <Loading rows={5} />;
   if (p.error || !p.data) return <ErrorBox error={p.error ?? ''} onRetry={p.reload} />;
   const d = p.data;
   const manage = can('inventory.manage');
+  const pending = d.migration_pending && !d.archived_reason;
+  const editable = can('catalog.manage') && (d.active || pending);
   const close = (reload = true) => { setDlg(null); if (reload) p.reload(); };
   return (
     <>
-      <PageHead title={d.name} subtitle={`${d.sku} · ${d.type === 'BIKE' ? 'Bike' : 'Acessório'}${d.active ? '' : ' · Arquivado'}`}>
-        {can('catalog.manage') && d.active && <button className="btn" onClick={() => setDlg('edit')}>Editar</button>}
+      <PageHead title={d.name} subtitle={d.sku}>
+        {editable && <button className="btn" onClick={() => setDlg('edit')}>Editar produto</button>}
+        {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}>Conferir estoque</button>}
         {manage && d.active && <>
           <button className="btn" onClick={() => setDlg('recount')}>Recontagem</button>
           <button className="btn" onClick={() => setDlg('adjust')}>Ajuste</button>
           <button className="btn btn-primary" onClick={() => setDlg('receipt')}>Registrar entrada</button></>}
       </PageHead>
-      <div className="stats">
+      {!d.counts.known && <div className="alert alert-warn">{pending ? 'Produto importado. Confira a quantidade física antes de vender.' : 'Estoque ainda não conferido.'}</div>}
+      {d.counts.known && <div className="stats">
         {([['Físico em loja', d.counts.physical_on_hand], ['Disponível', d.counts.available], ['Reservado', d.counts.reserved], ['Vendido p/ entrega', d.counts.committed], ['Inspeção/manutenção', d.counts.inspection_maintenance]] as const).map(([k, v]) => (
           <div className="stat" key={k}><div className="k">{k}</div><div className="v">{d.counts.known ? v : '—'}</div></div>))}
-      </div>
+      </div>}
       {d.active && <OfferCard name={d.name} priceCents={d.sale_price_cents} available={d.counts.known ? d.counts.available : null} color={d.color} size={d.size} brand={d.brand} />}
       <div className="grid-2">
         <section className="card">
@@ -176,7 +195,16 @@ export function ProductDetailPage() {
               {d.minimum_stock !== null && <><dt>Estoque mínimo</dt><dd>{d.minimum_stock}</dd></>}
             </dl>
           </div>
-          {can('catalog.manage') && <PhotoUpload productId={d.id} onDone={() => p.reload()} />}
+          {d.photos.some((photo) => photo.id !== d.primary_photo_id) && <div className="product-photos">
+            {d.photos.filter((photo) => photo.id !== d.primary_photo_id).map((photo, index) => <div key={photo.id}>
+              <Photo id={photo.id} size={80} />
+              {editable && <button className="btn btn-ghost btn-sm" disabled={photoCmd.busy} aria-label={`Usar foto ${index + 2} como capa`} onClick={async () => {
+                if (await photoCmd.run('PATCH', `/api/v1/catalog/products/${d.id}`, { expected_version: d.version, photo_attachment_id: photo.id }, { success: 'Foto de capa atualizada.' })) p.reload();
+              }}>Usar como capa</button>}
+            </div>)}
+          </div>}
+          {editable && <PhotoUpload productId={d.id} onDone={p.reload} />}
+          {editable && <div style={{ marginTop: 16 }}><button className="btn btn-ghost btn-danger" onClick={() => setDlg('archive')}>Arquivar produto</button></div>}
         </section>
         {d.units && (
           <section className="card">
@@ -210,7 +238,6 @@ export function ProductDetailPage() {
                   <td className="num">{m.cost_snapshot_cents ? formatCents(m.cost_snapshot_cents) : '—'}</td></tr>))}</tbody>
             </table></div>
           )}
-          {d.active && can('catalog.manage') && <div style={{ marginTop: 16 }}><button className="btn btn-ghost btn-danger" onClick={() => setDlg('archive')}>Arquivar produto</button></div>}
         </section>
       )}
       {dlg === 'receipt' && <ReceiptDialog p={d} onClose={close} />}
@@ -218,6 +245,7 @@ export function ProductDetailPage() {
       {dlg === 'recount' && <RecountDialog p={d} onClose={close} />}
       {dlg === 'edit' && <EditProductDialog p={d} onClose={close} />}
       {dlg === 'archive' && <ArchiveDialog p={d} onClose={close} />}
+      {dlg === 'opening' && <OpeningDialog p={d} onClose={close} />}
       {dlg && typeof dlg === 'object' && <UnitDialog unit={dlg.unit} onClose={close} />}
     </>
   );
@@ -324,9 +352,28 @@ function RecountDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
   );
 }
 
+function OpeningDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean) => void }) {
+  const [type, setType] = useState(p.type ?? '');
+  const [count, setCount] = useState('');
+  const cmd = useCommand();
+  return <StockDialog title="Conferir estoque" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Confirmar e ativar" onSubmit={async () => {
+    if (!type || count === '' || Number(count) < 0 || Number(count) > 200) return;
+    const body = { expected_version: p.version, expected_inventory_version: p.inventory_version,
+      type, counted_quantity: Number(count), reason: 'Contagem física para abertura do produto importado' };
+    if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/opening`, body, { success: 'Produto ativado com o estoque contado.' })) onClose();
+  }}>
+    <Field label="Tipo de produto">{(props) => <select {...props} className="input" value={type} onChange={(e) => setType(e.target.value)} required>
+      <option value="">Selecione</option><option value="BIKE">Bike</option><option value="ACCESSORY">Acessório</option>
+    </select>}</Field>
+    <Field label="Quantidade contada na loja" help="Informe de 0 a 200. Cada bike recebe um código individual.">{(props) => (
+      <input {...props} className="input" type="number" min={0} max={200} step={1} value={count} onChange={(e) => setCount(e.target.value)} required />
+    )}</Field>
+  </StockDialog>;
+}
+
 function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean) => void }) {
   const { can } = useSession();
-  const [f, setF] = useState({ name: p.name, price: centsToInput(p.sale_price_cents), cost: centsToInput(p.reference_cost_cents), brand: p.brand ?? '', size: p.size ?? '', color: p.color ?? '', location: p.location ?? '', sku: p.sku });
+  const [f, setF] = useState({ name: p.name, price: centsToInput(p.sale_price_cents), cost: centsToInput(p.reference_cost_cents), brand: p.brand ?? '', category: p.category ?? '', size: p.size ?? '', color: p.color ?? '', location: p.location ?? '', sku: p.sku });
   const [err, setErr] = useState<string | null>(null);
   const cmd = useCommand();
   return (
@@ -339,7 +386,7 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
       if (f.sku !== p.sku) body.sku = f.sku;
       if (price !== p.sale_price_cents) body.sale_price_cents = price;
       if (can('inventory.cost.read') && cost !== (p.reference_cost_cents ?? null)) body.reference_cost_cents = cost;
-      for (const k of ['brand', 'size', 'color', 'location'] as const) if (f[k] !== (p[k] ?? '')) body[k] = f[k].trim() || null;
+      for (const k of ['brand', 'category', 'size', 'color', 'location'] as const) if (f[k] !== (p[k] ?? '')) body[k] = f[k].trim() || null;
       if (Object.keys(body).length === 1) return onClose(false);
       if (await cmd.run('PATCH', `/api/v1/catalog/products/${p.id}`, body, { success: 'Produto atualizado. Pedidos anteriores mantêm seus valores.' })) onClose();
     }}>
@@ -349,7 +396,7 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
         <Field label="SKU">{(x) => <input {...x} className="input mono" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />}</Field>
         <Field label="Preço de venda" optional>{(x) => <input {...x} className="input" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}</Field>
         {can('inventory.cost.read') && <Field label="Custo de referência" optional help="Não altera custo de entradas já registradas.">{(x) => <input {...x} className="input" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />}</Field>}
-        {(['brand', 'size', 'color', 'location'] as const).map((k) => <Field key={k} label={{ brand: 'Marca', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>{(x) => <input {...x} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>)}
+        {(['brand', 'category', 'size', 'color', 'location'] as const).map((k) => <Field key={k} label={{ brand: 'Marca', category: 'Categoria', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>{(x) => <input {...x} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>)}
       </div>
     </StockDialog>
   );
@@ -405,6 +452,8 @@ function PhotoUpload({ productId, onDone }: { productId: string; onDone: () => v
       if (!up.ok) return toast('Falha no envio da foto. O produto não foi alterado; tente de novo.', 'error');
       const c = await done.run<{ state: string }>('POST', `/api/v1/attachments/${r.id}/complete`, undefined);
       if (c?.state === 'READY') { toast('Foto adicionada.'); onDone(); } else if (c) toast('Arquivo recusado: não é uma imagem válida.', 'error');
+    } catch {
+      toast('Não foi possível enviar a foto. Tente novamente.', 'error');
     } finally {
       setBusy(false);
     }

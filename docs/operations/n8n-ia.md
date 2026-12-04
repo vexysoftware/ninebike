@@ -223,7 +223,7 @@ Base da comissão:
 - vendas (sem frete) desses clientes confirmadas dentro da janela configurada (padrão de 90 dias desde o primeiro contato);
 - mais as cobranças da IA pagas e confirmadas que não viraram pedido.
 
-O percentual e a janela são definidos pelo dono em **Resultados da IA**. O dono também pode **contestar** um cliente, com motivo registrado.
+O percentual e a janela são definidos pelo proprietário em **Gestão → Resultados do WhatsApp → Comissões e cobranças**. O proprietário também pode **contestar** um cliente, com motivo registrado.
 
 ## 10. Atendimento no WhatsApp, venda presencial
 
@@ -252,7 +252,7 @@ Perguntas genéricas de preço, horário ou endereço não disparam o evento. Gu
 
 ### Conferência
 
-Em **Resultados da IA**, os contatos aparecem na seção **Clientes atendidos pelo WhatsApp** quando houver um único cadastro de cliente para o telefone. O nome do cadastro da loja é o exibido. Um celular em dois contatos ativos fica fora da associação até a duplicidade ser resolvida.
+Em **Gestão → Resultados do WhatsApp**, os contatos aparecem na seção **Clientes atendidos pelo WhatsApp** quando houver um único cadastro de cliente para o telefone. O nome do cadastro da loja é o exibido. Um celular em dois contatos ativos fica fora da associação até a duplicidade ser resolvida. Na aba **Atendimentos**, proprietários podem corrigir os dados comerciais e consultar o histórico com autor, horário, motivo e valores antes e depois da correção.
 
 **Vendas após atendimento no WhatsApp** mostra o primeiro pedido presencial confirmado depois de cada sinal, dentro de 90 dias. O telefone usado no pedido precisa continuar associado a um único cliente. Pedidos cancelados ou anteriores à intenção ficam fora. As regras de comissão, recebimentos e cobrança existentes continuam independentes.
 

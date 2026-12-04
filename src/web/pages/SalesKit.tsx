@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { Empty, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, useToast, waLink } from '../components/ui';
+import { Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, useToast, waLink } from '../components/ui';
 
 const brl = (cents: number) => formatCents(String(Math.round(cents)));
 
@@ -63,11 +63,11 @@ export function FollowupsCard() {
   };
   return (
     <section className="card">
-      <div className="card-head"><h2>Clientes esfriando</h2>
+      <div className="card-head"><h2>Clientes para retomar</h2>
         <select className="input" style={{ width: 'auto' }} aria-label="Sem contato há" value={days} onChange={(e) => setDays(Number(e.target.value))}>
-          {[2, 3, 7, 15, 30].map((d) => <option key={d} value={d}>+{d} dias</option>)}
+          {[2, 3, 7, 15, 30].map((d) => <option key={d} value={d}>Há {d} dias ou mais</option>)}
         </select></div>
-      {f.loading ? <Loading /> : !f.data?.length ? <Empty title="Ninguém esfriando. 👏" /> : (
+      {f.loading ? <Loading /> : f.error ? <ErrorBox error={f.error} onRetry={f.reload} /> : !f.data?.length ? <Empty title="Nenhum cliente aguardando retorno." /> : (
         <><ul className="timeline">{(all ? f.data : f.data.slice(0, 6)).map((x) => (
           <li key={x.opportunity_id}><span className="dot" />
             <div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%', flexWrap: 'wrap' }}>

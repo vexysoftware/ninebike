@@ -7,10 +7,10 @@ import { ADMIN_URL, API_URL, ISSUER, JWT_SECRET } from './env';
 export const admin = postgres(ADMIN_URL, { max: 4, onnotice: () => {} });
 export const apiSql = postgres(API_URL, { max: 8, onnotice: () => {} });
 
-export type TestUser = { id: string; email: string; role: 'SELLER' | 'OWNER'; token: string; tokenNoMfa: string };
+export type TestUser = { id: string; email: string; role: 'SELLER' | 'MANAGER' | 'OWNER'; token: string; tokenNoMfa: string };
 
 let n = 0;
-export async function makeUser(role: 'SELLER' | 'OWNER', name = `${role.toLowerCase()}-${++n}`): Promise<TestUser> {
+export async function makeUser(role: TestUser['role'], name = `${role.toLowerCase()}-${++n}`): Promise<TestUser> {
   const email = `${name}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@teste.local`;
   const [u] = await admin`insert into auth.users (email) values (${email}) returning id`;
   await admin`insert into identity.profiles (id, name, email) values (${u.id}, ${name}, ${email})`;

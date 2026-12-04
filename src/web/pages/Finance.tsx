@@ -1,8 +1,9 @@
-// T10 (parte interna): contas a pagar e resultado gerencial do mês. Somente proprietário.
+// T10: contas a pagar e resultado gerencial do mês.
 import { Fragment, useState, type FormEvent } from 'react';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad } from '../components/ui';
+import { useSession } from '../session';
 
 type Payment = { id: string; amount_cents: string; paid_on: string; method: string; note: string | null; reversed_at: string | null; reversed_reason: string | null };
 type Expense = { id: string; description: string; category_name: string; supplier_name: string | null; amount_cents: string; paid_cents: string; open_cents: string;
@@ -37,9 +38,11 @@ export function FinancePage() {
 }
 
 function Payables() {
+  const { can } = useSession();
+  const mayManage = can('finance.manage');
   const [status, setStatus] = useState('OPEN');
   const list = useLoad(() => api.get<Expense[]>(`/api/v1/expenses${status ? `?status=${status}` : ''}`), [status]);
-  const cats = useLoad(() => api.get<Category[]>('/api/v1/expense-categories'), []);
+  const cats = useLoad(() => mayManage ? api.get<Category[]>('/api/v1/expense-categories') : Promise.resolve([]), [mayManage]);
   const [creating, setCreating] = useState(false);
   const [paying, setPaying] = useState<Expense | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -53,7 +56,7 @@ function Payables() {
             <option value="OPEN">A pagar</option><option value="OVERDUE">Vencidas</option><option value="PAID">Pagas</option><option value="">Todas</option>
           </select>)}</Field>
         <div className="grow" />
-        <button className="btn btn-primary" style={{ alignSelf: 'end' }} onClick={() => setCreating(true)}>Nova despesa</button>
+        {mayManage && <button className="btn btn-primary" style={{ alignSelf: 'end' }} onClick={() => setCreating(true)}>Nova despesa</button>}
       </div>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma conta nesta lista." /> : (
         <section className="card">
@@ -69,8 +72,8 @@ function Payables() {
                 <td className="num">{formatCents(e.amount_cents)}</td><td className="num">{formatCents(e.open_cents)}</td>
                 <td>{e.overdue ? <Status tone="danger">Vencida</Status> : <Status tone={PSTATE[e.payment_state][0]}>{PSTATE[e.payment_state][1]}</Status>}</td>
                 <td><div className="unit-row">
-                  {e.state === 'OPEN' && e.payment_state !== 'PAID' && <button className="btn btn-sm" onClick={() => setPaying(e)}>Dar baixa</button>}
-                  {e.state === 'OPEN' && e.paid_cents === '0' && <button className="btn btn-sm" onClick={async () => {
+                  {mayManage && e.state === 'OPEN' && e.payment_state !== 'PAID' && <button className="btn btn-sm" onClick={() => setPaying(e)}>Dar baixa</button>}
+                  {mayManage && e.state === 'OPEN' && e.paid_cents === '0' && <button className="btn btn-sm" onClick={async () => {
                     const reason = window.prompt('Motivo do cancelamento'); if (!reason) return;
                     if (await cmd.run('POST', `/api/v1/expenses/${e.id}/cancellations`, { expected_version: e.version, reason }, { success: 'Despesa cancelada.' })) list.reload();
                   }}>Cancelar</button>}
@@ -83,7 +86,7 @@ function Payables() {
                     <ul className="timeline">{e.payments.map((p) => (
                       <li key={p.id}><span className="dot" /><div>{formatDateOnly(p.paid_on)} · {formatCents(p.amount_cents)} · {METHODS.find((m) => m[0] === p.method)?.[1]}
                         {p.note && <span className="subtle"> · {p.note}</span>}
-                        {p.reversed_at ? <> <Status tone="neutral">Estornada</Status> <span className="subtle">{p.reversed_reason}</span></> : (
+                        {p.reversed_at ? <> <Status tone="neutral">Estornada</Status> <span className="subtle">{p.reversed_reason}</span></> : mayManage && (
                           <button className="btn btn-ghost btn-sm" onClick={async () => {
                             const reason = window.prompt('Motivo do estorno da baixa'); if (!reason) return;
                             if (await cmd.run('POST', `/api/v1/expense-payments/${p.id}/reversals`, { reason }, { success: 'Baixa estornada.' })) list.reload();
