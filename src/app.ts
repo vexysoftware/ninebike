@@ -7,6 +7,8 @@ import * as S from './adapters/http/schemas.js';
 import { date, isUuid, type Parser } from './adapters/http/validate.js';
 import { isSafeWebhookUrl } from './modules/integrations/webhooks.js';
 import { normalizeBrMobile, normalizeCnpj, normalizeEmail } from './modules/crm/contact-rules.js';
+import { assertDeviceMode, deviceOptions, verifyDevice, type DeviceFactor } from './modules/identity/device.js';
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 
 export type AppDeps = {
   db: Db;
@@ -77,13 +79,18 @@ async function principal(c: Ctx): Promise<Principal> {
   return p;
 }
 
+async function recentConfirmation(c: Ctx, p: Principal) {
+  if (!p.mfaRecent && (!p.sessionId || !isUuid(p.sessionId))) return false;
+  return c.deps.db.query<boolean>('device_recent', [p.userId, p.sessionId && isUuid(p.sessionId) ? p.sessionId : null, p.mfaRecent]);
+}
+
 /** Executa comando autenticado e idempotente: Idempotency-Key UUID obrigatório, hash do comando validado. */
 async function command(c: Ctx, name: string, fn: string, args: unknown[], status = 200, transform?: (b: unknown) => unknown) {
   const p = await principal(c);
   const key = c.req.headers.get('idempotency-key');
   if (!key || !isUuid(key)) throw fieldError('Idempotency-Key', 'required_uuid_header');
   const requestHash = await sha256Hex(canonical({ path: c.url.pathname, args }));
-  const ctx: CommandCtx = { actor_id: p.userId, request_id: c.requestId, mfa_recent: p.mfaRecent, deploy_id: c.deps.deployId };
+  const ctx: CommandCtx = { actor_id: p.userId, request_id: c.requestId, mfa_recent: await recentConfirmation(c, p), deploy_id: c.deps.deployId };
   const r = await c.deps.db.command({ ctx, command: name, key: key.toLowerCase(), requestHash, fn, args, successStatus: status });
   const body = transform ? transform(r.body) : r.body;
   return json(c, r.status, { data: body, request_id: c.requestId }, r.replayed ? { 'idempotent-replayed': 'true' } : {});
@@ -132,7 +139,56 @@ const page = (c: Ctx, data: unknown[], next: string | null) =>
   json(c, 200, { data, page: { next_cursor: next, has_more: next !== null }, request_id: c.requestId });
 
 // ---------------------------------------------------------------- sessão e administração
-route('GET', '/api/v1/session', async (c) => ok(c, { ...(await q<object>(c, 'session')), mfa_recent: (await principal(c)).mfaRecent }));
+route('GET', '/api/v1/session', async (c) => {
+  const session = await q<object>(c, 'session');
+  return ok(c, { ...session, mfa_recent: await recentConfirmation(c, await principal(c)) });
+});
+
+const deviceMode = (raw: unknown) => {
+  const mode = (raw as { mode?: unknown } | null)?.mode;
+  if (mode !== 'register' && mode !== 'confirm') throw fieldError('mode', 'invalid_value');
+  return mode === 'register';
+};
+
+function deviceOrigin(c: Ctx) {
+  let origin: URL;
+  try { origin = new URL(c.deps.appOrigin); } catch { throw new ApiError('CAPABILITY_UNAVAILABLE'); }
+  if (origin.protocol !== 'https:' && !(c.deps.environment !== 'production' && origin.hostname === 'localhost')) {
+    throw new ApiError('CAPABILITY_UNAVAILABLE');
+  }
+  return origin.origin;
+}
+
+route('GET', '/api/v1/device-confirmation', async (c) => {
+  const factor = await q<DeviceFactor>(c, 'device_factor');
+  return ok(c, { enrolled: !!factor.id, accepts_code: factor.legacy_allowed && factor.legacy_factor });
+});
+
+async function deviceRequest(c: Ctx, raw: unknown) {
+  const p = await principal(c);
+  if (!p.sessionId || !isUuid(p.sessionId)) throw new ApiError('AUTH_REQUIRED');
+  const factor = await c.deps.db.query<DeviceFactor>('device_factor', [p.userId]);
+  const registration = deviceMode(raw);
+  assertDeviceMode(p, factor, registration);
+  return { p, factor, registration, origin: deviceOrigin(c) };
+}
+
+route('POST', '/api/v1/device-confirmation/options', async (c) => {
+  const { p, factor, registration, origin } = await deviceRequest(c, await readJson(c.req));
+  const session = registration ? await q<{ email?: string; name?: string }>(c, 'session') : null;
+  const options = await deviceOptions(origin, p, factor, registration, session?.email ?? session?.name ?? 'Ninebike');
+  await c.deps.db.query('device_start', [p.userId, p.sessionId, registration, options.challenge]);
+  return ok(c, options);
+});
+
+route('POST', '/api/v1/device-confirmation/verify', async (c) => {
+  const raw = await readJson(c.req) as { response?: RegistrationResponseJSON | AuthenticationResponseJSON } | null;
+  const { p, factor, registration, origin } = await deviceRequest(c, raw);
+  if (!raw?.response || typeof raw.response.id !== 'string') throw fieldError('response', 'required');
+  const credential = await verifyDevice(c.deps.db, origin, p, factor, registration, raw.response);
+  await c.deps.db.query('device_finish', [p.userId, p.sessionId, registration, credential, c.requestId]);
+  return ok(c, { confirmed: true });
+});
 
 route('GET', '/api/v1/followups', async (c) => {
   const d = Number(c.url.searchParams.get('days') ?? 3);

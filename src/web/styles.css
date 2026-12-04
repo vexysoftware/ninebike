@@ -538,3 +538,6 @@ details.more summary:hover { color: var(--text); }
   .receipt.w80 { page: w80; }
   .receipt.w58 { page: w58; }
 }
+.confirmation-methods, .confirmation-methods form { display: grid; gap: var(--space-3); }
+.confirmation-methods summary { cursor: pointer; }
+.confirmation-methods details form { margin-top: var(--space-2); }

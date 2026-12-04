@@ -10,7 +10,7 @@ export type AuthConfig = {
   hs256Secret?: string; // segredo legado do projeto ou segredo local de desenvolvimento
 };
 
-export type Principal = { userId: string; sessionId: string | null; mfaRecent: boolean };
+export type Principal = { userId: string; sessionId: string | null; mfaRecent: boolean; passwordRecent: boolean };
 
 const MFA_WINDOW_SECONDS = 300;
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -52,14 +52,18 @@ export async function authenticate(req: Request, cfg: AuthConfig, nowSeconds = M
     throw new ApiError('AUTH_REQUIRED', { reason: 'invalid_token' });
   }
   if (!payload.sub || payload.role !== 'authenticated') throw new ApiError('AUTH_REQUIRED');
-  return { userId: payload.sub, sessionId: payload.session_id ?? null, mfaRecent: hasRecentTotp(payload, nowSeconds) };
+  return { userId: payload.sub, sessionId: payload.session_id ?? null,
+    mfaRecent: hasRecentTotp(payload, nowSeconds), passwordRecent: hasRecentMethod(payload, 'password', nowSeconds) };
 }
 
 /** aal2 + entrada amr TOTP com 0 <= agora - timestamp <= 300 s. Horário futuro ou ausente falha fechado. */
 export function hasRecentTotp(p: SupabaseClaims, nowSeconds: number): boolean {
-  if (p.aal !== 'aal2' || !Array.isArray(p.amr)) return false;
-  return p.amr.some((a) => {
-    if (a?.method !== 'totp' || typeof a.timestamp !== 'number') return false;
+  return p.aal === 'aal2' && hasRecentMethod(p, 'totp', nowSeconds);
+}
+
+function hasRecentMethod(p: SupabaseClaims, method: string, nowSeconds: number): boolean {
+  return Array.isArray(p.amr) && p.amr.some((a) => {
+    if (a?.method !== method || typeof a.timestamp !== 'number') return false;
     const age = nowSeconds - a.timestamp;
     return age >= 0 && age <= MFA_WINDOW_SECONDS;
   });
