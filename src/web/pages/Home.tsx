@@ -4,7 +4,7 @@ import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
-import { MfaPrompt } from './Auth';
+import { DeviceConfirmationCard, MfaPrompt } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
 import { AgentKeysCard, WebhooksCard } from './Commissions';
 import { FollowupsCard } from './SalesKit';
@@ -225,7 +225,7 @@ export function SettingsPage() {
           </table></div>
         )}
       </section>
-      {supabase && <MfaEnrollCard />}
+      <DeviceConfirmationCard legacy={supabase ? <MfaEnrollCard /> : null} />
       </>}
       {section === 'loja' && <>
       <div className="grid-2">
@@ -311,8 +311,9 @@ function MfaEnrollCard() {
   const factors = useLoad(async () => (await supabase!.auth.mfa.listFactors()).data?.totp ?? [], []);
   const verified = factors.data?.some((f) => f.status === 'verified');
   return (
-    <section className="card">
-      <div className="card-head"><h2>Segundo fator (TOTP)</h2>{verified && <Status tone="ok">Ativo</Status>}</div>
+    <details>
+      <summary>Usar aplicativo autenticador</summary>
+      {verified && <p>Código do autenticador já ativado.</p>}
 
       {!verified && !qr && <button className="btn" style={{ marginTop: 12 }} onClick={async () => {
         const { data, error } = await supabase!.auth.mfa.enroll({ factorType: 'totp' });
@@ -330,7 +331,7 @@ function MfaEnrollCard() {
         }}>Confirmar</button>
       </div>}
       {msg && <p style={{ marginTop: 8 }}>{msg}</p>}
-    </section>
+    </details>
   );
 }
 

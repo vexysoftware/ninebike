@@ -18,10 +18,11 @@ export async function makeUser(role: TestUser['role'], name = `${role.toLowerCas
   return { id: u.id, email, role, token: await token(u.id, true), tokenNoMfa: await token(u.id, false) };
 }
 
-export async function token(sub: string, mfa: boolean, opts: { mfaAgeSeconds?: number; issuer?: string; expired?: boolean } = {}) {
+export async function token(sub: string, mfa: boolean, opts: { mfaAgeSeconds?: number; issuer?: string; expired?: boolean; sessionId?: string; passwordAgeSeconds?: number } = {}) {
   const now = Math.floor(Date.now() / 1000);
-  const claims: Record<string, unknown> = { role: 'authenticated', session_id: crypto.randomUUID(), aal: mfa ? 'aal2' : 'aal1' };
+  const claims: Record<string, unknown> = { role: 'authenticated', session_id: opts.sessionId ?? crypto.randomUUID(), aal: mfa ? 'aal2' : 'aal1' };
   if (mfa) claims.amr = [{ method: 'totp', timestamp: now - (opts.mfaAgeSeconds ?? 10) }];
+  else if (opts.passwordAgeSeconds !== undefined) claims.amr = [{ method: 'password', timestamp: now - opts.passwordAgeSeconds }];
   return new SignJWT(claims).setProtectedHeader({ alg: 'HS256' }).setSubject(sub).setIssuer(opts.issuer ?? ISSUER)
     .setAudience('authenticated').setIssuedAt(now - 20).setExpirationTime(opts.expired ? now - 10 : now + 600)
     .sign(new TextEncoder().encode(JWT_SECRET));
