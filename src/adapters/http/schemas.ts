@@ -178,16 +178,18 @@ export function parseProductCreate(body: unknown): Rec {
 }
 const productPatch = object({
   expected_version: req(positiveInt), name: opt(name), photo_attachment_id: opt(nullable(uuid)),
-  reference_cost_cents: opt(nullable(moneyCents)), type: opt(enumOf('BIKE', 'ACCESSORY')), complete_import: opt(boolTrue),
+  reference_cost_cents: opt(nullable(moneyCents)), type: opt(enumOf('BIKE', 'ACCESSORY')),
   ...productFields,
 });
 export function parseProductPatch(body: unknown): Rec {
   const p = productPatch(body, '') as Rec;
-  const { type, complete_import: _c, ...rest } = p;
-  if (type) (rest as Rec).tracking = type === 'BIKE' ? 'UNIT' : 'QUANTITY';
+  const { type, ...rest } = p;
+  if (type) rest.tracking = type === 'BIKE' ? 'UNIT' : 'QUANTITY';
   return rest;
 }
 export const productArchive = object({ expected_version: req(positiveInt), reason: req(string({ min: 1, max: 300 })) });
+export const importedProductOpen = object({ expected_version: req(positiveInt), expected_inventory_version: req(positiveInt),
+  type: req(enumOf('BIKE', 'ACCESSORY')), counted_quantity: req(int({ min: 0, max: 200 })), reason: req(string({ min: 1, max: 300 })) });
 
 const reason = string({ min: 1, max: 300 });
 const stockReceipt = object({
@@ -234,8 +236,9 @@ export const attachmentCreate = object({
   size_bytes: req(int({ min: 1, max: 8 * 1024 * 1024 })),
 });
 
-export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })), name: req(name), profile: req(enumOf('SELLER', 'OWNER')) });
-export const accessPatch = object({ expected_version: req(positiveInt), active: opt((v, p) => { if (typeof v !== 'boolean') throw fieldError(p, 'must_be_boolean'); return v; }), profile: opt(enumOf('SELLER', 'OWNER')) });
+const staffRole = enumOf('SELLER', 'MANAGER', 'OWNER');
+export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })), name: req(name), profile: req(staffRole) });
+export const accessPatch = object({ expected_version: req(positiveInt), active: opt(boolean), profile: opt(staffRole) });
 
 // ---------------------------------------------------------------- T04/T05 propostas, reservas, pedidos
 const quoteItem = object({ product_id: req(uuid), unit_id: opt(nullable(uuid)), quantity: req(int({ min: 1, max: 50 })), discount_cents: opt(moneyCents) });
@@ -314,6 +317,12 @@ export const whatsappLeadSignal = object({
   note: req(string({ min: 1, max: 1000 })), name: opt(optionalText(200)),
   product_interest: opt(optionalText(200)), budget_cents: opt(moneyCents),
   expected_purchase_date: opt(date), scheduled_at: opt(instant),
+});
+export const whatsappSignalUpdate = object({
+  expected_version: req(positiveInt), kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT')),
+  note: req(string({ min: 1, max: 1000 })), reason: req(string({ min: 1, max: 300 })),
+  name: req(optionalText(200)), product_interest: req(optionalText(200)), budget_cents: req(nullable(moneyCents)),
+  expected_purchase_date: req(nullable(date)), scheduled_at: req(nullable(instant)),
 });
 export const staffCommissionRule = object({ expected_version: req(nonNegativeInt), default_bps: req(int({ min: 0, max: 3000 })),
   overrides: opt(array(object({ profile_id: req(uuid), bps: req(int({ min: 0, max: 3000 })) }), { max: 100 })),

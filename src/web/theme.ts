@@ -1,30 +1,31 @@
-export type ThemePref = 'light' | 'dark' | 'system';
+export type ThemePref = 'light' | 'dark';
 const KEY = 'nb-theme';
 let memory: ThemePref = 'dark';
-const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 
 export function getThemePref(): ThemePref {
   try {
-    return (localStorage.getItem(KEY) as ThemePref) || memory;
+    const saved = localStorage.getItem(KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'system') return document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
   } catch {
-    return memory;
+    // O armazenamento pode estar indisponível em navegação privada.
   }
+  return memory;
 }
 
 export function applyTheme(pref: ThemePref) {
-  memory = pref;
-  try {
-    localStorage.setItem(KEY, pref);
-  } catch {
-    /* preferência fica só na sessão atual */
+  const apply = () => {
+    memory = pref;
+    try {
+      localStorage.setItem(KEY, pref);
+    } catch {
+      /* preferência fica só na sessão atual */
+    }
+    document.documentElement.dataset.theme = pref;
+  };
+  if (!document.startViewTransition || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    apply();
+    return;
   }
-  resolve();
+  document.startViewTransition(apply);
 }
-
-function resolve() {
-  const pref = getThemePref();
-  const dark = pref === 'dark' || (pref === 'system' && !!mq?.matches);
-  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
-}
-
-mq?.addEventListener('change', () => getThemePref() === 'system' && resolve());

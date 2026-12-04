@@ -246,8 +246,10 @@ route('PATCH', '/api/v1/crm/settings', async (c) => command(c, 'crm.settings', '
 // ---------------------------------------------------------------- catálogo e estoque
 route('GET', '/api/v1/catalog/products', async (c) => {
   const type = c.url.searchParams.get('type');
+  const status = c.url.searchParams.get('catalog_status');
   const filters = { q: c.url.searchParams.get('q') || null, type: type === 'BIKE' || type === 'ACCESSORY' ? type : null,
-    include_archived: c.url.searchParams.get('include_archived') === 'true' };
+    include_archived: c.url.searchParams.get('include_archived') === 'true',
+    ...(status && ['ALL', 'ACTIVE', 'PENDING', 'ARCHIVED'].includes(status) ? { catalog_status: status } : {}) };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
   const r = await q<{ data: Array<{ name: string; id: string }>; has_more: boolean }>(c, 'product_list', [{
     ...filters, limit: limitParam(c.url), cursor_name: cur?.[0] ?? null, cursor_id: cur?.[1] ?? null }]);
@@ -259,6 +261,8 @@ route('POST', '/api/v1/catalog/products', async (c) =>
   command(c, 'product.create', 'product_create', [await body(c, S.parseProductCreate)], 201));
 route('PATCH', '/api/v1/catalog/products/{id}', async (c) =>
   command(c, 'product.update', 'product_update', [c.params.id, await body(c, S.parseProductPatch)]));
+route('POST', '/api/v1/catalog/products/{id}/opening', async (c) =>
+  command(c, 'product.opening', 'imported_product_open', [c.params.id, await body(c, S.importedProductOpen)]));
 route('POST', '/api/v1/catalog/products/{id}/archive', async (c) =>
   command(c, 'product.archive', 'product_archive', [c.params.id, await body(c, S.productArchive)]));
 route('POST', '/api/v1/inventory/receipts', async (c) =>
@@ -510,6 +514,9 @@ route('GET', '/api/v1/ai-charges', async (c) => ok(c, await q(c, 'ai_charge_list
 route('POST', '/api/v1/ai-charges/{id}/review', async (c) => command(c, 'ai_charge.review', 'ai_charge_review', [c.params.id, await body(c, S.aiChargeReview)]));
 route('GET', '/api/v1/reports/ai', async (c) => ok(c, await q(c, 'ai_report', [rangeParams(c)])));
 route('GET', '/api/v1/reports/whatsapp', async (c) => ok(c, await q(c, 'whatsapp_lead_report', [rangeParams(c)])));
+route('GET', '/api/v1/whatsapp-signals', async (c) => ok(c, await q(c, 'whatsapp_signal_list', [rangeParams(c)])));
+route('PATCH', '/api/v1/whatsapp-signals/{id}', async (c) =>
+  command(c, 'whatsapp.signal.update', 'whatsapp_signal_update', [c.params.id, await body(c, S.whatsappSignalUpdate)]));
 route('POST', '/api/v1/admin/ai-commission-rules', async (c) => command(c, 'ai_commission.rule', 'ai_commission_rule_create', [await body(c, S.aiCommissionRule)], 201));
 route('POST', '/api/v1/ai-attributions/{id}/removal', async (c) => command(c, 'ai_attribution.remove', 'ai_attribution_remove', [c.params.id, await body(c, S.reasonOnly)]));
 

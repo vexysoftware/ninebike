@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatInstant, formatPhone, useLoad, waLink } from '../components/ui';
-import { useSession } from '../session';
+import { PROFILE_LABEL, useSession, type Session } from '../session';
 import { MfaPrompt } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
 import { AgentKeysCard, WebhooksCard } from './Commissions';
@@ -19,29 +19,30 @@ export function HomePage() {
   const dash = useLoad(() => api.get<Dashboard>('/api/v1/dashboard'), []);
   const now = Date.now();
   const d = dash.data;
-  const isOwner = session?.profile === 'OWNER';
+  const storeScope = session?.scope === 'STORE';
   const growth = d && d.previous_month.total_cents !== '0'
     ? Math.round((Number(d.month.total_cents) / Number(d.previous_month.total_cents) - 1) * 100) : null;
   const Stat = ({ to, k, v, sub }: { to?: string; k: string; v: string | number; sub?: React.ReactNode }) => {
-    const inner = <><div className="k">{k}</div><div className={`v${typeof v === 'string' && v.startsWith('R$') ? ' money' : ''}`}>{v}</div>{sub && <div className="subtle">{sub}</div>}</>;
+    const inner = <><div className="k">{k}</div><div className="v">{v}</div>{sub && <div className="subtle">{sub}</div>}</>;
     return to ? <Link to={to} className="stat stat-link">{inner}</Link> : <div className="stat">{inner}</div>;
   };
   return (
     <>
-      <PageHead title={`Olá, ${session?.name.split(' ')[0]}`}>
+      <PageHead title="Visão geral">
         <Link to="/app/propostas/nova" className="btn"><Icon name="plus" /> Nova proposta</Link>
         <Link to="/app/venda-rapida" className="btn btn-primary"><Icon name="plus" /> Venda rápida</Link>
       </PageHead>
+      {dash.error && <ErrorBox error={dash.error} onRetry={dash.reload} />}
       {d && (
         <div className="stats">
-          <Stat to="/app/vendas" k={isOwner ? 'Vendas no mês' : 'Minhas vendas'} v={formatCents(d.month.total_cents)}
-            sub={<>{d.month.orders} pedido(s){growth !== null && <> · <span style={{ color: growth >= 0 ? 'var(--ok, #4caf50)' : 'var(--danger, #e5484d)' }}>{growth >= 0 ? '▲' : '▼'} {Math.abs(growth)}%</span></>}</>} />
+          <Stat to="/app/vendas" k={storeScope ? 'Vendas no mês' : 'Minhas vendas'} v={formatCents(d.month.total_cents)}
+            sub={<>{d.month.orders} {d.month.orders === 1 ? 'pedido' : 'pedidos'}{growth !== null && <> · {growth > 0 ? '+' : ''}{growth}% no mês</>}</>} />
           <Stat k="Ticket médio" v={formatCents(d.month.average_cents)} />
           <Stat to="/app/comissoes" k="Minha comissão" v={d.commission_configured ? formatCents(d.my_commission_cents) : '—'} />
-          <Stat to="/app/pipeline" k="Leads (7 dias)" v={d.new_leads_7d} />
-          {isOwner && d.fiscal_pending_review ? <Stat to="/app/notas" k="Notas p/ revisar" v={d.fiscal_pending_review} /> : null}
+          <Stat to="/app/pipeline" k="Novos leads em 7 dias" v={d.new_leads_7d} />
+          {storeScope && d.fiscal_pending_review ? <Stat to="/app/notas" k="Notas para revisar" v={d.fiscal_pending_review} /> : null}
         </div>)}
-      <div className="grid-2">
+      <div className="grid-2 dashboard-grid">
         <FollowupsCard />
         <section className="card">
           <div className="card-head"><h2>Retornos agendados</h2></div>
@@ -53,18 +54,18 @@ export function HomePage() {
               </div></li>))}</ul>)}
         </section>
       </div>
-      <div className="grid-2">
-        {isOwner && d && (
+      <div className="grid-2 dashboard-grid">
+        {storeScope && d && (
           <section className="card">
             <div className="card-head"><h2>Ranking do mês</h2></div>
             {!d.ranking?.length ? <Empty title="Sem vendas ainda." /> : (
               <ol className="timeline">{d.ranking.map((r, i) => (
                 <li key={i}><span className="dot" /><div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>{['🥇', '🥈', '🥉'][i] ?? `${i + 1}º`} {r.seller_name} <span className="subtle">· {r.orders}</span></span><strong>{formatCents(r.total)}</strong></div></li>))}</ol>)}
+                  <span>{i + 1}º {r.seller_name} <span className="subtle">· {r.orders}</span></span><strong>{formatCents(r.total)}</strong></div></li>))}</ol>)}
           </section>)}
         <section className="card">
-          <div className="card-head"><h2>Aniversariantes 🎂</h2><Link to="/app/aniversariantes" className="subtle">Todos</Link></div>
-          {bdays.loading ? <Loading /> : !bdays.data?.data.length ? <Empty title="Ninguém hoje." /> : (
+          <div className="card-head"><h2>Aniversariantes</h2><Link to="/app/aniversariantes" className="subtle">Ver calendário</Link></div>
+          {bdays.loading ? <Loading /> : bdays.error ? <ErrorBox error={bdays.error} onRetry={bdays.reload} /> : !bdays.data?.data.length ? <Empty title="Nenhum aniversário hoje." /> : (
             <ul className="timeline">{bdays.data.data.map((b) => (
               <li key={b.contact_id}><span className="dot" /><div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
                 <Link to={`/app/contatos/${b.contact_id}`} style={{ flex: 1 }}>{b.name}</Link>
@@ -86,14 +87,19 @@ export function HomePage() {
 type Dashboard = { month: { orders: number; total_cents: string; average_cents: string }; previous_month: { orders: number; total_cents: string };
   ranking: Array<{ seller_name: string; orders: number; total: string }> | null; my_commission_cents: string; commission_configured: boolean;
   low_stock: Array<{ id: string; name: string; available: number; minimum: number }>; active_reservations: number; fiscal_pending_review: number | null; new_leads_7d: number };
-type Users = { users: Array<{ id: string; name: string; email: string; active: boolean; profile: 'SELLER' | 'OWNER'; version: number }>; invitations: Array<{ id: string; email: string; name: string; profile: string; created_at: string }> };
+type Profile = Session['profile'];
+type Users = { users: Array<{ id: string; name: string; email: string; active: boolean; profile: Profile; version: number }>; invitations: Array<{ id: string; email: string; name: string; profile: Profile; created_at: string }> };
 type StageRow = { id: string; name: string; kind: 'OPEN' | 'WON' | 'LOST'; position: number; version: number; total: number };
 
 export function SettingsPage() {
-  const { session } = useSession();
-  const users = useLoad(() => api.get<Users>('/api/v1/admin/users'), []);
+  const { session, can } = useSession();
+  const manageAccess = can('users.manage');
+  const [params, setParams] = useSearchParams();
+  const sections = [['equipe', 'Equipe e acesso'], ['loja', 'Operação da loja'], ['integracoes', 'Integrações']] as const;
+  const section = manageAccess ? sections.find(([id]) => id === params.get('secao'))?.[0] ?? 'equipe' : 'loja';
+  const users = useLoad(() => manageAccess ? api.get<Users>('/api/v1/admin/users') : Promise.resolve(null), [manageAccess]);
   const stages = useLoad(() => api.get<StageRow[]>('/api/v1/pipeline-stages?limit=1'), []);
-  const settings = useLoad(() => api.get<{ default_lead_owner_id: string | null; version: number }>('/api/v1/crm/settings'), []);
+  const settings = useLoad(() => manageAccess ? api.get<{ default_lead_owner_id: string | null; version: number }>('/api/v1/crm/settings') : Promise.resolve(null), [manageAccess]);
   const [invite, setInvite] = useState(false);
   const [mfaRetry, setMfaRetry] = useState<null | (() => Promise<unknown>)>(null);
   const [newStage, setNewStage] = useState('');
@@ -116,8 +122,8 @@ export function SettingsPage() {
     const j = i + dir;
     if (j < 0 || j >= list.length) return;
     [list[i], list[j]] = [list[j], list[i]];
-    if (await cmd.run('POST', '/api/v1/pipeline-stages/reorder', { stages: list.map((s) => ({ id: s.id, expected_version: s.version })) }, { success: 'Ordem das etapas salva.' })) stages.reload();
-    else stages.reload();
+    await cmd.run('POST', '/api/v1/pipeline-stages/reorder', { stages: list.map((s) => ({ id: s.id, expected_version: s.version })) }, { success: 'Ordem das etapas salva.' });
+    stages.reload();
   }
   async function renameStage(s: StageRow) {
     const name = window.prompt('Novo nome da etapa', s.name)?.trim();
@@ -134,7 +140,11 @@ export function SettingsPage() {
 
   return (
     <>
-      <PageHead title="Configurações" subtitle="Equipe, pipeline e captura de leads." />
+      <PageHead title="Configurações" />
+      {manageAccess && <div className="toolbar" role="group" aria-label="Seções de configurações">
+        {sections.map(([id, label]) => <button key={id} type="button" aria-pressed={section === id} className={`btn ${section === id ? 'btn-primary' : ''}`} onClick={() => setParams({ secao: id }, { replace: true })}>{label}</button>)}
+      </div>}
+      {section === 'equipe' && <>
       <section className="card">
         <div className="card-head"><h2>Equipe</h2><button className="btn btn-primary" onClick={() => setInvite(true)}><Icon name="plus" /> Convidar pessoa</button></div>
         {users.loading ? <Loading /> : users.error ? <ErrorBox error={users.error} onRetry={users.reload} /> : (
@@ -144,26 +154,28 @@ export function SettingsPage() {
               {users.data!.users.map((u) => (
                 <tr key={u.id}>
                   <td>{u.name}{u.id === session?.user_id && <span className="subtle"> (você)</span>}</td><td>{u.email}</td>
-                  <td>{u.profile === 'OWNER' ? 'Proprietário' : 'Vendedor'}</td>
+                  <td><select className="input" aria-label={`Perfil de ${u.name}`} value={u.profile} disabled={cmd.busy} onChange={(e) => {
+                    void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, profile: e.target.value }, 'Perfil alterado.', users.reload));
+                  }}><ProfileOptions /></select></td>
                   <td>{u.active ? <Status tone="ok">Ativo</Status> : <Status tone="neutral">Desativado</Status>}</td>
                   <td><div className="unit-row">
-                    <button className="btn btn-sm" onClick={() => void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, profile: u.profile === 'OWNER' ? 'SELLER' : 'OWNER' }, 'Perfil alterado.', users.reload))}>
-                      Tornar {u.profile === 'OWNER' ? 'vendedor' : 'proprietário'}</button>
                     <button className="btn btn-sm" onClick={() => void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, active: !u.active }, u.active ? 'Acesso desativado.' : 'Acesso reativado.', users.reload))}>
                       {u.active ? 'Desativar' : 'Reativar'}</button>
                   </div></td>
                 </tr>))}
               {users.data!.invitations.map((i) => (
-                <tr key={i.id}><td>{i.name}</td><td>{i.email}</td><td>{i.profile === 'OWNER' ? 'Proprietário' : 'Vendedor'}</td><td><Status tone="warn">Convite pendente</Status></td><td /></tr>))}
+                <tr key={i.id}><td>{i.name}</td><td>{i.email}</td><td>{PROFILE_LABEL[i.profile]}</td><td><Status tone="warn">Convite pendente</Status></td><td /></tr>))}
             </tbody>
           </table></div>
         )}
       </section>
-
+      {supabase && <MfaEnrollCard />}
+      </>}
+      {section === 'loja' && <>
       <div className="grid-2">
         <section className="card">
-          <div className="card-head"><h2>Etapas do pipeline</h2></div>
-          {stages.loading ? <Loading /> : (
+          <div className="card-head"><h2>Etapas das negociações</h2></div>
+          {stages.loading ? <Loading /> : stages.error ? <ErrorBox error={stages.error} onRetry={stages.reload} /> : (
             <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
               {stages.data?.map((s, i) => (
                 <li key={s.id} className="unit-row" style={{ borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
@@ -180,8 +192,8 @@ export function SettingsPage() {
             <button className="btn">Adicionar</button>
           </form>
         </section>
-        <section className="card">
-          <div className="card-head"><h2>Novos leads (IA e site)</h2></div>
+        {manageAccess && <section className="card">
+          <div className="card-head"><h2>Entrada de novos clientes</h2></div>
 
           {settings.data && users.data && (
             <Field label="Responsável pelos novos leads">{(p) => (
@@ -192,14 +204,14 @@ export function SettingsPage() {
                 {users.data!.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
               </select>)}</Field>
           )}
-        </section>
+        </section>}
       </div>
-      <StoreCard />
-      <PolicyCard />
-      <FiscalSettingsCard />
+      {manageAccess && <><StoreCard /><PolicyCard /><FiscalSettingsCard /></>}
+      </>}
+      {section === 'integracoes' && <>
       <AgentKeysCard />
       <WebhooksCard />
-      {supabase && <MfaEnrollCard />}
+      </>}
       <InviteDialog open={invite} onClose={() => setInvite(false)} onDone={() => { setInvite(false); users.reload(); }} sensitive={sensitive} />
       <MfaPrompt open={!!mfaRetry} onCancel={() => setMfaRetry(null)} onDone={async () => { const fn = mfaRetry!; setMfaRetry(null); await sensitive(fn); }} />
       {cmd.error instanceof HttpError && cmd.error.code !== 'MFA_RECENCY_REQUIRED' && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
@@ -207,24 +219,29 @@ export function SettingsPage() {
   );
 }
 
+function ProfileOptions() {
+  return <>{Object.entries(PROFILE_LABEL).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</>;
+}
+
 function InviteDialog({ open, onClose, onDone, sensitive }: { open: boolean; onClose: () => void; onDone: () => void; sensitive: (fn: () => Promise<unknown>) => Promise<void> }) {
   const [f, setF] = useState({ name: '', email: '', profile: 'SELLER' });
   const cmd = useCommand();
   return (
     <Dialog open={open} title="Convidar pessoa" onClose={onClose}>
-      <form noValidate style={{ display: 'grid', gap: 16 }} onSubmit={(e) => {
+      <form style={{ display: 'grid', gap: 16 }} onSubmit={(e) => {
         e.preventDefault();
         void sensitive(async () => {
           let mfa = false;
-          const r = await cmd.run('POST', '/api/v1/admin/invitations', f, { success: 'Convite enviado por e-mail.', onError: (er) => { mfa = er instanceof HttpError && er.code === 'MFA_RECENCY_REQUIRED'; } });
+          const r = await cmd.run('POST', '/api/v1/admin/invitations', f, { quiet: true, success: 'Convite enviado por e-mail.', onError: (er) => { mfa = er instanceof HttpError && er.code === 'MFA_RECENCY_REQUIRED'; } });
           if (r) { setF({ name: '', email: '', profile: 'SELLER' }); onDone(); }
           return mfa ? 'MFA' : r;
         });
       }}>
 
-        <Field label="Nome">{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
-        <Field label="E-mail">{(p) => <input {...p} className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
-        <Field label="Perfil">{(p) => <select {...p} className="input" value={f.profile} onChange={(e) => setF({ ...f, profile: e.target.value })}><option value="SELLER">Vendedor</option><option value="OWNER">Proprietário</option></select>}</Field>
+        <Field label="Nome">{(p) => <input {...p} required className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+        <Field label="E-mail">{(p) => <input {...p} required className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
+        <Field label="Perfil">{(p) => <select {...p} className="input" value={f.profile} onChange={(e) => setF({ ...f, profile: e.target.value })}><ProfileOptions /></select>}</Field>
+        {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>Enviar convite</button></div>
       </form>
     </Dialog>

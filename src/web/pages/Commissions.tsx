@@ -1,10 +1,11 @@
 // Comissão da equipe (T16) e chaves da IA do WhatsApp (n8n).
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, describeError } from '../api';
+import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad } from '../components/ui';
 import { useSession } from '../session';
+import { MfaPrompt } from './Auth';
 
 type Entry = { id: string; order_id: string; order_number: number; confirmed_at: string; customer_name: string; seller_id: string;
   seller_name: string; base_cents: string; bps: number; amount_cents: string; state: 'ACCRUED' | 'PAID' | 'REVERSED'; paid_at: string | null; paid_note: string | null };
@@ -131,15 +132,24 @@ const SCOPES = [['catalog.read', 'Consultar produtos, preço e estoque'], ['cust
 export function AgentKeysCard() {
   const list = useLoad(() => api.get<AgentClient[]>('/api/v1/admin/agent-clients'), []);
   const [name, setName] = useState('IA WhatsApp (n8n)');
-  const [scopes, setScopes] = useState<string[]>(SCOPES.map((s) => s[0]));
+  const [scopes, setScopes] = useState<string[]>(['leads.write']);
   const [ips, setIps] = useState('');
   const [days, setDays] = useState('365');
   const [token, setToken] = useState<string | null>(null);
+  const [challenge, setChallenge] = useState(false);
   const cmd = useCommand();
+  const generate = async () => {
+    const body = { name, scopes, allowed_ips: ips.split(/[\s,;]+/).filter(Boolean), expires_in_days: days ? Number(days) : null };
+    const r = await cmd.run<{ token: string }>('POST', '/api/v1/admin/agent-clients', body, {
+      success: 'Chave criada.', quiet: true,
+      onError: (error) => { if (error instanceof HttpError && error.code === 'MFA_RECENCY_REQUIRED') setChallenge(true); },
+    });
+    if (r?.token) { setToken(r.token); list.reload(); }
+  };
   return (
     <section className="card">
       <div className="card-head"><h2>Integração com a IA do WhatsApp</h2></div>
-      <p className="subtle" style={{ marginBottom: 12 }}>Catálogo, cliente e leads. Sem custo, financeiro ou fiscal.</p>
+      <p className="subtle" style={{ marginBottom: 12 }}>Para a Karen registrar intenções, deixe marcada apenas a permissão de leads.</p>
       {token && (
         <div className="alert" role="status" style={{ marginBottom: 12 }}>
           <strong>Copie agora — a chave não será mostrada de novo.</strong>
@@ -148,11 +158,7 @@ export function AgentKeysCard() {
             <button className="btn btn-sm" onClick={() => setToken(null)}>Já copiei</button></div>
           <div className="subtle" style={{ marginTop: 8 }}>No n8n: cabeçalho <code>Authorization: Bearer {'<chave>'}</code>, URL base <code>{window.location.origin}/agent/v1</code></div>
         </div>)}
-      <form className="form-grid" onSubmit={async (e) => {
-        e.preventDefault();
-        const r = await cmd.run<{ token: string }>('POST', '/api/v1/admin/agent-clients', { name, scopes, allowed_ips: ips.split(/[\s,;]+/).filter(Boolean), expires_in_days: days ? Number(days) : null }, { success: 'Chave criada.' });
-        if (r?.token) { setToken(r.token); list.reload(); }
-      }}>
+      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void generate(); }}>
         <Field label="Nome da integração">{(p) => <input {...p} className="input" value={name} onChange={(e) => setName(e.target.value)} required />}</Field>
         <fieldset style={{ border: 0, padding: 0 }}><legend className="subtle">Permissões</legend>
           {SCOPES.map(([k, label]) => (
@@ -166,6 +172,9 @@ export function AgentKeysCard() {
           </select>)}</Field>
         <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy || scopes.length === 0}>Gerar chave</button></div>
       </form>
+      <MfaPrompt open={challenge} onCancel={() => setChallenge(false)} onDone={() => { setChallenge(false); void generate(); }} />
+      {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') &&
+        <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.data!.length > 0 && (
         <div className="table-wrap" style={{ border: 0, marginTop: 16 }}><table className="table">
           <thead><tr><th>Nome</th><th>Chave</th><th>Permissões</th><th>Último uso</th><th className="num">24 h</th><th /></tr></thead>

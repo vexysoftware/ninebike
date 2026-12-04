@@ -66,13 +66,14 @@ export function PipelinePage() {
 
   return (
     <>
-      <PageHead title="Pipeline" subtitle="Valor potencial não é faturamento; mover etapa não cria cobrança nem baixa estoque.">
+      <PageHead title="Negociações">
+        <button className="btn btn-primary" onClick={() => setNewLead(true)}><Icon name="plus" /> Novo lead</button>
+      </PageHead>
+      <div className="board-toolbar">
         <div className="segmented" role="group" aria-label="Visualização">
           <button aria-pressed={view === 'board'} onClick={() => setView('board')}><Icon name="kanban" /> Quadro</button>
           <button aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" /> Lista</button>
         </div>
-        <button className="btn btn-primary" onClick={() => setNewLead(true)}><Icon name="plus" /> Novo lead</button>
-      </PageHead>
       <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setFilters({ ...filters, q: q.trim() }); }}>
         <div className="field search"><label htmlFor="pq" className="visually-hidden">Buscar</label>
           <input id="pq" className="input" placeholder="Buscar por nome ou celular" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -83,8 +84,9 @@ export function PipelinePage() {
               {users.data?.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
             </select></div>
         )}
-        <button className="btn"><Icon name="search" /> Filtrar</button>
+        <button className="btn"><Icon name="search" /> Buscar</button>
       </form>
+      </div>
       <div className="visually-hidden" aria-live="polite">{announce}</div>
       {board.loading && !stages.length ? <Loading rows={4} /> : board.error ? <ErrorBox error={board.error} onRetry={board.reload} /> :
         view === 'board'
@@ -195,12 +197,12 @@ function Column({ stage, pending, onOpen, onMenu }: { stage: Stage; pending: str
         <h2 id={`col-${stage.id}`}>{stage.name}</h2>
         <span className="count" title="Total no seu escopo">{stage.total}</span>
       </div>
-      {sum > 0n && <div className="subtle" style={{ padding: '4px 16px 0' }}>Potencial {formatCents(String(sum))}</div>}
+      {sum > 0n && <p className="column-value">Potencial {formatCents(String(sum))}</p>}
       <SortableContext items={stage.cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className="column-body">
           {stage.cards.map((c) => <OppCard key={c.id} card={c} pending={pending === c.id} onOpen={onOpen} onMenu={onMenu} />)}
-          {stage.cards.length === 0 && <p className="subtle" style={{ textAlign: 'center', padding: 16 }}>Solte aqui</p>}
-          {stage.total > stage.cards.length && <p className="subtle" style={{ textAlign: 'center' }}>+{stage.total - stage.cards.length} não exibidos</p>}
+          {stage.cards.length === 0 && <p className="column-note">Sem negociações</p>}
+          {stage.total > stage.cards.length && <p className="column-note">+{stage.total - stage.cards.length} não exibidos</p>}
         </div>
       </SortableContext>
     </section>
@@ -214,11 +216,11 @@ function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boole
       style={{ transform: CSS.Transform.toString(transform), transition }}>
       <button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
       <a className="title" href={`?abrir=${card.id}`} onClick={(e) => { e.preventDefault(); onOpen(card.id); }}>{card.title}</a>
-      <button className="btn btn-ghost btn-sm icon-btn menu" style={{ minHeight: 32, minWidth: 32 }} aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
-      <span className="meta">{formatPhone(card.mobile_phone)} · {card.owner_name}</span>
-      {(card.expected_value_cents || card.next_contact_at) && <span className="meta">
-        {card.expected_value_cents && formatCents(card.expected_value_cents)}{card.expected_value_cents && card.next_contact_at && ' · '}
-        {card.next_contact_at && `Retorno ${formatInstant(card.next_contact_at)}`}</span>}
+      <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
+      <span className="meta">{card.owner_name}{card.mobile_phone && <> · {formatPhone(card.mobile_phone)}</>}</span>
+      {(card.expected_value_cents || card.next_contact_at) && <div className="opp-details">
+        {card.expected_value_cents && <strong>{formatCents(card.expected_value_cents)}</strong>}
+        {card.next_contact_at && <span>Retorno {formatInstant(card.next_contact_at)}</span>}</div>}
       {pending && <span className="meta">Salvando…</span>}
     </article>
   );

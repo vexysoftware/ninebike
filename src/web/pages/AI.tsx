@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, waLink } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink } from '../components/ui';
 
 type Visit = { id: string; contact_id: string; contact_name: string; mobile_phone: string | null; opportunity_id: string | null; scheduled_at: string;
   state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; interest_product: string | null; seller_name: string; version: number };
@@ -69,6 +69,87 @@ type WhatsAppReport = {
   orders: Array<WhatsAppSignal & { order_id: string; number: number; confirmed_at: string; total_cents: string }>;
 };
 const signalLabel = (kind: WhatsAppSignal['kind']) => kind === 'PURCHASE_INTENT' ? 'Intenção de compra' : 'Interesse em visitar';
+type SignalDetails = Pick<WhatsAppSignal, 'kind' | 'occurred_at'> & {
+  id: string; version: number; name: string | null; mobile_phone: string; product_interest: string | null;
+  budget_cents: string | null; expected_purchase_date: string | null; scheduled_at: string | null; note: string;
+};
+const SIGNAL_FIELDS = { kind: 'Tipo', name: 'Nome no WhatsApp', product_interest: 'Produto', budget_cents: 'Orçamento',
+  expected_purchase_date: 'Previsão de compra', scheduled_at: 'Visita combinada', note: 'Resumo' } as const;
+type SignalField = keyof typeof SIGNAL_FIELDS;
+type SignalChange = { id: string; actor_name: string | null; occurred_at: string; before_after: {
+  reason: string; before: Pick<SignalDetails, SignalField>; after: Pick<SignalDetails, SignalField> } };
+
+function signalValue(key: SignalField, value: string | null) {
+  if (!value) return '—';
+  if (key === 'kind') return signalLabel(value as SignalDetails['kind']);
+  if (key === 'budget_cents') return formatCents(value);
+  if (key === 'scheduled_at') return formatInstant(value);
+  return value;
+}
+
+function SignalCorrection({ signal, onClose, onSaved }: { signal: SignalDetails; onClose: () => void; onSaved: () => void }) {
+  const localSchedule = signal.scheduled_at ? new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/Sao_Paulo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(new Date(signal.scheduled_at)).replace(' ', 'T') : '';
+  const [form, setForm] = useState({ kind: signal.kind, name: signal.name ?? '', product: signal.product_interest ?? '',
+    budget: centsToInput(signal.budget_cents), note: signal.note, expected: signal.expected_purchase_date ?? '', schedule: localSchedule, reason: '' });
+  const [budgetError, setBudgetError] = useState<string | null>(null);
+  const cmd = useCommand();
+  const audit = useLoad(() => api.get<SignalChange[]>(`/api/v1/admin/audit-events?resource_type=whatsapp_signal&resource_id=${signal.id}`), [signal.id]);
+  const set = (field: keyof typeof form, value: string) => setForm((prev) => ({ ...prev, [field]: value }));
+  return <Dialog open wide title="Corrigir atendimento" onClose={onClose} footer={<div className="form-actions">
+    <button type="button" className="btn" onClick={onClose}>Fechar</button><button className="btn btn-primary" form="signal-correction" disabled={cmd.busy}>Salvar correção</button>
+  </div>}>
+    <form id="signal-correction" className="form-grid" onSubmit={async (e) => {
+      e.preventDefault();
+      const budget_cents = parseMoneyInput(form.budget);
+      if (budget_cents === undefined) { setBudgetError('Informe um valor válido.'); return; }
+      setBudgetError(null);
+      const scheduled_at = form.kind !== 'VISIT_INTENT' || !form.schedule ? null : form.schedule === localSchedule ? signal.scheduled_at : new Date(`${form.schedule}:00-03:00`).toISOString();
+      const body = { expected_version: signal.version, kind: form.kind, name: form.name.trim() || null, product_interest: form.product.trim() || null,
+        budget_cents, expected_purchase_date: form.expected || null, scheduled_at, note: form.note, reason: form.reason };
+      if (await cmd.run('PATCH', `/api/v1/whatsapp-signals/${signal.id}`, body, { success: 'Correção registrada no histórico.' })) onSaved();
+    }}>
+      <Field label="Tipo">{(p) => <select {...p} className="input" value={form.kind} onChange={(e) => set('kind', e.target.value)}><option value="PURCHASE_INTENT">Intenção de compra</option><option value="VISIT_INTENT">Interesse em visitar</option></select>}</Field>
+      <Field label="Nome no WhatsApp" optional>{(p) => <input {...p} className="input" value={form.name} maxLength={200} onChange={(e) => set('name', e.target.value)} />}</Field>
+      <Field label="Produto" optional>{(p) => <input {...p} className="input" value={form.product} maxLength={200} onChange={(e) => set('product', e.target.value)} />}</Field>
+      <Field label="Orçamento" optional error={budgetError}>{(p) => <input {...p} className="input" inputMode="decimal" value={form.budget} onChange={(e) => set('budget', e.target.value)} />}</Field>
+      <Field label="Previsão de compra" optional>{(p) => <input {...p} type="date" className="input" value={form.expected} onChange={(e) => set('expected', e.target.value)} />}</Field>
+      {form.kind === 'VISIT_INTENT' && <Field label="Visita combinada" optional help="Horário de Brasília">{(p) => <input {...p} type="datetime-local" className="input" value={form.schedule} onChange={(e) => set('schedule', e.target.value)} />}</Field>}
+      <Field label="Resumo">{(p) => <textarea {...p} className="input" value={form.note} required maxLength={1000} onChange={(e) => set('note', e.target.value)} />}</Field>
+      <Field label="Motivo da correção">{(p) => <textarea {...p} className="input" value={form.reason} required maxLength={300} onChange={(e) => set('reason', e.target.value)} />}</Field>
+      {cmd.error != null && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+    </form>
+    <h3>Histórico de correções</h3>
+    {audit.loading ? <Loading rows={2} /> : audit.error ? <ErrorBox error={audit.error} onRetry={audit.reload} /> : !audit.data?.length ? <p className="subtle">Nenhuma correção registrada.</p> : (
+      <ul className="timeline">{audit.data.map((entry) => <li key={entry.id}><span className="dot" /><div>
+        <strong>{entry.actor_name ?? 'Proprietário'}</strong><div className="subtle">{formatInstant(entry.occurred_at)}</div>
+        <p>{entry.before_after.reason}</p>
+        {(Object.keys(SIGNAL_FIELDS) as SignalField[]).filter((key) => entry.before_after.before[key] !== entry.before_after.after[key]).map((key) => (
+          <p key={key} className="subtle"><strong>{SIGNAL_FIELDS[key]}</strong> {signalValue(key, entry.before_after.before[key])} → {signalValue(key, entry.before_after.after[key])}</p>
+        ))}
+      </div></li>)}</ul>
+    )}
+  </Dialog>;
+}
+
+function SignalList({ from, to }: { from: string; to: string }) {
+  const signals = useLoad(() => api.get<SignalDetails[]>(`/api/v1/whatsapp-signals?from=${from}&to=${to}`), [from, to]);
+  const [editing, setEditing] = useState<SignalDetails | null>(null);
+  if (signals.loading) return <Loading />;
+  if (signals.error) return <ErrorBox error={signals.error} onRetry={signals.reload} />;
+  if (!signals.data?.length) return <Empty title="Nenhum atendimento registrado neste período." />;
+  return <>
+    <section className="table-wrap"><table className="table">
+      <thead><tr><th>Contato</th><th>Atendimento</th><th>Produto</th><th /></tr></thead>
+      <tbody>{signals.data.map((s) => <tr key={s.id}>
+        <td><strong>{s.name ?? formatPhone(s.mobile_phone)}</strong>{s.name && <div className="subtle">{formatPhone(s.mobile_phone)}</div>}</td>
+        <td>{signalLabel(s.kind)}<div className="subtle">{formatInstant(s.occurred_at)}</div></td>
+        <td>{s.product_interest ?? '—'}</td><td><button className="btn btn-sm" onClick={() => setEditing(s)}>Ver atendimento</button></td>
+      </tr>)}</tbody>
+    </table></section>
+    {signals.data.length === 100 && <p className="subtle">Mostrando os 100 atendimentos mais recentes. Ajuste o período para ver os anteriores.</p>}
+    {editing && <SignalCorrection signal={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); signals.reload(); }} />}
+  </>;
+}
 
 function WhatsAppResults({ from, to }: { from: string; to: string }) {
   const report = useLoad(() => api.get<WhatsAppReport>(`/api/v1/reports/whatsapp?from=${from}&to=${to}`), [from, to]);
@@ -110,11 +191,12 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
 }
 
 export function AIResultsPage() {
+  const [view, setView] = useState<'sales' | 'signals' | 'commission'>('sales');
   const first = `${ymd(new Date()).slice(0, 7)}-01`;
   const [from, setFrom] = useState(first);
   const [to, setTo] = useState(ymd(new Date(Date.now() + 86400000)));
-  const rep = useLoad(() => api.get<Report>(`/api/v1/reports/ai?from=${from}&to=${to}`), [from, to]);
-  const charges = useLoad(() => api.get<Charge[]>(`/api/v1/ai-charges?from=${from}&to=${to}`), [from, to]);
+  const rep = useLoad(() => view === 'commission' ? api.get<Report>(`/api/v1/reports/ai?from=${from}&to=${to}`) : Promise.resolve(null), [from, to, view]);
+  const charges = useLoad(() => view === 'commission' ? api.get<Charge[]>(`/api/v1/ai-charges?from=${from}&to=${to}`) : Promise.resolve([]), [from, to, view]);
   const cmd = useCommand();
   const [rule, setRule] = useState({ pct: '', days: '90' });
   const r = rep.data;
@@ -125,12 +207,19 @@ export function AIResultsPage() {
   };
   return (
     <>
-      <PageHead title="Resultados da IA" />
+      <PageHead title="Resultados do WhatsApp" />
+      <div className="toolbar" role="group" aria-label="Resultados do WhatsApp">
+        {([['sales', 'Vendas e clientes'], ['signals', 'Atendimentos'], ['commission', 'Comissões e cobranças']] as const).map(([id, label]) => (
+          <button key={id} type="button" className={`btn ${view === id ? 'btn-primary' : ''}`} aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>
+        ))}
+      </div>
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <Field label="De">{(p) => <input {...p} type="date" className="input" value={from} onChange={(e) => setFrom(e.target.value)} />}</Field>
         <Field label="Até">{(p) => <input {...p} type="date" className="input" value={to} onChange={(e) => setTo(e.target.value)} />}</Field>
       </div>
-      <WhatsAppResults from={from} to={to} />
+      {view === 'sales' && <WhatsAppResults from={from} to={to} />}
+      {view === 'signals' && <SignalList from={from} to={to} />}
+      {view === 'commission' && <>
       {rep.loading ? <Loading /> : rep.error ? <ErrorBox error={rep.error} onRetry={rep.reload} /> : r && (<>
         <div className="stats">
           <div className="stat"><div className="k">Clientes trazidos</div><div className="v">{r.customers_attributed}</div></div>
@@ -184,6 +273,7 @@ export function AIResultsPage() {
         </form>
       </section>
       {cmd.error != null && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+      </>}
     </>
   );
 }

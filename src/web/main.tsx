@@ -2,7 +2,6 @@ import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import './styles.css';
-import './theme';
 import { SessionProvider, useSession } from './session';
 import { Shell } from './components/Shell';
 import { Loading, ToastProvider } from './components/ui';
@@ -60,8 +59,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="importar" element={<RequireSession permission="crm.manage"><ImportPage /></RequireSession>} />
               <Route path="visitas" element={<VisitsPage />} />
               <Route path="ia" element={<RequireSession permission="finance.manage"><AIResultsPage /></RequireSession>} />
-              <Route path="financeiro" element={<RequireSession permission="finance.manage"><FinancePage /></RequireSession>} />
-              <Route path="configuracoes" element={<RequireSession permission="users.manage"><SettingsPage /></RequireSession>} />
+              <Route path="financeiro" element={<RequireSession permission="finance.read"><FinancePage /></RequireSession>} />
+              <Route path="configuracoes" element={<RequireSession permission="pipeline.manage"><SettingsPage /></RequireSession>} />
             </Route>
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>
