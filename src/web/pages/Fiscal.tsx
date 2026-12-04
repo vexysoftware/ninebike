@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad } from '../components/ui';
+import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
 
@@ -115,7 +115,7 @@ export function FiscalDocumentPage() {
         <div className="card-head"><h2>2. Destinatário</h2></div>
         <p style={{ marginBottom: 12 }}><strong>{s.recipient.name}</strong>{s.recipient.email ? ` · ${s.recipient.email}` : ''}</p>
         <div className="form-grid">
-          <Field label="Tipo">{(p) => <select {...p} className="input" value={r.person_type ?? ''} onChange={set('person_type')} disabled={!editable}><option value="">—</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select>}</Field>
+          <Field label="Tipo">{(p) => <Select {...p} className="input" value={r.person_type ?? ''} onChange={set('person_type')} disabled={!editable}><option value="">—</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></Select>}</Field>
           {r.person_type !== 'PJ'
             ? <Field label="CPF">{(p) => <input {...p} className="input" value={r.cpf ?? ''} onChange={set('cpf')} disabled={!editable} />}</Field>
             : <Field label="CNPJ">{(p) => <input {...p} className="input" value={r.cnpj ?? ''} onChange={set('cnpj')} disabled={!editable} />}</Field>}
@@ -198,8 +198,8 @@ export function FiscalSettingsCard() {
         <Field label="CNPJ">{(p) => <input {...p} className="input" value={f.cnpj} onChange={(e) => setF({ ...f, cnpj: e.target.value })} />}</Field>
         <Field label="Inscrição estadual" optional>{(p) => <input {...p} className="input" value={f.state_registration ?? ''} onChange={(e) => setF({ ...f, state_registration: e.target.value })} />}</Field>
         <Field label="UF">{(p) => <input {...p} className="input" maxLength={2} value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} />}</Field>
-        <Field label="Regime">{(p) => <select {...p} className="input" value={f.tax_regime} onChange={(e) => setF({ ...f, tax_regime: e.target.value })}>
-          <option value="SIMPLES_NACIONAL">Simples Nacional</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option></select>}</Field>
+        <Field label="Regime">{(p) => <Select {...p} className="input" value={f.tax_regime} onChange={(e) => setF({ ...f, tax_regime: e.target.value })}>
+          <option value="SIMPLES_NACIONAL">Simples Nacional</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option></Select>}</Field>
       </div>
       {cmd.error != null && <div className="alert alert-danger" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
       <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy} onClick={async () => {

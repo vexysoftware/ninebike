@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad } from '../components/ui';
+import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
 
@@ -57,10 +57,10 @@ export function CommissionsPage() {
         <button className="btn btn-sm" style={{ alignSelf: 'end' }} onClick={() => setRange(monthRange(-1))}>Mês passado</button>
         {isOwner && st.data && (
           <Field label="Vendedor">{(p) => (
-            <select {...p} className="input" value={seller} onChange={(e) => setSeller(e.target.value)}>
+            <Select {...p} className="input" value={seller} onChange={(e) => setSeller(e.target.value)}>
               <option value="">Todos</option>
               {st.data!.by_seller.map((s) => <option key={s.seller_id} value={s.seller_id}>{s.seller_name}</option>)}
-            </select>)}</Field>)}
+            </Select>)}</Field>)}
       </div>
 
       {st.loading ? <Loading /> : st.error ? <ErrorBox error={st.error} onRetry={st.reload} /> : (
@@ -167,9 +167,9 @@ export function AgentKeysCard() {
         </fieldset>
         <Field label="IPs permitidos" optional help="IP fixo do servidor do n8n. Vazio = qualquer IP">{(p) => <input {...p} className="input" value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7" />}</Field>
         <Field label="Validade">{(p) => (
-          <select {...p} className="input" value={days} onChange={(e) => setDays(e.target.value)}>
+          <Select {...p} className="input" value={days} onChange={(e) => setDays(e.target.value)}>
             <option value="90">90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="">Sem validade</option>
-          </select>)}</Field>
+          </Select>)}</Field>
         <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy || scopes.length === 0}>Gerar chave</button></div>
       </form>
       <MfaPrompt open={challenge} onCancel={() => setChallenge(false)} onDone={() => { setChallenge(false); void generate(); }} />

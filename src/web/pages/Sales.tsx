@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError, accessToken, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatDateOnly, formatInstant, parseMoneyInput, centsToInput, useLoad } from '../components/ui';
+import { Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatDateOnly, formatInstant, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
 
@@ -161,8 +161,8 @@ export function QuotePage() {
             <div style={{ display: 'grid', gap: 12 }}>
               {allocs.map((a, i) => (
                 <div key={i} className="form-grid">
-                  <Field label="Forma">{(p) => <select {...p} className="input" value={a.mode} onChange={(e) => setAllocs(allocs.map((x, j) => (j === i ? { ...x, mode: e.target.value } : x)))}>
-                    {Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
+                  <Field label="Forma">{(p) => <Select {...p} className="input" value={a.mode} onChange={(e) => setAllocs(allocs.map((x, j) => (j === i ? { ...x, mode: e.target.value } : x)))}>
+                    {Object.entries(MODE).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
                   <Field label="Valor">{(p) => <input {...p} className="input" inputMode="decimal" value={a.amount} onChange={(e) => setAllocs(allocs.map((x, j) => (j === i ? { ...x, amount: e.target.value } : x)))} />}</Field>
                   <Field label="Vencimento">{(p) => <input {...p} type="date" className="input" value={a.due} onChange={(e) => setAllocs(allocs.map((x, j) => (j === i ? { ...x, due: e.target.value } : x)))} />}</Field>
                   {a.mode === 'CARD' && <Field label="Parcelas">{(p) => <input {...p} className="input" inputMode="numeric" value={a.inst} onChange={(e) => setAllocs(allocs.map((x, j) => (j === i ? { ...x, inst: e.target.value.replace(/\D/g, '') } : x)))} />}</Field>}
@@ -227,8 +227,8 @@ export function SalesPage() {
       {sel.size > 0 && (
         <div className="card" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', position: 'sticky', top: 8, zIndex: 5 }}>
           <strong>{sel.size} venda(s) selecionada(s)</strong>
-          <select className="input" style={{ width: 'auto' }} aria-label="Modelo da nota" value={model} onChange={(e) => setModel(e.target.value as '65' | '55')}>
-            <option value="65">NFC-e (consumidor, balcão)</option><option value="55">NF-e (com endereço / empresa)</option></select>
+          <Select className="input" style={{ width: 'auto' }} aria-label="Modelo da nota" value={model} onChange={(e) => setModel(e.target.value as '65' | '55')}>
+            <option value="65">NFC-e (consumidor, balcão)</option><option value="55">NF-e (com endereço / empresa)</option></Select>
           <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void emitSelected()}>{progress ?? 'Emitir nota'}</button>
           <button className="btn btn-ghost" onClick={() => setSel(new Set())}>Limpar</button>
           <span className="subtle">Gera o rascunho de cada nota para revisão e aprovação.</span>

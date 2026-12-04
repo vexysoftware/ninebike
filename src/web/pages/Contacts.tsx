@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
 
 export type Contact = {
@@ -198,8 +198,8 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
           <Field label="Celular" optional={supplier && !contact.roles.includes('CUSTOMER')} error={fe('mobile_phone')}>{(p) => <input {...p} className="input" type="tel" value={f.mobile_phone} onChange={(e) => setF({ ...f, mobile_phone: e.target.value })} />}</Field>
           <Field label="E-mail" optional error={fe('email')}>{(p) => <input {...p} className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
           <Field label="Tipo de pessoa" optional help="Aniversariantes listam só Pessoa física confirmada." error={fe('person_type')}>
-            {(p) => <select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}>
-              <option value="">Não informado</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></select>}
+            {(p) => <Select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}>
+              <option value="">Não informado</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></Select>}
           </Field>
           <Field label="CPF" optional error={fe('cpf')}>{(p) => <input {...p} className="input" inputMode="numeric" value={f.cpf} onChange={(e) => setF({ ...f, cpf: e.target.value })} />}</Field>
           <Field label="Aniversário" optional help="dia/mês, ano se souber" error={bErr ?? fe('birthday')}>{(p) => <input {...p} className="input" placeholder="25/12" value={f.bday} onChange={(e) => setF({ ...f, bday: e.target.value })} />}</Field>
@@ -245,7 +245,7 @@ export function SuppliersPage() {
       <Dialog open={open} title="Novo fornecedor" onClose={() => setOpen(false)}>
         <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
           <Field label="Nome ou razão social" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
-          <Field label="Tipo" error={fe('person_type')}>{(p) => <select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}><option value="PJ">Pessoa jurídica</option><option value="PF">Pessoa física</option></select>}</Field>
+          <Field label="Tipo" error={fe('person_type')}>{(p) => <Select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}><option value="PJ">Pessoa jurídica</option><option value="PF">Pessoa física</option></Select>}</Field>
           <div className="form-grid">
             {f.person_type === 'PJ'
               ? <Field label="CNPJ" optional error={fe('cnpj')}>{(p) => <input {...p} className="input" value={f.cnpj} onChange={(e) => setF({ ...f, cnpj: e.target.value })} />}</Field>

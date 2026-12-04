@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, Field, Loading, Status, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad } from '../components/ui';
+import { Dialog, Empty, Field, Loading, Status, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 export const METHODS: Record<string, string> = { CASH: 'Dinheiro', PIX: 'Pix', DEBIT: 'Débito', CREDIT: 'Crédito', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outro' };
@@ -98,8 +98,8 @@ export function QuickSalePage() {
           {missing !== 0n && lines.length > 0 && <Status tone={missing > 0n ? 'warn' : 'danger'}>{missing > 0n ? `Falta ${formatCents(missing.toString())}` : `Passou ${formatCents((-missing).toString())}`}</Status>}</div>
         {pays.map((p, i) => (
           <div className="form-grid" key={i} style={{ marginBottom: 8 }}>
-            <Field label="Forma">{(x) => <select {...x} className="input" value={p.method} onChange={(e) => { const n = [...pays]; n[i] = { ...p, method: e.target.value }; setPays(n); }}>
-              {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</select>}</Field>
+            <Field label="Forma">{(x) => <Select {...x} className="input" value={p.method} onChange={(e) => { const n = [...pays]; n[i] = { ...p, method: e.target.value }; setPays(n); }}>
+              {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
             <Field label="Valor (R$)">{(x) => <input {...x} className="input" inputMode="decimal" value={p.amount} onChange={(e) => { const n = [...pays]; n[i] = { ...p, amount: e.target.value }; setPays(n); }} />}</Field>
             {p.method === 'CREDIT' && <Field label="Parcelas">{(x) => <input {...x} className="input" type="number" min={1} max={24} value={p.installments} onChange={(e) => { const n = [...pays]; n[i] = { ...p, installments: Number(e.target.value) }; setPays(n); }} />}</Field>}
             <label style={{ display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'end' }}><input type="checkbox" checked={p.received} onChange={(e) => { const n = [...pays]; n[i] = { ...p, received: e.target.checked }; setPays(n); }} /> Recebido agora</label>
@@ -186,11 +186,11 @@ export function CashPage() {
         <button className="btn btn-primary" disabled={cmd.busy || !f.description} onClick={async () => done(await cmd.run('POST', '/api/v1/cash/entries',
           { direction: f.kind === 'SUPPLY' ? 'IN' : f.kind === 'OTHER' ? f.direction : 'OUT', kind: f.kind, method: f.method, amount_cents: toCents(f.amount), description: f.description }, { success: 'Lançado.' }))}>Lançar</button></>}>
         <div className="form-grid">
-          <Field label="Tipo">{(p) => <select {...p} className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
-            <option value="WITHDRAWAL">Sangria (retirada)</option><option value="SUPPLY">Suprimento (reforço de troco)</option><option value="EXPENSE">Despesa paga no caixa</option><option value="OTHER">Outro</option></select>}</Field>
-          {f.kind === 'OTHER' && <Field label="Entrada ou saída">{(p) => <select {...p} className="input" value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })}><option value="IN">Entrada</option><option value="OUT">Saída</option></select>}</Field>}
-          <Field label="Forma">{(p) => <select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-            {['CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'OTHER'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</select>}</Field>
+          <Field label="Tipo">{(p) => <Select {...p} className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value })}>
+            <option value="WITHDRAWAL">Sangria (retirada)</option><option value="SUPPLY">Suprimento (reforço de troco)</option><option value="EXPENSE">Despesa paga no caixa</option><option value="OTHER">Outro</option></Select>}</Field>
+          {f.kind === 'OTHER' && <Field label="Entrada ou saída">{(p) => <Select {...p} className="input" value={f.direction} onChange={(e) => setF({ ...f, direction: e.target.value })}><option value="IN">Entrada</option><option value="OUT">Saída</option></Select>}</Field>}
+          <Field label="Forma">{(p) => <Select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
+            {['CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'OTHER'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
           <Field label="Valor (R$)">{(p) => <input {...p} className="input" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />}</Field>
           <Field label="Descrição">{(p) => <input {...p} className="input" value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Ex.: depósito no banco, café, motoboy" />}</Field>
         </div>
@@ -223,8 +223,8 @@ export function ReceiptsCard({ orderId, cancelled }: { orderId: string; cancelle
       ) : <p className="subtle">Nada recebido ainda.</p>}
       {!cancelled && open > 0n && (f ? (
         <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Forma">{(p) => <select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-            {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</select>}</Field>
+          <Field label="Forma">{(p) => <Select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
+            {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
           <Field label="Valor (R$)">{(p) => <input {...p} className="input" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />}</Field>
           {f.method === 'CREDIT' && <Field label="Parcelas">{(p) => <input {...p} className="input" type="number" min={1} max={24} value={f.installments} onChange={(e) => setF({ ...f, installments: Number(e.target.value) })} />}</Field>}
           <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn" onClick={() => setF(null)}>Cancelar</button>

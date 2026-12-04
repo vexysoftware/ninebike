@@ -13,6 +13,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:reset": "node scripts/migrate.mjs --reset",
     "bootstrap:owner": "node scripts/bootstrap-owner.mjs",
+    "seed:demo": "node scripts/seed-demo.mjs",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:db": "vitest run tests/db",

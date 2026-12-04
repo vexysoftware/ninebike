@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatInstant, formatPhone, useLoad, waLink } from '../components/ui';
+import { Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
 import { MfaPrompt } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
@@ -10,75 +10,131 @@ import { AgentKeysCard, WebhooksCard } from './Commissions';
 import { FollowupsCard } from './SalesKit';
 import { StoreCard } from './Receipt';
 
+const dayFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', weekday: 'long', day: 'numeric', month: 'long' });
+const timeFmt = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: '2-digit', minute: '2-digit' });
+const shortDay = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'short' });
+function greeting() {
+  const h = Number(new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', hour: 'numeric', hourCycle: 'h23' }).format(new Date()));
+  return h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+}
+/** Data relativa curta para listas: "Hoje 14:30", "Amanhã 09:00", "12 dez 10:00". */
+function when(iso: string, todayKey: string) {
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date(iso));
+  const diff = Math.round((Date.parse(`${day}T00:00:00Z`) - Date.parse(`${todayKey}T00:00:00Z`)) / 86400000);
+  const label = diff === 0 ? 'Hoje' : diff === 1 ? 'Amanhã' : diff === -1 ? 'Ontem' : shortDay.format(new Date(iso)).replace('.', '');
+  return `${label} · ${timeFmt.format(new Date(iso))}`;
+}
+
+type Agenda = Array<{ id: string; body: string; due_at: string; opportunity_id: string | null; contact_id: string; contact_name: string }>;
+
 export function HomePage() {
   const { session } = useSession();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
-  const agenda = useLoad(() => api.get<Array<{ id: string; body: string; due_at: string; opportunity_id: string | null; contact_id: string; contact_name: string }>>('/api/v1/activities/agenda'), []);
+  const agenda = useLoad(() => api.get<Agenda>('/api/v1/activities/agenda'), []);
   const bdays = useLoad(() => api.get<{ data: Array<{ contact_id: string; name: string; mobile_phone: string }> }>(`/api/v1/contacts/birthdays?from=${today}&to=${tomorrow}`), []);
   const dash = useLoad(() => api.get<Dashboard>('/api/v1/dashboard'), []);
+  const [allAgenda, setAllAgenda] = useState(false);
   const now = Date.now();
   const d = dash.data;
   const storeScope = session?.scope === 'STORE';
   const growth = d && d.previous_month.total_cents !== '0'
     ? Math.round((Number(d.month.total_cents) / Number(d.previous_month.total_cents) - 1) * 100) : null;
-  const Stat = ({ to, k, v, sub }: { to?: string; k: string; v: string | number; sub?: React.ReactNode }) => {
-    const inner = <><div className="k">{k}</div><div className="v">{v}</div>{sub && <div className="subtle">{sub}</div>}</>;
+  const late = agenda.data?.filter((a) => Date.parse(a.due_at) < now).length ?? 0;
+  const top = d?.ranking?.length ? Math.max(...d.ranking.map((r) => Number(r.total))) : 0;
+  const Stat = ({ to, k, icon, v, sub }: { to?: string; k: string; icon: string; v: string | number; sub?: React.ReactNode }) => {
+    const inner = <><div className="k"><Icon name={icon} />{k}</div><div className="v">{v}</div>{sub && <div className="subtle">{sub}</div>}</>;
     return to ? <Link to={to} className="stat stat-link">{inner}</Link> : <div className="stat">{inner}</div>;
   };
   return (
     <>
-      <PageHead title="Visão geral">
-        <Link to="/app/propostas/nova" className="btn"><Icon name="plus" /> Nova proposta</Link>
-        <Link to="/app/venda-rapida" className="btn btn-primary"><Icon name="plus" /> Venda rápida</Link>
+      <PageHead title={`${greeting()}, ${session?.name.split(' ')[0] ?? ''}`} subtitle={dayFmt.format(new Date()).replace(/^./, (c) => c.toUpperCase())}>
+        <Link to="/app/propostas/nova" className="btn"><Icon name="receipt" /> Nova proposta</Link>
+        <Link to="/app/venda-rapida" className="btn btn-primary"><Icon name="bolt" /> Venda rápida</Link>
       </PageHead>
       {dash.error && <ErrorBox error={dash.error} onRetry={dash.reload} />}
+      {dash.loading && !d && <div className="stats">{[0, 1, 2, 3].map((i) => <div className="stat" key={i}><div className="skeleton" style={{ width: '50%' }} /><div className="skeleton" style={{ height: 28, width: '70%' }} /></div>)}</div>}
       {d && (
         <div className="stats">
-          <Stat to="/app/vendas" k={storeScope ? 'Vendas no mês' : 'Minhas vendas'} v={formatCents(d.month.total_cents)}
-            sub={<>{d.month.orders} {d.month.orders === 1 ? 'pedido' : 'pedidos'}{growth !== null && <> · {growth > 0 ? '+' : ''}{growth}% no mês</>}</>} />
-          <Stat k="Ticket médio" v={formatCents(d.month.average_cents)} />
-          <Stat to="/app/comissoes" k="Minha comissão" v={d.commission_configured ? formatCents(d.my_commission_cents) : '—'} />
-          <Stat to="/app/pipeline" k="Novos leads em 7 dias" v={d.new_leads_7d} />
-          {storeScope && d.fiscal_pending_review ? <Stat to="/app/notas" k="Notas para revisar" v={d.fiscal_pending_review} /> : null}
+          <Stat to="/app/vendas" icon="cart" k={storeScope ? 'Vendas no mês' : 'Minhas vendas'} v={formatCents(d.month.total_cents)}
+            sub={<>{growth !== null && <span className={`delta ${growth >= 0 ? 'delta-up' : 'delta-down'}`}><Icon name={growth >= 0 ? 'trendUp' : 'trendDown'} />{growth > 0 ? '+' : ''}{growth}%</span>}
+              {d.month.orders} {d.month.orders === 1 ? 'pedido' : 'pedidos'}{growth !== null && ' vs. mês anterior'}</>} />
+          <Stat icon="tag" k="Ticket médio" v={formatCents(d.month.average_cents)} sub="Pedidos confirmados no mês" />
+          <Stat to="/app/comissoes" icon="money" k="Minha comissão" v={d.commission_configured ? formatCents(d.my_commission_cents) : '—'}
+            sub={d.commission_configured ? 'Prevista no mês' : 'Regra não configurada'} />
+          <Stat to="/app/pipeline" icon="users" k="Novos leads" v={d.new_leads_7d} sub="Últimos 7 dias" />
+          {storeScope && d.fiscal_pending_review ? <Stat to="/app/notas" icon="receipt" k="Notas para revisar" v={d.fiscal_pending_review} sub="Aguardando aprovação" />
+            : <Stat icon="clock" k="Reservas ativas" v={d.active_reservations} sub="Unidades separadas" />}
         </div>)}
-      <div className="grid-2 dashboard-grid">
-        <FollowupsCard />
-        <section className="card">
-          <div className="card-head"><h2>Retornos agendados</h2></div>
-          {agenda.loading ? <Loading /> : agenda.error ? <ErrorBox error={agenda.error} onRetry={agenda.reload} /> : !agenda.data?.length ? <Empty title="Nada agendado." /> : (
-            <ul className="timeline">{agenda.data.map((a) => (
-              <li key={a.id}><span className="dot" /><div>
-                <Link to={a.opportunity_id ? `/app/pipeline?abrir=${a.opportunity_id}` : `/app/contatos/${a.contact_id}`}>{a.contact_name}</Link> — {a.body}
-                <div>{Date.parse(a.due_at) < now ? <Status tone="danger">Atrasado · {formatInstant(a.due_at)}</Status> : <span className="subtle">{formatInstant(a.due_at)}</span>}</div>
-              </div></li>))}</ul>)}
-        </section>
-      </div>
-      <div className="grid-2 dashboard-grid">
-        {storeScope && d && (
+      <div className="home-grid">
+        <div className="home-col">
           <section className="card">
-            <div className="card-head"><h2>Ranking do mês</h2></div>
-            {!d.ranking?.length ? <Empty title="Sem vendas ainda." /> : (
-              <ol className="timeline">{d.ranking.map((r, i) => (
-                <li key={i}><span className="dot" /><div style={{ display: 'flex', justifyContent: 'space-between', width: '100%' }}>
-                  <span>{i + 1}º {r.seller_name} <span className="subtle">· {r.orders}</span></span><strong>{formatCents(r.total)}</strong></div></li>))}</ol>)}
-          </section>)}
-        <section className="card">
-          <div className="card-head"><h2>Aniversariantes</h2><Link to="/app/aniversariantes" className="subtle">Ver calendário</Link></div>
-          {bdays.loading ? <Loading /> : bdays.error ? <ErrorBox error={bdays.error} onRetry={bdays.reload} /> : !bdays.data?.data.length ? <Empty title="Nenhum aniversário hoje." /> : (
-            <ul className="timeline">{bdays.data.data.map((b) => (
-              <li key={b.contact_id}><span className="dot" /><div style={{ display: 'flex', gap: 8, alignItems: 'center', width: '100%' }}>
-                <Link to={`/app/contatos/${b.contact_id}`} style={{ flex: 1 }}>{b.name}</Link>
-                <a className="btn btn-sm" target="_blank" rel="noreferrer" href={`${waLink(b.mobile_phone)}?text=${encodeURIComponent(`Parabéns, ${b.name.split(' ')[0]}! 🎉 A Ninebike te deseja um ano incrível. Passa aqui na loja que tem um presente pra você! 🚲⚡`)}`}>Parabenizar</a>
-              </div></li>))}</ul>)}
-        </section>
-        {d && d.low_stock.length > 0 && (
+            <div className="card-head">
+              <h2>Retornos agendados {agenda.data && <span className="count">{agenda.data.length}</span>}</h2>
+              {late > 0 && <Status tone="danger">{late} {late === 1 ? 'atrasado' : 'atrasados'}</Status>}
+            </div>
+            {agenda.loading ? <Loading /> : agenda.error ? <ErrorBox error={agenda.error} onRetry={agenda.reload} /> : !agenda.data?.length ? <Empty icon="calendar" title="Nada agendado." /> : (
+              <>
+                <ul className="rows">{(allAgenda ? agenda.data : agenda.data.slice(0, 6)).map((a) => {
+                  const overdue = Date.parse(a.due_at) < now;
+                  return (
+                    <li key={a.id}>
+                      <Avatar name={a.contact_name} />
+                      <div className="row-main">
+                        <Link className="row-title" to={a.opportunity_id ? `/app/pipeline?abrir=${a.opportunity_id}` : `/app/contatos/${a.contact_id}`}>{a.contact_name}</Link>
+                        <span className="row-meta" title={a.body}>{a.body}</span>
+                      </div>
+                      <div className="when">{overdue ? <Status tone="danger">Atrasado</Status> : null}<span>{when(a.due_at, today)}</span></div>
+                    </li>);
+                })}</ul>
+                {agenda.data.length > 6 && <button className="btn btn-ghost btn-sm rows-more" onClick={() => setAllAgenda(!allAgenda)}>
+                  {allAgenda ? 'Mostrar menos' : `Ver todos os ${agenda.data.length}`}</button>}
+              </>)}
+          </section>
+          <FollowupsCard />
+        </div>
+        <div className="home-col">
           <section className="card">
-            <div className="card-head"><h2>Repor estoque</h2><Link to="/app/estoque" className="subtle">Estoque</Link></div>
-            <ul className="timeline">{d.low_stock.slice(0, 8).map((x) => (
-              <li key={x.id}><span className="dot" /><div><Link to={`/app/estoque/${x.id}`}>{x.name}</Link>{' '}
-                <Status tone={x.available === 0 ? 'danger' : 'warn'}>{x.available === 0 ? 'Esgotado' : `${x.available} un.`}</Status></div></li>))}</ul>
-          </section>)}
+            <div className="card-head"><h2>Aniversariantes de hoje</h2><Link to="/app/aniversariantes" className="subtle">Calendário <Icon name="arrowRight" /></Link></div>
+            {bdays.loading ? <Loading rows={2} /> : bdays.error ? <ErrorBox error={bdays.error} onRetry={bdays.reload} /> : !bdays.data?.data.length ? <Empty icon="cake" title="Nenhum aniversário hoje." /> : (
+              <ul className="rows">{bdays.data.data.map((b) => (
+                <li key={b.contact_id}>
+                  <Avatar name={b.name} />
+                  <div className="row-main"><Link className="row-title" to={`/app/contatos/${b.contact_id}`}>{b.name}</Link><span className="row-meta">{formatPhone(b.mobile_phone)}</span></div>
+                  <a className="btn btn-sm" target="_blank" rel="noreferrer" href={`${waLink(b.mobile_phone)}?text=${encodeURIComponent(`Parabéns, ${b.name.split(' ')[0]}! 🎉 A Ninebike te deseja um ano incrível. Passa aqui na loja que tem um presente pra você! 🚲⚡`)}`}>
+                    <Icon name="chat" /> Parabenizar</a>
+                </li>))}</ul>)}
+          </section>
+          {d && d.low_stock.length > 0 && (
+            <section className="card">
+              <div className="card-head"><h2>Repor estoque <span className="count">{d.low_stock.length}</span></h2><Link to="/app/estoque" className="subtle">Catálogo <Icon name="arrowRight" /></Link></div>
+              <ul className="rows">{d.low_stock.slice(0, 6).map((x) => (
+                <li key={x.id}>
+                  <span className="thumb"><Icon name="box" /></span>
+                  <div className="row-main"><Link className="row-title" to={`/app/estoque/${x.id}`}>{x.name}</Link>
+                    <span className="row-meta">Estoque mínimo: {x.minimum} un.</span></div>
+                  <div className="row-side">
+                    <span className="stock-meter" data-empty={x.available === 0 || undefined} aria-hidden="true"><span style={{ width: `${Math.min(100, (x.available / Math.max(1, x.minimum)) * 100)}%` }} /></span>
+                    <Status tone={x.available === 0 ? 'danger' : 'warn'}>{x.available === 0 ? 'Esgotado' : `${x.available} un.`}</Status>
+                  </div>
+                </li>))}</ul>
+            </section>)}
+          {storeScope && d && (
+            <section className="card">
+              <div className="card-head"><h2>Ranking do mês</h2></div>
+              {!d.ranking?.length ? <Empty icon="chart" title="Sem vendas ainda." /> : (
+                <ol className="rows">{d.ranking.map((r, i) => (
+                  <li key={i}>
+                    <Avatar name={r.seller_name} />
+                    <div className="row-main">
+                      <span className="row-title">{r.seller_name}</span>
+                      <span className="row-meta">{i + 1}º lugar · {r.orders} {r.orders === 1 ? 'pedido' : 'pedidos'}</span>
+                      <span className="rank-bar" aria-hidden="true"><span style={{ width: `${top ? (Number(r.total) / top) * 100 : 0}%` }} /></span>
+                    </div>
+                    <strong className="num">{formatCents(r.total)}</strong>
+                  </li>))}</ol>)}
+            </section>)}
+        </div>
       </div>
     </>
   );
@@ -154,9 +210,9 @@ export function SettingsPage() {
               {users.data!.users.map((u) => (
                 <tr key={u.id}>
                   <td>{u.name}{u.id === session?.user_id && <span className="subtle"> (você)</span>}</td><td>{u.email}</td>
-                  <td><select className="input" aria-label={`Perfil de ${u.name}`} value={u.profile} disabled={cmd.busy} onChange={(e) => {
+                  <td><Select className="input" aria-label={`Perfil de ${u.name}`} value={u.profile} disabled={cmd.busy} onChange={(e) => {
                     void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, profile: e.target.value }, 'Perfil alterado.', users.reload));
-                  }}><ProfileOptions /></select></td>
+                  }}><ProfileOptions /></Select></td>
                   <td>{u.active ? <Status tone="ok">Ativo</Status> : <Status tone="neutral">Desativado</Status>}</td>
                   <td><div className="unit-row">
                     <button className="btn btn-sm" onClick={() => void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, active: !u.active }, u.active ? 'Acesso desativado.' : 'Acesso reativado.', users.reload))}>
@@ -197,12 +253,12 @@ export function SettingsPage() {
 
           {settings.data && users.data && (
             <Field label="Responsável pelos novos leads">{(p) => (
-              <select {...p} className="input" value={settings.data!.default_lead_owner_id ?? ''} onChange={async (e) => {
+              <Select {...p} className="input" value={settings.data!.default_lead_owner_id ?? ''} onChange={async (e) => {
                 if (await cmd.run('PATCH', '/api/v1/crm/settings', { expected_version: settings.data!.version, default_lead_owner_id: e.target.value || null }, { success: 'Responsável salvo.' })) settings.reload();
               }}>
                 <option value="">Ninguém (formulário desligado)</option>
                 {users.data!.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>)}</Field>
+              </Select>)}</Field>
           )}
         </section>}
       </div>
@@ -240,7 +296,7 @@ function InviteDialog({ open, onClose, onDone, sensitive }: { open: boolean; onC
 
         <Field label="Nome">{(p) => <input {...p} required className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
         <Field label="E-mail">{(p) => <input {...p} required className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
-        <Field label="Perfil">{(p) => <select {...p} className="input" value={f.profile} onChange={(e) => setF({ ...f, profile: e.target.value })}><ProfileOptions /></select>}</Field>
+        <Field label="Perfil">{(p) => <Select {...p} className="input" value={f.profile} onChange={(e) => setF({ ...f, profile: e.target.value })}><ProfileOptions /></Select>}</Field>
         {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>Enviar convite</button></div>
       </form>

@@ -9,9 +9,8 @@ import { CSS } from '@dnd-kit/utilities';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import {
-  Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
-  parseMoneyInput, useLoad, waLink,
-} from '../components/ui';
+  Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
+  parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ContactCreateDialog, KIND, type Contact } from './Contacts';
 
@@ -64,6 +63,16 @@ export function PipelinePage() {
     else void commit(m);
   }
 
+  // Busca enquanto digita, com pausa curta para não disparar uma consulta por tecla.
+  useEffect(() => {
+    const t = setTimeout(() => setFilters((f) => (f.q === q.trim() ? f : { ...f, q: q.trim() })), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const open = stages.filter((s) => s.kind === 'OPEN');
+  const openCount = open.reduce((a, s) => a + s.total, 0);
+  const potential = open.flatMap((s) => s.cards).reduce((a, c) => (c.expected_value_cents ? a + BigInt(c.expected_value_cents) : a), 0n);
+  const late = open.flatMap((s) => s.cards).filter((c) => c.next_contact_at && Date.parse(c.next_contact_at) < Date.now()).length;
+
   return (
     <>
       <PageHead title="Negociações">
@@ -74,19 +83,22 @@ export function PipelinePage() {
           <button aria-pressed={view === 'board'} onClick={() => setView('board')}><Icon name="kanban" /> Quadro</button>
           <button aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" /> Lista</button>
         </div>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setFilters({ ...filters, q: q.trim() }); }}>
-        <div className="field search"><label htmlFor="pq" className="visually-hidden">Buscar</label>
-          <input id="pq" className="input" placeholder="Buscar por nome ou celular" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        {session?.profile === 'OWNER' && (
-          <div className="field"><label htmlFor="owner" className="visually-hidden">Vendedor</label>
-            <select id="owner" className="input" value={filters.owner_id} onChange={(e) => setFilters({ ...filters, owner_id: e.target.value })}>
+        <form role="search" onSubmit={(e) => { e.preventDefault(); setFilters({ ...filters, q: q.trim() }); }}>
+          <div className="search input-icon"><Icon name="search" /><label htmlFor="pq" className="visually-hidden">Buscar negociação</label>
+            <input id="pq" type="search" className="input" placeholder="Buscar por nome ou celular" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          {session?.profile === 'OWNER' && <>
+            <label htmlFor="owner" className="visually-hidden">Vendedor</label>
+            <Select id="owner" className="input" value={filters.owner_id} onChange={(e) => setFilters({ ...filters, owner_id: e.target.value })}>
               <option value="">Todos os vendedores</option>
               {users.data?.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-            </select></div>
-        )}
-        <button className="btn"><Icon name="search" /> Buscar</button>
-      </form>
+            </Select></>}
+        </form>
       </div>
+      {stages.length > 0 && <p className="board-summary">
+        <span><strong>{openCount}</strong> em aberto</span>
+        {potential > 0n && <span>Potencial <strong>{formatCents(String(potential))}</strong></span>}
+        {late > 0 && <span style={{ color: 'var(--danger)' }}><strong style={{ color: 'inherit' }}>{late}</strong> {late === 1 ? 'retorno atrasado' : 'retornos atrasados'}</span>}
+      </p>}
       <div className="visually-hidden" aria-live="polite">{announce}</div>
       {board.loading && !stages.length ? <Loading rows={4} /> : board.error ? <ErrorBox error={board.error} onRetry={board.reload} /> :
         view === 'board'
@@ -181,27 +193,27 @@ function Board({ stages, pending, onMove, onOpen, onMenu }: { stages: Stage[]; p
         onDragCancel: () => 'Movimento cancelado.',
       }, screenReaderInstructions: { draggable: 'Pressione espaço para pegar, setas para mover, espaço para soltar e Escape para cancelar. Também é possível usar o menu Mover para.' } }}>
       <div className="board">
-        {stages.map((s) => <Column key={s.id} stage={s} pending={pending} onOpen={onOpen} onMenu={onMenu} />)}
+        {stages.map((s, i) => <Column key={s.id} stage={s} tone={i % 6} pending={pending} onOpen={onOpen} onMenu={onMenu} />)}
       </div>
-      <DragOverlay>{active ? <div className="opp-card drag-overlay"><span className="handle"><Icon name="grip" /></span><span className="title">{active.title}</span></div> : null}</DragOverlay>
+      <DragOverlay>{active ? <div className="opp-card drag-overlay"><span className="opp-client">{active.contact_name}</span><span className="title">{active.title}</span></div> : null}</DragOverlay>
     </DndContext>
   );
 }
 
-function Column({ stage, pending, onOpen, onMenu }: { stage: Stage; pending: string | null; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
+function Column({ stage, tone, pending, onOpen, onMenu }: { stage: Stage; tone: number; pending: string | null; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
   const sum = stage.cards.reduce((a, c) => (c.expected_value_cents ? a + BigInt(c.expected_value_cents) : a), 0n);
   return (
-    <section className={`column column-kind-${stage.kind}`} data-over={isOver} aria-labelledby={`col-${stage.id}`}>
+    <section className={`column column-kind-${stage.kind}`} data-tone={tone} data-over={isOver} aria-labelledby={`col-${stage.id}`}>
       <div className="column-head">
-        <h2 id={`col-${stage.id}`}>{stage.name}</h2>
+        <h2 id={`col-${stage.id}`}><span>{stage.name}</span></h2>
         <span className="count" title="Total no seu escopo">{stage.total}</span>
       </div>
-      {sum > 0n && <p className="column-value">Potencial {formatCents(String(sum))}</p>}
+      <p className="column-value">{sum > 0n ? formatCents(String(sum)) : 'Sem valor previsto'}</p>
       <SortableContext items={stage.cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className="column-body">
           {stage.cards.map((c) => <OppCard key={c.id} card={c} pending={pending === c.id} onOpen={onOpen} onMenu={onMenu} />)}
-          {stage.cards.length === 0 && <p className="column-note">Sem negociações</p>}
+          {stage.cards.length === 0 && <p className="column-note column-empty">Arraste uma negociação para cá</p>}
           {stage.total > stage.cards.length && <p className="column-note">+{stage.total - stage.cards.length} não exibidos</p>}
         </div>
       </SortableContext>
@@ -209,37 +221,50 @@ function Column({ stage, pending, onOpen, onMenu }: { stage: Stage; pending: str
   );
 }
 
+const shortWhen = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'short' });
+
 function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boolean; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging, setActivatorNodeRef } = useSortable({ id: card.id, data: { card } });
+  const late = card.next_contact_at ? Date.parse(card.next_contact_at) < Date.now() : false;
   return (
     <article ref={setNodeRef} className="opp-card" data-dragging={isDragging} data-pending={pending} aria-busy={pending}
       style={{ transform: CSS.Transform.toString(transform), transition }}>
-      <button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
-      <a className="title" href={`?abrir=${card.id}`} onClick={(e) => { e.preventDefault(); onOpen(card.id); }}>{card.title}</a>
-      <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
-      <span className="meta">{card.owner_name}{card.mobile_phone && <> · {formatPhone(card.mobile_phone)}</>}</span>
-      {(card.expected_value_cents || card.next_contact_at) && <div className="opp-details">
-        {card.expected_value_cents && <strong>{formatCents(card.expected_value_cents)}</strong>}
-        {card.next_contact_at && <span>Retorno {formatInstant(card.next_contact_at)}</span>}</div>}
-      {pending && <span className="meta">Salvando…</span>}
+      <div className="opp-top">
+        <div className="opp-title-wrap">
+          <span className="opp-client">{card.contact_name}{card.mobile_phone && <> · {formatPhone(card.mobile_phone)}</>}</span>
+          <a className="title" href={`?abrir=${card.id}`} onClick={(e) => { e.preventDefault(); onOpen(card.id); }}>{card.title}</a>
+        </div>
+        <button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
+        <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
+      </div>
+      {card.tags.length > 0 && <div className="opp-tags">{card.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</div>}
+      <div className="opp-foot">
+        <Avatar name={card.owner_name} size="sm" />
+        {card.expected_value_cents ? <span className="val">{formatCents(card.expected_value_cents)}</span> : <span>Sem valor</span>}
+        {card.next_contact_at && <span className="due" data-late={late || undefined} title={`Retorno ${formatInstant(card.next_contact_at)}`}>
+          <Icon name="clock" />{late ? 'Atrasado' : shortWhen.format(new Date(card.next_contact_at)).replace('.', '')}</span>}
+      </div>
+      {pending && <span className="opp-saving" role="status">Salvando…</span>}
     </article>
   );
 }
 
 function ListView({ stages, onOpen, onMenu }: { stages: Stage[]; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const rows = stages.flatMap((s) => s.cards.map((c) => ({ c, s })));
-  if (!rows.length) return <Empty title="Nenhuma oportunidade no filtro." />;
+  if (!rows.length) return <Empty icon="search" title="Nenhuma oportunidade no filtro." />;
   return (
     <div className="table-wrap"><table className="table">
-      <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Celular</th><th>Responsável</th><th className="num">Potencial</th><th>Retorno</th><th><span className="visually-hidden">Ações</span></th></tr></thead>
+      <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Responsável</th><th className="num">Potencial</th><th>Retorno</th><th><span className="visually-hidden">Ações</span></th></tr></thead>
       <tbody>{rows.map(({ c, s }) => (
         <tr key={c.id}>
-          <td><a className="row-link" href={`?abrir=${c.id}`} onClick={(e) => { e.preventDefault(); onOpen(c.id); }}>{c.title}</a></td>
+          <td><div className="cell-flex"><Avatar name={c.contact_name} /><div>
+            <a className="row-link" href={`?abrir=${c.id}`} onClick={(e) => { e.preventDefault(); onOpen(c.id); }}>{c.title}</a>
+            <div className="subtle">{c.contact_name} · {formatPhone(c.mobile_phone)}</div></div></div></td>
           <td><Status tone={s.kind === 'WON' ? 'ok' : s.kind === 'LOST' ? 'danger' : 'neutral'}>{s.name}</Status></td>
-          <td className="mono">{formatPhone(c.mobile_phone)}</td><td>{c.owner_name}</td>
+          <td><div className="cell-flex"><Avatar name={c.owner_name} size="sm" />{c.owner_name}</div></td>
           <td className="num">{c.expected_value_cents ? formatCents(c.expected_value_cents) : '—'}</td>
           <td className="subtle">{formatInstant(c.next_contact_at)}</td>
-          <td><button className="btn btn-sm" onClick={() => onMenu(c)}>Mover para…</button></td>
+          <td className="num"><button className="btn btn-sm" onClick={() => onMenu(c)}>Mover para…</button></td>
         </tr>))}</tbody>
     </table></div>
   );
@@ -260,10 +285,10 @@ function MoveToDialog({ card, stages, onClose, onMove }: { card: Card | null; st
           const anchor = rest.length === 0 ? {} : where === 'start' ? { before: rest[0].id } : { after: rest[rest.length - 1].id };
           onMove({ card, from, to: target, ...anchor });
         }}>Mover</button></div>}>
-      <Field label="Etapa">{(p) => <select {...p} className="input" value={to} onChange={(e) => setTo(e.target.value)}>
-        {stages.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id === from.id ? ' (atual)' : ''}</option>)}</select>}</Field>
-      <Field label="Posição">{(p) => <select {...p} className="input" value={where} onChange={(e) => setWhere(e.target.value as 'end' | 'start')}>
-        <option value="start">No início da etapa</option><option value="end">No fim da etapa</option></select>}</Field>
+      <Field label="Etapa">{(p) => <Select {...p} className="input" value={to} onChange={(e) => setTo(e.target.value)}>
+        {stages.map((s) => <option key={s.id} value={s.id}>{s.name}{s.id === from.id ? ' (atual)' : ''}</option>)}</Select>}</Field>
+      <Field label="Posição">{(p) => <Select {...p} className="input" value={where} onChange={(e) => setWhere(e.target.value as 'end' | 'start')}>
+        <option value="start">No início da etapa</option><option value="end">No fim da etapa</option></Select>}</Field>
     </Dialog>
   );
 }
@@ -369,8 +394,8 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
               <Field label="Valor potencial" optional help="Não é faturamento." error={valErr ?? (fieldOf(save.error) === 'expected_value_cents' ? describeError(save.error) : null)}>
                 {(p) => <input {...p} className="input" inputMode="decimal" placeholder="12.900,00" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />}</Field>
               <Field label="Previsão de compra" optional>{(p) => <input {...p} type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
-              {session?.profile === 'OWNER' && <Field label="Responsável">{(p) => <select {...p} className="input" value={f.owner_id} onChange={(e) => setF({ ...f, owner_id: e.target.value })}>
-                {owners.filter((u) => u.active || u.id === d.owner_id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</select>}</Field>}
+              {session?.profile === 'OWNER' && <Field label="Responsável">{(p) => <Select {...p} className="input" value={f.owner_id} onChange={(e) => setF({ ...f, owner_id: e.target.value })}>
+                {owners.filter((u) => u.active || u.id === d.owner_id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}</Field>}
             </div>
             <div className="form-actions"><button className="btn btn-primary" disabled={save.busy}>Salvar oportunidade</button></div>
           </form>
@@ -379,8 +404,8 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
               <h3 style={{ marginBottom: 12 }}>Atividades</h3>
               <form onSubmit={addActivity} style={{ display: 'grid', gap: 12, marginBottom: 16 }}>
                 <div className="form-grid">
-                  <Field label="Tipo">{(p) => <select {...p} className="input" value={act.kind} onChange={(e) => setAct({ ...act, kind: e.target.value })}>
-                    <option value="NOTE">Anotação</option><option value="CALL">Contato registrado</option><option value="TASK">Tarefa</option></select>}</Field>
+                  <Field label="Tipo">{(p) => <Select {...p} className="input" value={act.kind} onChange={(e) => setAct({ ...act, kind: e.target.value })}>
+                    <option value="NOTE">Anotação</option><option value="CALL">Contato registrado</option><option value="TASK">Tarefa</option></Select>}</Field>
                   <Field label="Retorno em" optional>{(p) => <input {...p} type="datetime-local" className="input" value={act.due} onChange={(e) => setAct({ ...act, due: e.target.value })} />}</Field>
                 </div>
                 <Field label="Descrição" error={fieldOf(add.error) === 'body' ? describeError(add.error) : null}>{(p) => <textarea {...p} className="input" value={act.body} onChange={(e) => setAct({ ...act, body: e.target.value })} />}</Field>

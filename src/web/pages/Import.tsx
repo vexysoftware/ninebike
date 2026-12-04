@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, Field, Status, formatInstant, useLoad } from '../components/ui';
+import { Empty, Field, Status, formatInstant, useLoad, Select } from '../components/ui';
 
 type Target = 'name' | 'mobile_phone' | 'cpf' | 'email' | 'birthday' | 'notes' | '';
 const TARGETS: Array<[Target, string]> = [['', '— ignorar —'], ['name', 'Nome'], ['mobile_phone', 'Celular / WhatsApp'], ['cpf', 'CPF'],
@@ -114,17 +114,17 @@ export function ImportPage() {
           <div className="table-wrap" style={{ border: 0 }}><table className="table">
             <thead><tr>{file.header.map((h, j) => (
               <th key={j}><div>{h || `Coluna ${j + 1}`}</div>
-                <select className="input" style={{ marginTop: 6 }} aria-label={`Campo da coluna ${h}`} value={map[j]} onChange={(e) => { const m = [...map]; m[j] = e.target.value as Target; setMap(m); }}>
-                  {TARGETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></th>))}</tr></thead>
+                <Select className="input" style={{ marginTop: 6 }} aria-label={`Campo da coluna ${h}`} value={map[j]} onChange={(e) => { const m = [...map]; m[j] = e.target.value as Target; setMap(m); }}>
+                  {TARGETS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</Select></th>))}</tr></thead>
             <tbody>{preview.map((r, i) => <tr key={i}>{file.header.map((_, j) => <td key={j} className={map[j] ? '' : 'subtle'}>{r[j]}</td>)}</tr>)}</tbody>
           </table></div>
           {!ready && <div className="alert" style={{ marginTop: 12 }}>Escolha qual coluna é <strong>Nome</strong> e qual é <strong>Celular / WhatsApp</strong>.</div>}
           <div className="form-grid" style={{ marginTop: 16 }}>
             <Field label="Vendedor responsável pelos contatos">{(p) => (
-              <select {...p} className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
+              <Select {...p} className="input" value={owner} onChange={(e) => setOwner(e.target.value)}>
                 <option value="">Eu (proprietário)</option>
                 {users.data?.users.filter((u) => u.active).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
-              </select>)}</Field>
+              </Select>)}</Field>
             <div className="form-actions" style={{ alignSelf: 'end' }}>
               <button className="btn btn-primary" disabled={!ready || cmd.busy} onClick={() => void run()}>
                 {cmd.busy && progress ? `Importando ${progress.done}/${progress.total}…` : `Importar ${file.rows.length} contato(s)`}</button></div>

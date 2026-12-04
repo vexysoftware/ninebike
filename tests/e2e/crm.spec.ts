@@ -18,7 +18,8 @@ test('lead sem CPF vira oportunidade e muda de etapa pelo menu acessível', asyn
   await expect(novo.getByRole('link', { name })).toBeVisible();
   await novo.getByRole('button', { name: `Mover ${name} para…` }).click();
   const mv = page.getByRole('dialog', { name: `Mover “${name}”` });
-  await mv.getByLabel('Etapa').selectOption({ label: 'Qualificação' });
+  await mv.getByLabel('Etapa').click();
+  await page.getByRole('option', { name: 'Qualificação', exact: true }).click();
   await mv.getByRole('button', { name: 'Mover' }).click();
   await expect(page.getByRole('region', { name: 'Qualificação' }).getByRole('link', { name })).toBeVisible();
 
@@ -27,7 +28,8 @@ test('lead sem CPF vira oportunidade e muda de etapa pelo menu acessível', asyn
 
   // Perdido exige motivo
   await page.getByRole('region', { name: 'Qualificação' }).getByRole('button', { name: `Mover ${name} para…` }).click();
-  await page.getByRole('dialog', { name: `Mover “${name}”` }).getByLabel('Etapa').selectOption({ label: 'Perdido' });
+  await page.getByRole('dialog', { name: `Mover “${name}”` }).getByLabel('Etapa').click();
+  await page.getByRole('option', { name: 'Perdido', exact: true }).click();
   await page.getByRole('dialog', { name: `Mover “${name}”` }).getByRole('button', { name: 'Mover' }).click();
   const loss = page.getByRole('dialog', { name: 'Motivo da perda' });
   await loss.getByLabel('Motivo').fill('Preço acima do orçamento');

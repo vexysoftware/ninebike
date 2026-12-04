@@ -29,6 +29,8 @@ psql -d ninebike -c "alter role ninebike_api login password 'ninebike_api_local'
 npm run build && npx wrangler dev --port 8787
 ```
 
+Para revisar a interface com uma loja fictícia completa (equipe, catálogo, clientes, negociações, vendas e sinais do WhatsApp), rode `npm run seed:demo` com o servidor no ar e entre como `eduardo@ninebike.local`.
+
 Abra `http://127.0.0.1:8787/app/entrar`. Sem `VITE_SUPABASE_URL`, o login é de **desenvolvimento** (só e-mail, só em `ENVIRONMENT=local`); a primeira pessoa vira proprietária e as demais entram após convite em Configurações. A landing pública fica em `/`.
 
 ## Verificações

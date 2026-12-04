@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
-import { ErrorBox, Field, Loading, formatCents, formatPhone, useLoad } from '../components/ui';
+import { ErrorBox, Field, Loading, formatCents, formatPhone, useLoad, Select } from '../components/ui';
 import { useCommand } from '../components/Shell';
 
 type R = {
@@ -112,8 +112,8 @@ export function StoreCard() {
         {input('phone', 'Telefone / WhatsApp', '(11) 99999-9999')}
         {input('instagram', 'Instagram', '@ninebike')}
         {input('receipt_footer', 'Mensagem no fim do cupom')}
-        <Field label="Largura do papel">{(p) => <select {...p} className="input" value={f.paper_width_mm} onChange={(e) => setF({ ...f, paper_width_mm: e.target.value })}>
-          <option value="80">80 mm (padrão)</option><option value="58">58 mm (mini)</option></select>}</Field>
+        <Field label="Largura do papel">{(p) => <Select {...p} className="input" value={f.paper_width_mm} onChange={(e) => setF({ ...f, paper_width_mm: e.target.value })}>
+          <option value="80">80 mm (padrão)</option><option value="58">58 mm (mini)</option></Select>}</Field>
         <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy}>Salvar</button></div>
       </form>
     </section>

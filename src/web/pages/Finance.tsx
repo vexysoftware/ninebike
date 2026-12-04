@@ -2,7 +2,7 @@
 import { Fragment, useState, type FormEvent } from 'react';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 type Payment = { id: string; amount_cents: string; paid_on: string; method: string; note: string | null; reversed_at: string | null; reversed_reason: string | null };
@@ -53,9 +53,9 @@ function Payables() {
     <>
       <div className="toolbar" style={{ marginBottom: 16 }}>
         <Field label="Mostrar">{(p) => (
-          <select {...p} className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select {...p} className="input" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="OPEN">A pagar</option><option value="OVERDUE">Vencidas</option><option value="PAID">Pagas</option><option value="">Todas</option>
-          </select>)}</Field>
+          </Select>)}</Field>
         <div className="grow" />
         {mayOperate && <button className="btn btn-primary" style={{ alignSelf: 'end' }} onClick={() => setCreating(true)}>Nova despesa</button>}
       </div>
@@ -122,8 +122,8 @@ function ExpenseDialog({ cats, onClose, onDone }: { cats: Category[]; onClose: (
     <Dialog open title="Nova despesa" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" form="exp" disabled={cmd.busy}>Lançar</button></>}>
       <form id="exp" className="form-grid" onSubmit={submit}>
         <Field label="Descrição">{(p) => <input {...p} className="input" required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Aluguel da loja" />}</Field>
-        <Field label="Categoria">{(p) => <select {...p} className="input" value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
-          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select>}</Field>
+        <Field label="Categoria">{(p) => <Select {...p} className="input" value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
+          {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
         <Field label="Valor total (R$)" error={err ?? undefined}>{(p) => <input {...p} className="input" inputMode="decimal" required value={f.amount} onChange={(e) => { setErr(null); setF({ ...f, amount: e.target.value }); }} placeholder="3.500,00" />}</Field>
         <Field label="Parcelas" help="Mensais, a partir do 1º vencimento">{(p) => <input {...p} className="input" type="number" min={1} max={48} value={f.installments} onChange={(e) => setF({ ...f, installments: e.target.value })} />}</Field>
         <Field label="Competência (mês do resultado)">{(p) => <input {...p} className="input" type="month" required value={f.competence} onChange={(e) => setF({ ...f, competence: e.target.value })} />}</Field>
@@ -147,7 +147,7 @@ function PayDialog({ e, onClose, onDone }: { e: Expense; onClose: () => void; on
       }}>
         <Field label="Valor pago (R$)">{(p) => <input {...p} className="input" inputMode="decimal" value={f.amount} onChange={(x) => setF({ ...f, amount: x.target.value })} />}</Field>
         <Field label="Data do pagamento">{(p) => <input {...p} className="input" type="date" value={f.paid_on} onChange={(x) => setF({ ...f, paid_on: x.target.value })} />}</Field>
-        <Field label="Forma">{(p) => <select {...p} className="input" value={f.method} onChange={(x) => setF({ ...f, method: x.target.value })}>{METHODS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select>}</Field>
+        <Field label="Forma">{(p) => <Select {...p} className="input" value={f.method} onChange={(x) => setF({ ...f, method: x.target.value })}>{METHODS.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select>}</Field>
         <Field label="Observação" optional>{(p) => <input {...p} className="input" value={f.note} onChange={(x) => setF({ ...f, note: x.target.value })} />}</Field>
       </form>
     </Dialog>
