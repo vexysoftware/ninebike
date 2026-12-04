@@ -9,7 +9,7 @@ beforeAll(async () => {
   seller = await makeUser('SELLER');
 });
 
-it('gerente atende a loja inteira e consulta resultados sem acesso administrativo ou financeiro de escrita', async () => {
+it('gerente atende a loja inteira e opera o financeiro sem acesso a ações sensíveis', async () => {
   const mobile_phone = randomMobile();
   const created = await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Cliente da operação', mobile_phone } });
   expect(created.status).toBe(201);
@@ -18,7 +18,16 @@ it('gerente atende a loja inteira e consulta resultados sem acesso administrativ
   expect((await call('GET', `/api/v1/contacts/${id}`, { user: manager })).status).toBe(200);
   expect((await call('PATCH', `/api/v1/contacts/${id}`, { user: manager, body: { expected_version: 1, notes: 'Retorno marcado' } })).status).toBe(200);
   expect((await call('GET', '/api/v1/expenses', { user: manager })).status).toBe(200);
-  expect((await call('POST', '/api/v1/expenses/00000000-0000-4000-8000-000000000001/cancellations', { user: manager, body: { expected_version: 1, reason: 'Negado' } })).status).toBe(403);
+  const categories = await call('GET', '/api/v1/expense-categories', { user: manager });
+  const expense = await call('POST', '/api/v1/expenses', { user: manager, body: { description: 'Despesa da gerência',
+    category_id: categories.body.data[0].id, amount_cents: '2000', competence_month: '2026-12-01', due_date: '2026-12-20' } });
+  expect(expense.status).toBe(201);
+  const expensePath = `/api/v1/expenses/${expense.body.data.ids[0]}`;
+  expect((await call('POST', `${expensePath}/cancellations`, { user: manager, body: { expected_version: 1, reason: 'Negado' } })).status).toBe(403);
+  const payment = await call('POST', `${expensePath}/payments`, { user: manager, body: { expected_version: 1,
+    amount_cents: '2000', paid_on: '2026-12-04', method: 'PIX' } });
+  expect(payment.status).toBe(201);
+  expect((await call('POST', `/api/v1/expense-payments/${payment.body.data.payment_id}/reversals`, { user: manager, body: { reason: 'Negado' } })).status).toBe(403);
   expect((await call('GET', '/api/v1/admin/users', { user: manager })).status).toBe(403);
   expect((await call('GET', '/api/v1/admin/agent-clients', { user: manager })).status).toBe(403);
   expect((await call('GET', '/api/v1/reports/whatsapp', { user: manager })).status).toBe(403);
