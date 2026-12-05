@@ -27,7 +27,7 @@ const OFFICIAL: Record<string, string> = { NOT_SENT: 'Não enviada', AUTHORIZED:
 const ISSUE: Record<string, string> = {
   'recipient.name': 'Nome do destinatário', 'recipient.person_type': 'Tipo de pessoa do destinatário', 'recipient.cpf': 'CPF do destinatário',
   'recipient.cnpj': 'CNPJ do destinatário', 'recipient.address': 'Endereço completo do destinatário (NF-e)', totals: 'Totais não batem com o pedido',
-  issuer: 'Dados do emitente (Configurações → Fiscal)',
+  issuer: 'Dados do emitente (Configurações → Operação da loja)',
 };
 const issueLabel = (f: string) => ISSUE[f] ?? f.replace(/^items\[(\d+)\]\.(ncm|cfop)$/, (_, i, k) => `Item ${Number(i) + 1}: ${k.toUpperCase()}`);
 
@@ -35,9 +35,9 @@ export function FiscalListPage() {
   const list = useLoad(() => api.get<Doc[]>('/api/v1/fiscal-documents'), []);
   return (
     <>
-      <PageHead title="Notas fiscais" subtitle="Rascunhos preparados a partir das vendas. Nenhuma nota é emitida automaticamente." />
+      <PageHead title="Notas fiscais" subtitle="Rascunhos das vendas e documentos fiscais vinculados aos pedidos." />
       <TransmissionBanner />
-      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.length ? <Empty title="Nenhuma nota preparada." >Prepare a partir de um pedido no Registro de vendas.</Empty> : (
+      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.length ? <Empty title="Nenhum rascunho fiscal." >O rascunho aparece aqui depois que a venda é confirmada.</Empty> : (
         <div className="table-wrap"><table className="table">
           <thead><tr><th>Pedido</th><th>Revisão</th><th>Situação interna</th><th>Situação oficial</th><th>Número</th></tr></thead>
           <tbody>{list.data.map((d) => (
@@ -69,7 +69,7 @@ export function FiscalDocumentPage() {
     const s = doc.data?.snapshot;
     if (!s) return;
     const a = s.recipient.address ?? {};
-    setR({ person_type: s.recipient.person_type ?? '', cpf: s.recipient.cpf ?? '', cnpj: s.recipient.cnpj ?? '', street: a.street ?? '', number: a.number ?? '',
+    setR({ model: s.model, person_type: s.recipient.person_type ?? '', cpf: s.recipient.cpf ?? '', cnpj: s.recipient.cnpj ?? '', street: a.street ?? '', number: a.number ?? '',
       complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', postal_code: a.postal_code ?? '' });
     setItems(Object.fromEntries(s.items.map((i) => [i.position, { ncm: i.ncm ?? '', cfop: i.cfop ?? '' }])));
     setInfo(s.additional_info ?? '');
@@ -79,8 +79,9 @@ export function FiscalDocumentPage() {
   const d = doc.data;
   const s = d.snapshot;
   const editable = d.official_status === 'NOT_SENT' && d.origin === 'APP_CREATED';
+  const modelChanged = !!r.model && r.model !== s.model;
   async function saveDraft() {
-    const body = { expected_version: d.version,
+    const body = { expected_version: d.version, model: r.model || s.model,
       recipient: { ...(r.person_type ? { person_type: r.person_type } : {}), cpf: r.cpf || null, cnpj: r.cnpj || null,
         address: { street: r.street, number: r.number, complement: r.complement, district: r.district, city: r.city, state: r.state, postal_code: r.postal_code } },
       items: Object.entries(items).map(([pos, v]) => ({ position: Number(pos), ncm: v.ncm || null, cfop: v.cfop || null })), additional_info: info || null };
@@ -109,7 +110,12 @@ export function FiscalDocumentPage() {
 
       <section className="card">
         <div className="card-head"><h2>1. Emitente</h2></div>
-        {s.issuer?.cnpj ? <p>{s.issuer.legal_name} · CNPJ {s.issuer.cnpj} · {s.issuer.state} · {s.issuer.tax_regime}</p> : <p className="muted">Não configurado. {owner && <Link to="/app/configuracoes">Configurar</Link>}</p>}
+        {s.issuer?.cnpj ? <p>{s.issuer.legal_name} · CNPJ {s.issuer.cnpj} · {s.issuer.state} · {s.issuer.tax_regime}</p> : <p className="muted">Não configurado. {owner && <Link to="/app/configuracoes?secao=loja">Configurar</Link>}</p>}
+        {editable && <div className="form-grid" style={{ marginTop: 12 }}>
+          <Field label="Modelo fiscal">{(p) => <Select {...p} className="input" value={r.model || s.model} onChange={set('model')}>
+            <option value="55">NF-e (modelo 55)</option><option value="65">NFC-e (modelo 65)</option>
+          </Select>}</Field>
+        </div>}
       </section>
       <section className="card">
         <div className="card-head"><h2>2. Destinatário</h2></div>
@@ -154,9 +160,9 @@ export function FiscalDocumentPage() {
         <div className="form-actions">
           {cmd.error != null && <div className="alert alert-danger" role="alert" style={{ flex: 1 }}>{describeError(cmd.error)}</div>}
           <button className="btn" disabled={cmd.busy} onClick={() => void saveDraft()}>Salvar rascunho</button>
-          {(d.review_state === 'DRAFT' || d.review_state === 'INVALID') && <button className="btn btn-primary" disabled={cmd.busy}
+          {(d.review_state === 'DRAFT' || d.review_state === 'INVALID') && <button className="btn btn-primary" disabled={cmd.busy || modelChanged}
             onClick={async () => { if (await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/validations`, { expected_version: d.version })) doc.reload(); }}>Validar</button>}
-          {owner && d.review_state === 'READY_FOR_REVIEW' && <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void approve()}>Aprovar esta revisão</button>}
+          {owner && d.review_state === 'READY_FOR_REVIEW' && <button className="btn btn-primary" disabled={cmd.busy || modelChanged} onClick={() => void approve()}>Aprovar esta revisão</button>}
           {d.review_state === 'APPROVED' && <button className="btn" disabled title="Envio desligado: emissor não homologado">Enviar nota aprovada</button>}
         </div>
       )}

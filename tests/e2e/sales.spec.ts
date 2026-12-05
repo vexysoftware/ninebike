@@ -33,11 +33,15 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   await page.getByRole('button', { name: 'Confirmar pedido' }).click();
   await expect(page.getByRole('heading', { name: /Pedido #\d+/ })).toBeVisible();
   await expect(page.locator('.stat').filter({ hasText: 'Pagamento' })).toContainText('Aguardando pagamento');
-  await expect(page.locator('.stat').filter({ hasText: 'Nota fiscal' })).toContainText('Nota não preparada');
+  await expect(page.locator('.stat').filter({ hasText: 'Nota fiscal' })).toContainText('Rascunho');
 
-  // Nota: rascunho a partir do pedido; validar mostra pendências; envio desligado.
-  await page.getByRole('button', { name: 'Preparar nota' }).click();
+  // O rascunho da venda pode ser aberto e revisado antes de aprovar.
+  await page.getByRole('button', { name: 'Abrir rascunho' }).click();
   await expect(page.getByText('Envio à SEFAZ desligado')).toBeVisible();
+  await page.getByLabel('Modelo fiscal').click();
+  await page.getByRole('option', { name: 'NFC-e (modelo 65)' }).click();
+  await expect(page.getByRole('button', { name: 'Validar' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Salvar rascunho' }).click();
   await page.getByRole('button', { name: 'Validar' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Pendências para validar' })).toContainText('NCM');
 

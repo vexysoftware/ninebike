@@ -263,6 +263,7 @@ export const fiscalCreate = object({ order_id: req(uuid), model: opt(enumOf('55'
 export function parseFiscalPatch(body: unknown): Record<string, unknown> {
   const p = object({
     expected_version: req(positiveInt),
+    model: opt(enumOf('55', '65')),
     recipient: opt(object({ person_type: opt(enumOf('PF', 'PJ')), cpf: opt(nullable(string({ max: 20 }))), cnpj: opt(nullable(string({ max: 20 }))),
       name: opt(string({ min: 1, max: 200 })), email: opt(optionalText(254)), state_registration: opt(optionalText(20)),
       address: opt(object({ postal_code: opt(optionalText(9)), street: opt(optionalText(200)), number: opt(optionalText(20)),

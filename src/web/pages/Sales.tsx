@@ -203,16 +203,16 @@ export function SalesPage() {
   const [model, setModel] = useState<'65' | '55'>('65');
   const [progress, setProgress] = useState<string | null>(null);
   const selectable = (o: Order) => o.commercial_state !== 'CANCELLED' && o.fiscal_state === 'NOT_PREPARED';
-  async function emitSelected() {
+  async function prepareSelected() {
     const ids = [...sel]; let okN = 0; const fail: string[] = [];
     for (const [i, id] of ids.entries()) {
-      setProgress(`Gerando nota ${i + 1} de ${ids.length}…`);
+      setProgress(`Preparando rascunho ${i + 1} de ${ids.length}…`);
       const o = list.data?.data.find((x) => x.id === id);
       const r = await cmd.run('POST', '/api/v1/fiscal-documents', { order_id: id, model }, { quiet: true });
       if (r) okN++; else fail.push(`#${o?.display_number}`);
     }
     setProgress(null); setSel(new Set()); list.reload();
-    if (fail.length) window.alert(`${okN} nota(s) gerada(s). Não foi possível gerar: ${fail.join(', ')}.`);
+    if (fail.length) window.alert(`${okN} rascunho(s) preparado(s). Pendentes: ${fail.join(', ')}.`);
     if (okN) nav('/app/notas');
   }
   return (
@@ -229,7 +229,7 @@ export function SalesPage() {
           <strong>{sel.size} venda(s) selecionada(s)</strong>
           <Select className="input" style={{ width: 'auto' }} aria-label="Modelo da nota" value={model} onChange={(e) => setModel(e.target.value as '65' | '55')}>
             <option value="65">NFC-e (consumidor, balcão)</option><option value="55">NF-e (com endereço / empresa)</option></Select>
-          <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void emitSelected()}>{progress ?? 'Emitir nota'}</button>
+          <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void prepareSelected()}>{progress ?? 'Preparar rascunhos'}</button>
           <button className="btn btn-ghost" onClick={() => setSel(new Set())}>Limpar</button>
           <span className="subtle">Gera o rascunho de cada nota para revisão e aprovação.</span>
         </div>)}
@@ -283,7 +283,7 @@ export function OrderPage() {
           const r = await cmd.run<{ id: string }>('POST', '/api/v1/fiscal-documents', { order_id: d.id }, { quiet: true,
             onError: (e) => { if (e instanceof HttpError) existing = e.details.document_id as string | undefined; } });
           if (r || existing) nav(`/app/notas/${r?.id ?? existing}`);
-        }}>{d.fiscal_state === 'NOT_PREPARED' ? 'Preparar nota' : 'Abrir nota'}</button>}
+        }}>{d.fiscal_state === 'NOT_PREPARED' ? 'Preparar rascunho' : d.fiscal_state === 'DRAFT' ? 'Abrir rascunho' : 'Abrir nota'}</button>}
       </PageHead>
       <div className="stats">
         <div className="stat"><div className="k">Total</div><div className="v">{formatCents(d.total_cents)}</div></div>
