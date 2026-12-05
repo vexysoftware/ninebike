@@ -240,9 +240,7 @@ for (const [i, [description, re, value, due, supplier]] of expenses.entries()) {
     if (full && await soft('pagamento', () => call(owner, 'POST', `/api/v1/expenses/${full.id}/payments`, { expected_version: full.version, amount_cents: reais(value), paid_on: dateIn(-1), method: 'PIX' }))) paid++;
   }
 }
-const someOrders = await admin`select id from sales.orders order by id limit 3`;
-let drafts = 0;
-for (const o of someOrders) if (await soft('nota', () => call(owner, 'POST', '/api/v1/fiscal-documents', { order_id: o.id, model: '65' }))) drafts++;
+const [{ drafts }] = await admin`select count(*)::int as drafts from fiscal.fiscal_documents where review_state = 'DRAFT'`;
 console.log(`✓ ${suppliers.length} fornecedores, ${expenses.length} despesas (${paid} pagas), ${drafts} rascunhos de nota`);
 
 // ---------------------------------------------------------------- sinais do WhatsApp e visitas (via cliente de agente)

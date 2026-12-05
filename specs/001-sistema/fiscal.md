@@ -6,7 +6,7 @@
 
 ## 1. Decisão obrigatória e fronteira do escopo
 
-**Nenhuma nota é emitida, transmitida, cancelada, corrigida, inutilizada ou lançada em outro sistema automaticamente.** O fluxo é: pessoa prepara rascunho → valida dados → revisa conteúdo → aprova → clica explicitamente em enviar. Aprovar no Ninebike não significa autorização pela SEFAZ. Cada ato com efeito fiscal tem sua própria aprovação e confirmação final.
+**A confirmação de uma venda prepara um rascunho fiscal interno por pedido**, com os dados da venda e do cliente. Nas vendas anteriores à mudança, a equipe pode preparar o rascunho pelo registro de vendas. O modelo fiscal pode ser ajustado antes de validar os dados. Uma pessoa revisa, aprova e confirma explicitamente qualquer envio. A aprovação interna é registrada separadamente da autorização pela SEFAZ.
 
 ```mermaid
 flowchart LR
@@ -16,7 +16,7 @@ flowchart LR
   C --> E[Emissor definido e resultado oficial]
 ```
 
-Pagamento Asaas, split, comissão, pedido ganho, entrega, movimento de estoque, fechamento do mês e webhook podem mostrar uma pendência fiscal, mas não criam nem enviam nota automaticamente. Não herdar as automações configuráveis do ERP de referência. Ler uma nota, consultar status, visualizar prévia ou abrir exportação também não autoriza emissão.
+Pagamento Asaas, split, comissão, entrega, movimento de estoque, fechamento do mês e webhook podem mostrar uma pendência fiscal. A confirmação comercial prepara somente o rascunho interno. Emissão, transmissão, cancelamento, correção, inutilização e lançamento em outro sistema exigem uma ação humana própria.
 
 Consultas de status, recuperação de protocolo/arquivo e conciliação podem ocorrer em segundo plano. Elas não corrigem rejeição, retransmitem documento, escolhem contingência ou executam eventos. O envio mutante nasce exclusivamente do clique humano autenticado no handler HTTP; Cron e fila não recebem capacidade de transmissão fiscal. Transporte técnico após o clique usa somente aquela intenção congelada, sem iniciar outra ação.
 
