@@ -7,6 +7,8 @@ export async function healthReport(e: Record<string, string | undefined>, conn: 
   const out: Record<string, unknown> = {
     platform,
     environment: e.ENVIRONMENT ?? e.VERCEL_ENV ?? null,
+    commit: (e.VERCEL_GIT_COMMIT_SHA ?? e.WORKERS_CI_COMMIT_SHA ?? e.DEPLOY_ID ?? '').slice(0, 7) || null,
+    branch: e.VERCEL_GIT_COMMIT_REF ?? e.WORKERS_CI_BRANCH ?? null,
     supabase_project_in_SUPABASE_URL: refOf(e.SUPABASE_URL ?? e.NEXT_PUBLIC_SUPABASE_URL),
     supabase_project_in_POSTGRES_URL: refOf(e.POSTGRES_URL ?? e.DATABASE_URL),
     has: {
