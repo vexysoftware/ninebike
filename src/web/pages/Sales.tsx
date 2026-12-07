@@ -215,7 +215,18 @@ type Order = {
   items?: Array<{ position: number; description: string; unit_code: string | null; serial_number: string | null; quantity: number; unit_price_cents: string; discount_cents: string; line_total_cents: string; cost_snapshot_cents?: string | null }>;
   allocations?: Array<{ id: string; mode: string; installment_count: number | null; principal_cents: string; due_date: string; state: string }>;
   commission_target_cents?: string;
+  recorded_receipts_cents?: string;
+  opportunity_id?: string | null;
 };
+
+function paymentStatus(o: Order): { label: string; settled: boolean } {
+  const receipts = BigInt(o.recorded_receipts_cents ?? '0');
+  if (o.coverage_state === 'NONE' && receipts > 0n) {
+    const settled = receipts >= BigInt(o.total_cents);
+    return { label: settled ? 'Pago · recebimento registrado' : 'Pago parcialmente', settled };
+  }
+  return { label: COVERAGE[o.coverage_state] ?? o.coverage_state, settled: o.coverage_state === 'FULL_CONFIRMED' };
+}
 
 export function SalesPage() {
   const { session } = useSession();
@@ -269,7 +280,7 @@ export function SalesPage() {
               <td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link><div className="subtle">{formatInstant(o.confirmed_at)}</div></td>
               <td><div className="cell-flex"><Avatar name={o.customer.name} /><div>{o.customer.name}<div className="subtle">{o.seller.name}</div></div></div></td>
               <td><Status tone={STATE[o.commercial_state]?.[1] ?? 'neutral'}>{STATE[o.commercial_state]?.[0] ?? o.commercial_state}</Status></td>
-              <td><Status tone={o.coverage_state === 'FULL_CONFIRMED' ? 'ok' : 'warn'}>{COVERAGE[o.coverage_state] ?? o.coverage_state}</Status></td>
+              <td><Status tone={paymentStatus(o).settled ? 'ok' : 'warn'}>{paymentStatus(o).label}</Status></td>
               <td><Status tone={o.fiscal_state === 'AUTHORIZED_EXTERNAL' ? 'ok' : 'neutral'}>{FISCAL[o.fiscal_state]}</Status></td>
               <td className="num">{formatCents(o.total_cents)}</td>
               <td className="num"><Link className="btn btn-ghost btn-sm icon-btn" title="Cupom" aria-label={`Cupom da venda ${o.display_number}`} to={`/app/vendas/${o.id}/cupom`}><Icon name="print" /></Link></td></tr>))}</tbody>
@@ -300,10 +311,11 @@ export function OrderPage() {
   const d = o.data;
   return (
     <>
-      <PageHead title={`Pedido #${d.display_number}`} subtitle={`${formatInstant(d.confirmed_at)} · ${d.seller.name}`}>
+      <PageHead title={`Pedido #${d.display_number}`} subtitle={`${formatInstant(d.confirmed_at)} · Responsável: ${d.seller.name}`}>
         <Status tone={STATE[d.commercial_state]?.[1] ?? 'neutral'}>{STATE[d.commercial_state]?.[0]}</Status>
         <Link className="btn" to={`/app/vendas/${d.id}/cupom`}>Cupom</Link>
         <Link className="btn" to={`/app/propostas/${d.quote_id}`}>Proposta</Link>
+        {d.opportunity_id && <Link className="btn" to={`/app/pipeline?abrir=${d.opportunity_id}`}>Ver negociação</Link>}
         {d.commercial_state === 'CONFIRMED' && <button className="btn btn-primary" disabled={cmd.busy} onClick={async () => {
           let existing: string | undefined;
           const r = await cmd.run<{ id: string }>('POST', '/api/v1/fiscal-documents', { order_id: d.id }, { quiet: true,
@@ -313,12 +325,12 @@ export function OrderPage() {
       </PageHead>
       <div className="stats">
         <div className="stat"><div className="k">Total</div><div className="v">{formatCents(d.total_cents)}</div></div>
-        <div className="stat"><div className="k">Pagamento</div><div className="v" style={{ fontSize: 16 }}>{COVERAGE[d.coverage_state]}</div></div>
+        <div className="stat"><div className="k">Pagamento</div><div className="v" style={{ fontSize: 16 }}>{paymentStatus(d).label}</div></div>
         <div className="stat"><div className="k">Entrega</div><div className="v" style={{ fontSize: 16 }}>{d.delivery_state === 'DELIVERED' ? 'Entregue' : 'Pendente'}</div></div>
         <div className="stat"><div className="k">Nota fiscal</div><div className="v" style={{ fontSize: 16 }}>{FISCAL[d.fiscal_state]}</div></div>
       </div>
       {d.cancelled_reason && <div className="alert alert-danger"><strong>Cancelado</strong>{d.cancelled_reason}</div>}
-      <ReceiptsCard orderId={d.id} cancelled={d.commercial_state === 'CANCELLED'} />
+      <ReceiptsCard orderId={d.id} cancelled={d.commercial_state === 'CANCELLED'} onChanged={o.reload} />
       <div className="grid-2">
         <section className="card">
           <div className="card-head"><h2>Cliente</h2><Link to={`/app/contatos/${d.contact_id}`} className="subtle">Cadastro</Link></div>
@@ -338,8 +350,8 @@ export function OrderPage() {
           <td className="num">{i.quantity}</td><td className="num">{formatCents(i.line_total_cents)}</td>
           {session?.profile === 'OWNER' && <td className="num">{i.cost_snapshot_cents ? formatCents(i.cost_snapshot_cents) : 'não informado'}</td>}</tr>)}</tbody>
       </table></div>
-      <div className="alert">A entrega só é liberada após confirmação oficial do pagamento pelo provedor — ainda não habilitado neste ambiente.</div>
-      {session?.profile === 'OWNER' && d.commercial_state === 'CONFIRMED' && d.coverage_state === 'NONE' && (
+      {d.delivery_state !== 'DELIVERED' && <p className="subtle">A confirmação de entrega no sistema depende da integração com o provedor de pagamento.</p>}
+      {session?.profile === 'OWNER' && d.commercial_state === 'CONFIRMED' && d.coverage_state === 'NONE' && BigInt(d.recorded_receipts_cents ?? '0') === 0n && (
         <section className="card">
           <div className="card-head"><h2>Cancelar pedido</h2></div>
           <p className="muted">Sem pagamento registrado: as unidades voltam ao estoque e as condições são canceladas. O pedido permanece no registro.</p>

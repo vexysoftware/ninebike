@@ -14,6 +14,39 @@ const bike = async (price: string) => (await call('POST', '/api/v1/catalog/produ
 const contact = async () => (await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Balcão', mobile_phone: randomMobile() } })).body.data.id as string;
 
 describe('venda rápida + caixa', () => {
+  it('registra pagamento externo com caixa fechado, usa o valor do pedido na nota e permite estorno pelo dono', async () => {
+    const p = await bike('123456'); const c = await contact();
+    expect((await call('POST', '/api/v1/cash/open', { user: seller, body: { opening_cents: '0' } })).status).toBe(200);
+    expect((await call('POST', '/api/v1/cash/close', { user: seller, body: { counted_cents: '0' } })).status).toBe(200);
+    const order = await call('POST', '/api/v1/quick-sales', { user: seller, body: { contact_id: c, items: [{ product_id: p, quantity: 1, discount_cents: '456' }],
+      payments: [{ method: 'PIX', amount_cents: '123000' }] } });
+    expect(order.status).toBe(201);
+    const id = order.body.data.id;
+    const path = `/api/v1/orders/${id}/receipts`;
+    const [{ today, tomorrow }] = await admin`select finance.today_sp()::text today, (finance.today_sp() + 1)::text tomorrow`;
+    const body = { method: 'TRANSFER', amount_cents: '123000', received_outside_cash: true, received_on: today, description: 'Referência externa QA' };
+    expect((await call('POST', path, { user: seller, body: { ...body, received_on: tomorrow } })).status).toBe(422);
+    const results = await Promise.all([call('POST', path, { user: seller, body }), call('POST', path, { user: seller, body })]);
+    expect(results.map((r) => r.status).sort()).toEqual([201, 422]);
+    const list = await call('GET', path, { user: seller });
+    expect(list.body.data).toMatchObject({ total_cents: '123000', received_cents: '123000', entries: [expect.objectContaining({
+      method: 'TRANSFER', received_outside_cash: true, received_on: today, description: body.description,
+    })] });
+    const details = await call('GET', `/api/v1/orders/${id}`, { user: owner });
+    expect(details.body.data).toMatchObject({ recorded_receipts_cents: '123000', fiscal_state: 'DRAFT' });
+    const reject = await call('POST', `/api/v1/orders/${id}/cancellations`, { user: owner, body: { expected_version: details.body.data.version, reason: 'Teste' } });
+    expect(reject.body.details.reason).toBe('has_payments_use_refund_flow');
+    const [{ draft }] = await admin`select id draft from fiscal.fiscal_documents where order_id = ${id}`;
+    const doc = await call('GET', `/api/v1/fiscal-documents/${draft}`, { user: seller });
+    expect(doc.body.data).toMatchObject({ official_status: 'NOT_SENT', review_state: 'DRAFT', snapshot: { total_cents: '123000', items: [{ total_cents: '123000' }] } });
+    expect((await call('GET', '/api/v1/cash', { user: seller })).body.data.entries).toEqual([]);
+    const undo = `/api/v1/cash/entries/${list.body.data.entries[0].id}/reversal`;
+    expect((await call('POST', undo, { user: seller, body: { reason: 'Teste' } })).status).toBe(403);
+    expect((await call('POST', undo, { user: owner, body: { reason: 'Pagamento registrado na venda errada' } })).status).toBe(200);
+    expect((await call('GET', path, { user: seller })).body.data.received_cents).toBe('0');
+    expect((await call('POST', '/api/v1/cash/reopen', { user: owner, body: {} })).status).toBe(200);
+  });
+
   it('abre caixa, vende com Pix + dinheiro (sinal), recebe o restante, fecha com diferença', async () => {
     expect((await call('POST', '/api/v1/cash/open', { user: seller, body: { opening_cents: '20000' } })).status).toBe(200);
     const p = await bike('500000'); const c = await contact();

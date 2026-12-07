@@ -1,9 +1,9 @@
 // Venda rápida de balcão, caixa do dia e recebimentos do pedido.
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, describeError } from '../api';
+import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 export const METHODS: Record<string, string> = { CASH: 'Dinheiro', PIX: 'Pix', DEBIT: 'Débito', CREDIT: 'Crédito', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outro' };
@@ -230,33 +230,83 @@ export function CashPage() {
 }
 
 /** Recebimentos do pedido (no detalhe da venda). */
-export function ReceiptsCard({ orderId, cancelled }: { orderId: string; cancelled: boolean }) {
-  const r = useLoad(() => api.get<{ total_cents: string; received_cents: string; entries: Array<{ id: string; method: string; installments: number | null; amount_cents: string; created_at: string; by: string; reversed_at: string | null }> }>(`/api/v1/orders/${orderId}/receipts`), [orderId]);
-  const [f, setF] = useState<{ method: string; amount: string; installments: number } | null>(null);
+type OrderReceipt = {
+  id: string; method: string; installments: number | null; amount_cents: string; created_at: string;
+  by: string; reversed_at: string | null; received_outside_cash?: boolean; received_on?: string | null; description?: string | null;
+};
+
+export function ReceiptsCard({ orderId, cancelled, readOnly, onChanged }: {
+  orderId: string; cancelled?: boolean; readOnly?: boolean; onChanged?: () => void;
+}) {
+  const r = useLoad(() => api.get<{ total_cents: string; received_cents: string; entries: OrderReceipt[] }>(`/api/v1/orders/${orderId}/receipts`), [orderId]);
+  const [f, setF] = useState<{ method: string; amount: string; installments: number; outside: boolean; date: string; description: string } | null>(null);
+  const [invalidAmount, setInvalidAmount] = useState(false);
+  const [reverse, setReverse] = useState<OrderReceipt | null>(null);
+  const [reason, setReason] = useState('');
   const cmd = useCommand();
+  const undo = useCommand();
+  const { can } = useSession();
   const open = r.data ? BigInt(r.data.total_cents) - BigInt(r.data.received_cents) : 0n;
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  function changed() { r.reload(); onChanged?.(); }
   return (
     <section className="card">
       <div className="card-head"><h2>Recebimentos</h2>
-        {r.data && (open > 0n ? <Status tone="warn">Falta {formatCents(open.toString())}</Status> : <Status tone="ok">Quitado</Status>)}</div>
-      {r.data?.entries.length ? (
+        {r.data && (open > 0n ? <Status tone="warn">Em aberto {formatCents(open.toString())}</Status> : <Status tone="ok">Quitado</Status>)}</div>
+      {r.loading && !r.data ? <Loading rows={2} /> : r.error ? <ErrorBox error={r.error} onRetry={r.reload} /> : r.data?.entries.length ? (
         <ul className="timeline">{r.data.entries.map((e) => (
-          <li key={e.id} style={e.reversed_at ? { opacity: 0.5, textDecoration: 'line-through' } : undefined}><span className="dot" />
-            <div>{formatCents(e.amount_cents)} · {METHODS[e.method]}{e.installments && e.installments > 1 ? ` ${e.installments}x` : ''} <span className="subtle">· {formatInstant(e.created_at)} · {e.by}</span></div></li>))}</ul>
-      ) : <p className="subtle">Nada recebido ainda.</p>}
-      {!cancelled && open > 0n && (f ? (
-        <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Forma">{(p) => <Select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
-            {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
-          <Field label="Valor (R$)">{(p) => <input {...p} className="input" inputMode="decimal" value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} />}</Field>
-          {f.method === 'CREDIT' && <Field label="Parcelas">{(p) => <input {...p} className="input" type="number" min={1} max={24} value={f.installments} onChange={(e) => setF({ ...f, installments: Number(e.target.value) })} />}</Field>}
-          <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn" onClick={() => setF(null)}>Cancelar</button>
-            <button className="btn btn-primary" disabled={cmd.busy} onClick={async () => {
-              if (await cmd.run('POST', `/api/v1/orders/${orderId}/receipts`, { method: f.method, amount_cents: toCents(f.amount), ...(f.method === 'CREDIT' ? { installments: f.installments } : {}) }, { success: 'Recebimento lançado no caixa.' })) { setF(null); r.reload(); }
-            }}>Registrar</button></div>
-        </div>
-      ) : <button className="btn btn-sm" style={{ marginTop: 12 }} onClick={() => setF({ method: 'PIX', amount: formatCents(open.toString()).replace('R$ ', '').trim(), installments: 1 })}>Registrar recebimento</button>)}
-      {cmd.error != null && <div className="alert alert-danger" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
+          <li key={e.id}><span className="dot" /><div>
+            <div className="unit-row"><strong>{formatCents(e.amount_cents)}</strong> <span>{METHODS[e.method]}{e.installments && e.installments > 1 ? ` em ${e.installments}x` : ''}</span>
+              {e.reversed_at ? <Status tone="neutral">Estornado no sistema</Status> : e.received_outside_cash && <Status tone="neutral">Fora do caixa</Status>}
+            </div>
+            {e.received_on && <div className="subtle">Recebido em {formatDateOnly(e.received_on)}{e.description && ` · ${e.description}`}</div>}
+            <div className="subtle">Registrado por {e.by} · {formatInstant(e.created_at)}</div>
+            {!readOnly && e.received_outside_cash && !e.reversed_at && can('finance.manage') && <button className="btn btn-ghost btn-sm" onClick={() => { undo.reset(); setReason(''); setReverse(e); }}>Estornar registro</button>}
+          </div></li>))}</ul>
+      ) : <p className="subtle">Nenhum recebimento registrado.</p>}
+      {!readOnly && !cancelled && open > 0n && <button className="btn" style={{ marginTop: 12 }} onClick={() => {
+        cmd.reset(); setInvalidAmount(false); setF({ method: 'PIX', amount: centsToInput(open.toString()), installments: 1, outside: true, date: today, description: '' });
+      }}>Registrar recebimento</button>}
+      {f && <Dialog open title="Registrar recebimento" onClose={() => setF(null)}>
+        <form className="lead-form" onSubmit={async (event) => {
+          event.preventDefault();
+          const amount = parseMoneyInput(f.amount);
+          if (!amount || amount === '0' || BigInt(amount) > open) { setInvalidAmount(true); return; }
+          setInvalidAmount(false);
+          const outside = f.outside;
+          if (await cmd.run('POST', `/api/v1/orders/${orderId}/receipts`, {
+            method: f.method, amount_cents: amount, ...(f.method === 'CREDIT' ? { installments: f.installments } : {}),
+            ...(outside ? { received_outside_cash: true, received_on: f.date, description: f.description } : {}),
+          }, { success: 'Recebimento registrado.' })) { setF(null); changed(); }
+        }}>
+          <Field label="Onde recebeu?">{(p) => <Select {...p} className="input" value={f.outside ? 'external' : 'cash'} onChange={(e) => setF({ ...f, outside: e.target.value === 'external' })}>
+            <option value="external">Fora do caixa</option><option value="cash">No caixa da loja</option>
+          </Select>}</Field>
+          <div className="form-grid">
+            <Field label="Forma de pagamento">{(p) => <Select {...p} className="input" value={f.method} onChange={(e) => setF({ ...f, method: e.target.value })}>
+              {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
+            <Field label="Valor recebido (R$)" error={invalidAmount ? `Informe um valor maior que zero e até ${formatCents(open.toString())}.` : null}>{(p) => <input {...p} className="input" inputMode="decimal" value={f.amount} onChange={(e) => { setInvalidAmount(false); setF({ ...f, amount: e.target.value }); }} />}</Field>
+            {f.method === 'CREDIT' && <Field label="Parcelas">{(p) => <input {...p} className="input" type="number" required min={1} max={24} value={f.installments} onChange={(e) => setF({ ...f, installments: Number(e.target.value) })} />}</Field>}
+            {f.outside && <Field label="Data do recebimento" error={fieldOf(cmd.error) === 'received_on' ? describeError(cmd.error) : null}>{(p) => <input {...p} className="input" type="date" required max={today} value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>}
+          </div>
+          {f.outside && <Field label="Referência do pagamento" optional>{(p) => <input {...p} className="input" value={f.description} maxLength={200} onChange={(e) => setF({ ...f, description: e.target.value })} />}</Field>}
+          {cmd.error != null && fieldOf(cmd.error) !== 'received_on' && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+          <div className="form-actions"><button type="button" className="btn" onClick={() => setF(null)}>Cancelar</button>
+            <button className="btn btn-primary" disabled={cmd.busy}>Salvar recebimento</button></div>
+        </form>
+      </Dialog>}
+      {reverse && <Dialog open title="Estornar registro de recebimento" onClose={() => setReverse(null)}>
+        <form className="lead-form" onSubmit={async (event) => {
+          event.preventDefault();
+          if (await undo.run('POST', `/api/v1/cash/entries/${reverse.id}/reversal`, { reason }, { success: 'Registro estornado.' })) { setReverse(null); changed(); }
+        }}>
+          <p>O estorno corrige o pedido. Qualquer devolução do dinheiro é feita pelo meio de pagamento usado.</p>
+          <Field label="Motivo">{(p) => <input {...p} className="input" required maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} />}</Field>
+          {undo.error != null && <div className="alert alert-danger" role="alert">{describeError(undo.error)}</div>}
+          <div className="form-actions"><button type="button" className="btn" onClick={() => setReverse(null)}>Cancelar</button>
+            <button className="btn btn-danger" disabled={!reason.trim() || undo.busy}>Estornar registro</button></div>
+        </form>
+      </Dialog>}
     </section>
   );
 }

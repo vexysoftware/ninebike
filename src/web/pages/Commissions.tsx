@@ -139,7 +139,7 @@ export function AgentKeysCard() {
   return (
     <section className="card">
       <div className="card-head"><h2>Integração com a IA do WhatsApp</h2></div>
-      <p className="subtle" style={{ marginBottom: 12 }}>Para a Karen registrar intenções, deixe marcada apenas a permissão de leads.</p>
+      <p className="subtle" style={{ marginBottom: 12 }}>Para o Caio registrar intenções, deixe marcada apenas a permissão de leads.</p>
       {token && (
         <div className="alert" role="status" style={{ marginBottom: 12 }}>
           <strong>Copie agora — a chave não será mostrada de novo.</strong>

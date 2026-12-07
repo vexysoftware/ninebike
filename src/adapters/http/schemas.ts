@@ -422,7 +422,15 @@ const salePayment = object({ method: req(payMethod), amount_cents: req(moneyCent
   received: opt(boolean), due_date: opt(date) });
 export const quickSale = object({ contact_id: req(uuid), items: req(array(quoteItem, { min: 1, max: 30 })), freight_cents: opt(moneyCents),
   payments: req(array(salePayment, { min: 1, max: 6 })) });
-export const orderReceive = object({ method: req(payMethod), amount_cents: req(moneyCents), installments: opt(int({ min: 1, max: 24 })), description: opt(optionalText(200)) });
+const receipt = object({ method: req(payMethod), amount_cents: req(moneyCents), installments: opt(int({ min: 1, max: 24 })),
+  description: opt(optionalText(200)), received_outside_cash: opt(boolean), received_on: opt(date) });
+export const orderReceive: Parser<Rec> = (value, path) => {
+  const p = receipt(value, path);
+  if (p.amount_cents === '0') throw fieldError('amount_cents', 'positive_receipt');
+  if (p.received_outside_cash && !p.received_on) throw fieldError('received_on', 'required');
+  if (p.received_on && !p.received_outside_cash) throw fieldError('received_on', 'external_receipt_only');
+  return p;
+};
 export const cashOpen = object({ opening_cents: req(moneyCents) });
 export const cashEntry = object({ direction: req(enumOf('IN', 'OUT')), kind: req(enumOf('SUPPLY', 'WITHDRAWAL', 'EXPENSE', 'OTHER')),
   method: req(enumOf('CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'OTHER')), amount_cents: req(moneyCents), description: req(string({ min: 1, max: 200 })) });

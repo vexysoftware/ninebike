@@ -75,10 +75,20 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   await expect(page.getByRole('heading', { name: /Pedido #\d+/ })).toBeVisible();
   await expect(page.locator('.stat').filter({ hasText: 'Pagamento' })).toContainText('Aguardando pagamento');
   await expect(page.locator('.stat').filter({ hasText: 'Nota fiscal' })).toContainText('Rascunho');
+  await expect(page.getByRole('link', { name: 'Ver negociação' })).toBeVisible();
+  await page.getByRole('button', { name: 'Registrar recebimento' }).click();
+  const payment = page.getByRole('dialog', { name: 'Registrar recebimento' });
+  await expect(payment.getByLabel('Onde recebeu?')).toContainText('Fora do caixa');
+  await expect(payment.getByLabel('Valor recebido (R$)')).toHaveValue('9.900,00');
+  await payment.getByLabel('Referência do pagamento').fill('Pix externo de teste');
+  await payment.getByRole('button', { name: 'Salvar recebimento' }).click();
+  await expect(page.locator('.stat').filter({ hasText: 'Pagamento' })).toContainText('Pago · recebimento registrado');
 
   // O rascunho da venda pode ser aberto e revisado antes de aprovar.
   await page.getByRole('button', { name: 'Abrir rascunho' }).click();
   await expect(page.getByText('Emissão no sistema fiscal da loja')).toBeVisible();
+  await expect(page.getByText('Pix externo de teste', { exact: false })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: 'Total da nota' })).toContainText('9.900,00');
   await page.getByLabel('Modelo fiscal').click();
   await page.getByRole('option', { name: 'NFC-e (modelo 65)' }).click();
   await expect(page.getByRole('button', { name: 'Validar' })).toBeDisabled();

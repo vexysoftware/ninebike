@@ -85,6 +85,7 @@ export const api = {
 export const newKey = () => crypto.randomUUID();
 
 const FIELD_LABELS: Record<string, string> = {
+  received_on: 'Data do recebimento', amount_cents: 'Valor recebido',
   name: 'Nome', mobile_phone: 'Celular', cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', birthday: 'Aniversário',
   person_type: 'Tipo de pessoa', loss_reason: 'Motivo da perda', serial_number: 'Número de série', sku: 'SKU',
   sale_price_cents: 'Preço', unit_ids: 'Unidades', observed_unit_ids: 'Unidades contadas', initial_units: 'Séries',
@@ -94,6 +95,10 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  positive_receipt: 'deve ser maior que zero', receipt_date_invalid: 'deve ser hoje ou uma data anterior',
+  external_receipt_only: 'só pode ser informada para recebimento fora do caixa',
+  exceeds_order_balance: 'não pode exceder o saldo do pedido',
+  has_payments_use_refund_flow: 'Estorne os recebimentos registrados antes de cancelar este pedido.',
   required: 'é obrigatório', invalid_br_mobile: 'deve ser um celular brasileiro com DDD', invalid_cpf: 'é inválido',
   invalid_cnpj: 'é inválido', invalid_email: 'é inválido', invalid_date: 'não é uma data válida', future_date: 'não pode ser no futuro',
   duplicate: 'já está em uso', must_identify_each_unit: 'precisa identificar cada bike', required_valid_br_mobile: 'deve ser um celular válido',
