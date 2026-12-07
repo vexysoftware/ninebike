@@ -74,6 +74,8 @@ test('arraste por teclado reordena dentro da etapa e persiste', async ({ page })
   const announcement = page.locator('[id^=DndLiveRegion]');
   await page.keyboard.press('Space');
   await expect(announcement).toContainText(`Sobre ${b}`);
+  // O sensor registra o listener de setas no próximo timer para ignorar o espaço que o ativou.
+  await page.evaluate(() => new Promise<void>((resolve) => window.setTimeout(resolve, 0)));
   await page.keyboard.press('ArrowUp');
   await expect(announcement).toContainText(`Sobre ${a}`);
   const saved = page.waitForResponse((r) => r.url().endsWith('/moves') && r.request().method() === 'POST');
