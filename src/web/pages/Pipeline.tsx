@@ -188,7 +188,13 @@ function Board({ stages, pending, onMove, onOpen, onMenu }: { stages: Stage[]; p
       onDragStart={(e: DragStartEvent) => setActive((e.active.data.current?.card as Card) ?? null)} onDragEnd={end} onDragCancel={() => setActive(null)}
       accessibility={{ announcements: {
         onDragStart: ({ active: a }) => `Movendo ${(a.data.current?.card as Card)?.title}.`,
-        onDragOver: ({ over }) => (over ? `Sobre ${stages.find((s) => s.id === over.id)?.name ?? byCard.get(String(over.id))?.name ?? ''}.` : 'Fora das etapas.'),
+        onDragOver: ({ over }) => {
+          if (!over) return 'Fora das etapas.';
+          const stage = stages.find((s) => s.id === over.id) ?? byCard.get(String(over.id));
+          if (!stage) return 'Fora das etapas.';
+          const card = stage.cards.find((c) => c.id === over.id);
+          return card ? `Sobre ${card.title}, etapa ${stage.name}.` : `Sobre a etapa ${stage.name}.`;
+        },
         onDragEnd: ({ over }) => (over ? 'Solto. Salvando.' : 'Cancelado.'),
         onDragCancel: () => 'Movimento cancelado.',
       }, screenReaderInstructions: { draggable: 'Pressione espaço para pegar, setas para mover, espaço para soltar e Escape para cancelar. Também é possível usar o menu Mover para.' } }}>

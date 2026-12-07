@@ -78,7 +78,7 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
 
   // O rascunho da venda pode ser aberto e revisado antes de aprovar.
   await page.getByRole('button', { name: 'Abrir rascunho' }).click();
-  await expect(page.getByText('Envio à SEFAZ desligado')).toBeVisible();
+  await expect(page.getByText('Emissão no sistema fiscal da loja')).toBeVisible();
   await page.getByLabel('Modelo fiscal').click();
   await page.getByRole('option', { name: 'NFC-e (modelo 65)' }).click();
   await expect(page.getByRole('button', { name: 'Validar' })).toBeDisabled();
@@ -86,6 +86,14 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   await page.getByRole('button', { name: 'Validar' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Pendências para validar' })).toContainText('NCM');
 
+  await page.setViewportSize({ width: 320, height: 720 });
   await page.goto('/app/vendas');
   await expect(page.getByRole('row').filter({ hasText: lead })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+
+  await page.goto('/app');
+  await page.getByRole('link', { name: 'Nova proposta' }).click();
+  await page.getByRole('searchbox', { name: 'Buscar cliente por nome ou celular' }).fill(lead);
+  await page.getByRole('link', { name: new RegExp(lead) }).click();
+  await expect(page.getByLabel('Adicionar produto')).toBeVisible();
 });

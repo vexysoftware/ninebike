@@ -158,10 +158,29 @@ function normalizeUnits(units: Array<{ serial_number?: string | null }> | undefi
 }
 
 const optStr = (max: number) => opt(optionalText(max));
+const gtin = optionalText(14);
+const catalogMeasure: Parser<number> = (value, path) => {
+  const text = typeof value === 'string' ? value.trim() : String(value);
+  if (!['string', 'number'].includes(typeof value) || !/^\d{1,5}(?:[.,]\d{1,3})?$/.test(text) || Number(text.replace(',', '.')) === 0) {
+    throw fieldError(path, 'invalid_catalog_measure');
+  }
+  return Number(text.replace(',', '.'));
+};
+const measure = opt(nullable(catalogMeasure));
+const technicalDetails = object({
+  gtin: opt((value, path) => {
+    const code = gtin(value, path);
+    if (code && !/^(?:\d{8}|\d{12,14})$/.test(code)) throw fieldError(path, 'invalid_gtin');
+    return code;
+  }),
+  description: optStr(5000), net_weight_kg: measure, gross_weight_kg: measure,
+  package_width_cm: measure, package_height_cm: measure, package_length_cm: measure, package_diameter_cm: measure,
+});
 const productFields = {
   sku: optStr(60), sale_price_cents: opt(nullable(moneyCents)), brand: optStr(100), category: optStr(100), size: optStr(40),
   color: optStr(40), measurement_unit: optStr(10), warranty_note: optStr(300), supplier_contact_id: opt(nullable(uuid)),
   minimum_stock: opt(nullable(nonNegativeInt)), location: optStr(100), variant_description: optStr(300),
+  technical_details: opt(technicalDetails),
 };
 const productCreate = object({
   name: req(name), initial_quantity: req(int({ min: 0, max: 200 })), type: opt(enumOf('BIKE', 'ACCESSORY')),

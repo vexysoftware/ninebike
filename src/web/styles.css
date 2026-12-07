@@ -297,7 +297,7 @@ input.input[type="date"], input.input[type="datetime-local"] { color-scheme: inh
 .kv dd { margin: 0; overflow-wrap: anywhere; }
 
 /* ---------------------------------------------------------------- tabela */
-.table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow-x: auto; }
+.table-wrap { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-lg); overflow-x: auto; }
 table.table { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 .table th { text-align: left; font-weight: 400; font-size: .8125rem; color: var(--subtle); padding: 0 14px; height: 40px; border-bottom: 1px solid var(--line);
   white-space: nowrap; }
@@ -381,6 +381,16 @@ dialog.dialog::backdrop { background: rgb(0 0 0 / 55%); backdrop-filter: blur(2p
 details.more { border-top: 1px solid var(--line); padding-top: var(--space-3); }
 details.more summary { cursor: pointer; font-size: var(--text-sm); font-weight: 500; color: var(--muted); min-height: 32px; display: flex; align-items: center; gap: 6px; }
 details.more summary:hover { color: var(--text); }
+details.product-details > summary { min-height: 44px; }
+.product-details > summary svg { width: 16px; height: 16px; flex: none; transition: transform var(--motion); }
+.product-details[open] > summary svg { transform: rotate(90deg); }
+.product-details-fields { margin-top: var(--space-2); }
+.product-details-fields > :last-child, .product-details-grid > .product-description { grid-column: 1 / -1; }
+.product-details-read { margin-top: var(--space-4); }
+.product-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--space-3); font-size: var(--text-sm); }
+.product-details-grid dt { color: var(--muted); }
+.product-details-grid dd { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.product-description dd { max-width: 72ch; }
 
 /* ---------------------------------------------------------------- visão geral */
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: var(--space-4); align-items: start; }

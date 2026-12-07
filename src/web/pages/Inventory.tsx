@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
@@ -16,9 +16,64 @@ type Product = {
 };
 type Unit = { id: string; internal_code: string; serial_number: string | null; chassis_number: string | null; state: string; version: number; acquisition_cost_cents?: string | null };
 type ProductDetail = Product & {
+  technical_details?: TechnicalDetails;
   units: Unit[] | null; photos: Array<{ id: string }>;
   movements: Array<{ id: string; kind: string; quantity_delta: number; unit_code: string | null; reason: string; actor_name: string; created_at: string; cost_snapshot_cents: string | null }> | null;
 };
+
+const TECHNICAL_FIELDS = {
+  gtin: ['Código de barras (GTIN)', '', 14],
+  net_weight_kg: ['Peso sem embalagem', 'kg', 9],
+  gross_weight_kg: ['Peso com embalagem', 'kg', 9],
+  package_width_cm: ['Largura da embalagem', 'cm', 9],
+  package_height_cm: ['Altura da embalagem', 'cm', 9],
+  package_length_cm: ['Comprimento da embalagem', 'cm', 9],
+  package_diameter_cm: ['Diâmetro da embalagem', 'cm', 9],
+  description: ['Descrição complementar', '', 5000],
+} as const;
+type TechnicalField = keyof typeof TECHNICAL_FIELDS;
+type TechnicalDetails = Partial<Record<TechnicalField, number | string>>;
+type TechnicalDraft = Partial<Record<TechnicalField, string>>;
+const technicalFields = Object.keys(TECHNICAL_FIELDS) as TechnicalField[];
+const formatMeasure = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 3, useGrouping: false });
+
+function technicalChanges(draft: TechnicalDraft, current: TechnicalDetails = {}) {
+  return Object.fromEntries(technicalFields.flatMap((key) => {
+    const value = draft[key]?.trim() ?? '';
+    const saved = current[key];
+    return draft[key] === undefined || value === (typeof saved === 'number' ? formatMeasure.format(saved) : saved ?? '')
+      ? [] : [[key, value || null]];
+  }));
+}
+
+function ProductTechnicalFields({ draft, current = {}, onChange, error }: {
+  draft: TechnicalDraft; current?: TechnicalDetails; onChange: (value: TechnicalDraft) => void; error: unknown;
+}) {
+  const section = useRef<HTMLDetailsElement>(null);
+  const invalidField = fieldOf(error);
+  useEffect(() => {
+    if (!invalidField?.startsWith('technical_details.') || !section.current) return;
+    section.current.open = true;
+    section.current.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [error, invalidField]);
+
+  return <details className="more product-details" ref={section}>
+    <summary><Icon name="chevron" /> Ficha técnica <span className="subtle">(opcional)</span></summary>
+    <div className="form-grid product-details-fields">
+      {technicalFields.map((key) => {
+        const [label, unit, limit] = TECHNICAL_FIELDS[key];
+        const saved = current[key];
+        const value = draft[key] ?? (typeof saved === 'number' ? formatMeasure.format(saved) : saved ?? '');
+        const props = { className: 'input', value, maxLength: limit, onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange({ ...draft, [key]: e.target.value }) };
+        return <Field key={key} label={unit ? `${label} (${unit})` : label} error={invalidField === `technical_details.${key}` ? describeError(error) : null}>
+          {(a) => key === 'description'
+            ? <textarea {...a} {...props} rows={4} />
+            : <input {...a} {...props} inputMode={unit ? 'decimal' : 'numeric'} />}
+        </Field>;
+      })}
+    </div>
+  </details>;
+}
 
 const UNIT_STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral']> = {
   IN_STOCK: ['Disponível', 'ok'], RESERVED: ['Reservada', 'warn'], COMMITTED: ['Vendida (aguardando entrega)', 'info'],
@@ -94,7 +149,7 @@ export function InventoryPage() {
       </PageHead>
       <form className="catalog-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setCursors([]); }}>
         <div className="search input-icon"><Icon name="search" /><label htmlFor="iq" className="visually-hidden">Buscar produto</label>
-          <input id="iq" type="search" className="input" placeholder="Buscar por modelo, SKU ou marca" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+          <input id="iq" type="search" className="input" placeholder="Nome, SKU, marca ou código de barras" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Select className="input" aria-label="Situação" value={status} onChange={(e) => { setStatus(e.target.value); setCursors([]); }}>
           <option value="ALL">Todos no catálogo</option><option value="ACTIVE">Ativos</option>
           <option value="PENDING">A conferir</option><option value="ARCHIVED">Arquivados</option>
@@ -145,9 +200,11 @@ export function InventoryPage() {
 
 function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
   const { can } = useSession();
+  const formId = useId();
   const empty = { name: '', type: 'BIKE', qty: '0', price: '', cost: '', serials: '', brand: '', category: '', size: '', color: '', location: '', minimum: '' };
   const [f, setF] = useState(empty);
   const [localErr, setLocalErr] = useState<Record<string, string>>({});
+  const [details, setDetails] = useState<TechnicalDraft>({});
   const cmd = useCommand();
   const fe = (k: string) => localErr[k] ?? (fieldOf(cmd.error)?.startsWith(k) ? describeError(cmd.error) : null);
   async function submit(e: FormEvent) {
@@ -169,12 +226,17 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     if (serials.length && f.type === 'BIKE') body.initial_units = serials.map((s) => ({ serial_number: s }));
     for (const k of ['brand', 'category', 'size', 'color', 'location'] as const) if (f[k].trim()) body[k] = f[k];
     if (f.minimum.trim()) body.minimum_stock = Number(f.minimum);
+    const technical = technicalChanges(details);
+    if (Object.keys(technical).length) body.technical_details = technical;
     const r = await cmd.run<{ id: string }>('POST', '/api/v1/catalog/products', body, { success: 'Produto cadastrado.' });
-    if (r) { setF(empty); onClose(); onCreated(r.id); }
+    if (r) { setF(empty); setDetails({}); onClose(); onCreated(r.id); }
   }
   return (
-    <Dialog open={open} title="Novo produto" onClose={onClose}>
-      <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
+    <Dialog open={open} title="Novo produto" onClose={onClose} footer={<div className="form-actions">
+      <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+      <button type="submit" form={formId} className="btn btn-primary" disabled={cmd.busy}>{cmd.busy ? 'Salvando…' : 'Cadastrar produto'}</button>
+    </div>}>
+      <form id={formId} onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
         {cmd.error instanceof HttpError && !fieldOf(cmd.error) && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <Field label="Nome do modelo" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />}</Field>
         <div className="form-grid">
@@ -186,7 +248,7 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
         </div>
         {f.type === 'BIKE' && Number(f.qty) > 0 && <Field label="Números de série" optional help="Um por linha, na mesma quantidade. Pode deixar em branco e preencher antes da entrega." error={fe('initial_units')}>
           {(p) => <textarea {...p} className="input mono" value={f.serials} onChange={(e) => setF({ ...f, serials: e.target.value })} />}</Field>}
-        <details className="more"><summary>Detalhes (opcionais)</summary>
+        <details className="more product-details"><summary><Icon name="chevron" /> Marca, categoria e localização</summary>
           <div className="form-grid" style={{ marginTop: 12 }}>
             {(['brand', 'category', 'size', 'color', 'location'] as const).map((k) => (
               <Field key={k} label={{ brand: 'Marca', category: 'Categoria', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>
@@ -194,7 +256,7 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             <Field label="Estoque mínimo" optional>{(p) => <input {...p} className="input" inputMode="numeric" value={f.minimum} onChange={(e) => setF({ ...f, minimum: e.target.value.replace(/\D/g, '') })} />}</Field>
           </div>
         </details>
-        <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>{cmd.busy ? 'Salvando…' : 'Cadastrar produto'}</button></div>
+        <ProductTechnicalFields draft={details} onChange={setDetails} error={cmd.error} />
       </form>
     </Dialog>
   );
@@ -212,16 +274,17 @@ export function ProductDetailPage() {
   const manage = can('inventory.manage');
   const pending = d.migration_pending && !d.archived_reason;
   const editable = can('catalog.manage') && (d.active || pending);
+  const specs = d.technical_details ?? {};
   const close = (reload = true) => { setDlg(null); if (reload) p.reload(); };
   return (
     <>
       <PageHead title={d.name} subtitle={[d.sku, typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
-        <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
-          { label: 'Editar produto', icon: 'edit', onSelect: () => setDlg('edit'), disabled: !editable },
+        {editable && <button className="btn" onClick={() => setDlg('edit')}><Icon name="edit" /> Editar produto</button>}
+        {(editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
           { label: 'Ajuste de estoque', icon: 'sort', onSelect: () => setDlg('adjust'), disabled: !(manage && d.active) },
           { label: 'Arquivar produto', icon: 'archive', danger: true, onSelect: () => setDlg('archive'), disabled: !editable },
-        ]} />
+        ]} />}
         {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}><Icon name="checkCircle" /> Conferir estoque</button>}
         {manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
       </PageHead>
@@ -235,7 +298,7 @@ export function ProductDetailPage() {
         <section className="card">
           <div className="card-head"><h2>Produto</h2></div>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <Photo id={d.primary_photo_id} size={120} />
+            <Photo id={d.primary_photo_id} size={120} type={d.type} />
             <dl className="kv" style={{ flex: 1 }}>
               <dt>Preço</dt><dd>{d.sale_price_cents ? formatCents(d.sale_price_cents) : 'Não definido'}</dd>
               {'reference_cost_cents' in d && <><dt>Custo de referência</dt><dd>{d.reference_cost_cents ? formatCents(d.reference_cost_cents) : 'Não informado'}</dd></>}
@@ -248,13 +311,27 @@ export function ProductDetailPage() {
           </div>
           {d.photos.some((photo) => photo.id !== d.primary_photo_id) && <div className="product-photos">
             {d.photos.filter((photo) => photo.id !== d.primary_photo_id).map((photo, index) => <div key={photo.id}>
-              <Photo id={photo.id} size={80} />
+              <Photo id={photo.id} size={80} type={d.type} />
               {editable && <button className="btn btn-ghost btn-sm" disabled={photoCmd.busy} aria-label={`Usar foto ${index + 2} como capa`} onClick={async () => {
                 if (await photoCmd.run('PATCH', `/api/v1/catalog/products/${d.id}`, { expected_version: d.version, photo_attachment_id: photo.id }, { success: 'Foto de capa atualizada.' })) p.reload();
               }}>Usar como capa</button>}
             </div>)}
           </div>}
           {editable && <PhotoUpload productId={d.id} onDone={p.reload} />}
+          {Object.keys(specs).length > 0 && <details className="more product-details product-details-read">
+            <summary><Icon name="chevron" /> Ficha técnica</summary>
+            <dl className="product-details-grid">
+              {technicalFields.map((key) => {
+                const value = specs[key];
+                if (value === undefined) return null;
+                const [label, unit] = TECHNICAL_FIELDS[key];
+                return <div key={key} className={key === 'description' ? 'product-description' : undefined}>
+                  <dt>{label}</dt>
+                  <dd>{typeof value === 'number' ? `${formatMeasure.format(value)} ${unit}` : value}</dd>
+                </div>;
+              })}
+            </dl>
+          </details>}
         </section>
         {d.units && (
           <section className="card">
@@ -302,12 +379,15 @@ export function ProductDetailPage() {
 }
 
 function StockDialog({ title, onClose, onSubmit, busy, error, children, cta }: { title: string; onClose: (r?: boolean) => void; onSubmit: () => void; busy: boolean; error: unknown; children: React.ReactNode; cta: string }) {
+  const formId = useId();
   return (
-    <Dialog open title={title} onClose={() => onClose(false)}>
-      <form onSubmit={(e) => { e.preventDefault(); onSubmit(); }} noValidate style={{ display: 'grid', gap: 16 }}>
+    <Dialog open title={title} onClose={() => onClose(false)} footer={<div className="form-actions">
+      <button type="button" className="btn" onClick={() => onClose(false)}>Cancelar</button>
+      <button type="submit" form={formId} className="btn btn-primary" disabled={busy}>{busy ? 'Salvando…' : cta}</button>
+    </div>}>
+      <form id={formId} onSubmit={(e) => { e.preventDefault(); onSubmit(); }} noValidate style={{ display: 'grid', gap: 16 }}>
         {!!error && <div className="alert alert-danger" role="alert">{describeError(error)}</div>}
         {children}
-        <div className="form-actions"><button type="button" className="btn" onClick={() => onClose(false)}>Cancelar</button><button className="btn btn-primary" disabled={busy}>{cta}</button></div>
       </form>
     </Dialog>
   );
@@ -425,9 +505,10 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
   const { can } = useSession();
   const [f, setF] = useState({ name: p.name, price: centsToInput(p.sale_price_cents), cost: centsToInput(p.reference_cost_cents), brand: p.brand ?? '', category: p.category ?? '', size: p.size ?? '', color: p.color ?? '', location: p.location ?? '', sku: p.sku });
   const [err, setErr] = useState<string | null>(null);
+  const [details, setDetails] = useState<TechnicalDraft>({});
   const cmd = useCommand();
   return (
-    <StockDialog title="Editar produto" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Salvar produto" onSubmit={async () => {
+    <StockDialog title="Editar produto" onClose={onClose} busy={cmd.busy} error={fieldOf(cmd.error)?.startsWith('technical_details.') ? null : cmd.error} cta="Salvar produto" onSubmit={async () => {
       const price = parseMoneyInput(f.price); const cost = parseMoneyInput(f.cost);
       if (price === undefined || cost === undefined) return setErr('Valores no formato 12.900,00.');
       setErr(null);
@@ -437,8 +518,10 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
       if (price !== p.sale_price_cents) body.sale_price_cents = price;
       if (can('inventory.cost.read') && cost !== (p.reference_cost_cents ?? null)) body.reference_cost_cents = cost;
       for (const k of ['brand', 'category', 'size', 'color', 'location'] as const) if (f[k] !== (p[k] ?? '')) body[k] = f[k].trim() || null;
+      const technical = technicalChanges(details, p.technical_details);
+      if (Object.keys(technical).length) body.technical_details = technical;
       if (Object.keys(body).length === 1) return onClose(false);
-      if (await cmd.run('PATCH', `/api/v1/catalog/products/${p.id}`, body, { success: 'Produto atualizado. Pedidos anteriores mantêm seus valores.' })) onClose();
+      if (await cmd.run('PATCH', `/api/v1/catalog/products/${p.id}`, body, { success: 'Produto atualizado.' })) onClose();
     }}>
       {err && <div className="alert alert-danger">{err}</div>}
       <Field label="Nome">{(x) => <input {...x} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
@@ -448,6 +531,7 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
         {can('inventory.cost.read') && <Field label="Custo de referência" optional help="Não altera custo de entradas já registradas.">{(x) => <input {...x} className="input" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />}</Field>}
         {(['brand', 'category', 'size', 'color', 'location'] as const).map((k) => <Field key={k} label={{ brand: 'Marca', category: 'Categoria', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>{(x) => <input {...x} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>)}
       </div>
+      <ProductTechnicalFields draft={details} current={p.technical_details} onChange={setDetails} error={cmd.error} />
     </StockDialog>
   );
 }

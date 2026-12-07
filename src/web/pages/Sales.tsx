@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError, accessToken, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, formatCents, formatDateOnly, formatInstant, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
 
@@ -34,11 +34,15 @@ export function QuoteEditorPage() {
   const [lines, setLines] = useState<Line[]>([]);
   const [freight, setFreight] = useState('');
   const [q, setQ] = useState('');
+  const [customerQuery, setCustomerQuery] = useState('');
   const [results, setResults] = useState<Product[]>([]);
   const [err, setErr] = useState<string | null>(null);
   const cmd = useCommand();
   const contactId = existing.data?.contact_id ?? sp.get('contato');
   const oppId = existing.data?.opportunity_id ?? sp.get('oportunidade');
+  const customers = useLoad(() => !contactId && customerQuery.trim().length > 1
+    ? api.page<{ id: string; name: string; mobile_phone: string | null }>(`/api/v1/contacts?limit=8&q=${encodeURIComponent(customerQuery.trim())}`).then((r) => r.data)
+    : Promise.resolve([]), [contactId, customerQuery]);
   useEffect(() => {
     if (existing.data) {
       setLines(existing.data.items.map((i) => ({ product_id: i.product_id, name: i.description, price: i.unit_price_cents, quantity: String(i.quantity), discount: centsToInput(i.discount_cents === '0' ? null : i.discount_cents) })));
@@ -46,11 +50,33 @@ export function QuoteEditorPage() {
     }
   }, [existing.data]);
   if (existing.loading || policy.loading) return <Loading rows={4} />;
+  if (existing.error || policy.error) return <><PageHead title={id ? 'Revisar proposta' : 'Nova proposta'} />
+    <ErrorBox error={existing.error ?? policy.error ?? 'Falha ao carregar a proposta.'} onRetry={existing.error ? existing.reload : policy.reload} />
+  </>;
   if (!policy.data) return <><PageHead title="Nova proposta" /><div className="alert alert-warn"><strong>Política comercial não configurada</strong>O proprietário precisa definir prazo de reserva, validade de proposta e limite de desconto em Configurações antes de vender.</div></>;
-  if (!contactId) return <ErrorBox error="Abra a proposta a partir de um contato ou oportunidade." />;
+  if (!contactId) return <><PageHead title="Nova proposta" />
+    <section className="card">
+      <Field label="Buscar cliente por nome ou celular">{(p) => <input {...p} className="input" type="search"
+        value={customerQuery} onChange={(e) => setCustomerQuery(e.target.value)} />}</Field>
+      {customerQuery.trim().length > 1 && (customers.loading ? <Loading rows={2} /> : customers.error
+        ? <ErrorBox error={customers.error} onRetry={customers.reload} /> : customers.data?.length
+          ? <ul className="timeline" style={{ marginTop: 12 }}>{customers.data.map((customer) => <li key={customer.id}>
+              <span className="dot" /><Link to={`/app/propostas/nova?contato=${customer.id}`}>{customer.name}
+                {customer.mobile_phone && <span className="subtle"> · {formatPhone(customer.mobile_phone)}</span>}
+              </Link>
+            </li>)}</ul>
+          : <Empty title="Nenhum cliente encontrado."><Link className="btn" to="/app/contatos">Abrir clientes</Link></Empty>)}
+    </section>
+  </>;
 
   async function search() {
-    setResults((await api.page<Product>(`/api/v1/catalog/products?limit=10&q=${encodeURIComponent(q)}`)).data);
+    setErr(null);
+    try {
+      setResults((await api.page<Product>(`/api/v1/catalog/products?limit=10&q=${encodeURIComponent(q.trim())}`)).data);
+    } catch (error) {
+      setResults([]);
+      setErr(describeError(error));
+    }
   }
   async function save() {
     const items = [];

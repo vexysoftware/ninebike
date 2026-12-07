@@ -51,7 +51,7 @@ export function FiscalListPage() {
 }
 
 function TransmissionBanner() {
-  return <div className="alert alert-warn"><strong>Envio à SEFAZ desligado</strong>Sem provedor fiscal homologado, o Ninebike prepara, confere e aprova — a emissão continua no emissor atual. Depois de emitida lá, registre a chave aqui.</div>;
+  return <div className="alert alert-warn"><strong>Emissão no sistema fiscal da loja</strong>Depois da aprovação manual, emita a nota no sistema fiscal da loja e registre a chave aqui.</div>;
 }
 
 export function FiscalDocumentPage() {
