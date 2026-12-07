@@ -151,9 +151,13 @@ Para estas fontes transformadas por IA, Validate compara reference_file_id priva
 
 Notação: `UUID`, `MoneyCents`, `Date`, `Instant`, `PositiveInt`, `NonNegativeInt`, `NonZeroInt`; `?` opcional; objetos fechados. Campos abaixo são do OS, não payloads de terceiros. Todo comando autenticado mutável traz key no header, e sessão fora do body.
 
+### Recebimento de pedido
+
+`POST /api/v1/orders/{id}/receipts` aceita `received_outside_cash: true` com `received_on` e referência opcional em `description`. O lançamento reduz o saldo do pedido, usa o valor em centavos, guarda o autor e fica fora da sessão do caixa diário. O total da nota vem dos itens e do frete do pedido. O proprietário pode estornar o registro com motivo.
+
 ### Cadastro, pipeline e catálogo
 
-`POST /api/v1/leads` recebe `contact` (mesmos campos de criação de contato) ou `contact_id`, além de `interest_product_id`, `expected_value_cents`, `expected_purchase_date`, `source`, `note` e `next_contact_at` opcionais. Salva contato, oportunidade, anotação e tarefa de retorno na mesma transação. Um possível cadastro duplicado no escopo do usuário exige escolher o cliente existente. Origens registradas manualmente são `manual`, `store`, `phone`, `whatsapp_manual`, `instagram`, `referral` e `other`. A atribuição de atendimentos da Karen usa os eventos da integração WhatsApp.
+`POST /api/v1/leads` recebe `contact` (mesmos campos de criação de contato) ou `contact_id`, além de `interest_product_id`, `expected_value_cents`, `expected_purchase_date`, `source`, `note` e `next_contact_at` opcionais. Salva contato, oportunidade, anotação e tarefa de retorno na mesma transação. Um possível cadastro duplicado no escopo do usuário exige escolher o cliente existente. Origens registradas manualmente são `manual`, `store`, `phone`, `whatsapp_manual`, `instagram`, `referral` e `other`. A atribuição de atendimentos do Caio usa os eventos da integração WhatsApp.
 
 ```text
 ContactCreate = {name: string, mobile_phone: string,

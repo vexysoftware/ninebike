@@ -5,6 +5,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
+import { ReceiptsCard } from './Cash';
 
 type Snapshot = {
   model: string; nature: string; issuer: { legal_name?: string; cnpj?: string; state?: string; tax_regime?: string };
@@ -151,10 +152,11 @@ export function FiscalDocumentPage() {
         <p className="subtle" style={{ marginTop: 8 }}>Tributos: o cálculo depende do perfil fiscal homologado com o contador e não é feito nesta etapa.</p>
       </section>
       <section className="card">
-        <div className="card-head"><h2>4. Pagamento e informações</h2></div>
+        <div className="card-head"><h2>4. Condições do pedido</h2></div>
         <p style={{ marginBottom: 12 }}>{s.payment?.map((p) => `${p.mode} ${formatCents(p.principal_cents)}`).join(' · ') ?? '—'}</p>
         <Field label="Informações complementares" optional>{(p) => <textarea {...p} className="input" value={info} onChange={(e) => setInfo(e.target.value)} disabled={!editable} />}</Field>
       </section>
+      <ReceiptsCard orderId={d.order_id} readOnly />
 
       {editable && (
         <div className="form-actions">
@@ -163,7 +165,6 @@ export function FiscalDocumentPage() {
           {(d.review_state === 'DRAFT' || d.review_state === 'INVALID') && <button className="btn btn-primary" disabled={cmd.busy || modelChanged}
             onClick={async () => { if (await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/validations`, { expected_version: d.version })) doc.reload(); }}>Validar</button>}
           {owner && d.review_state === 'READY_FOR_REVIEW' && <button className="btn btn-primary" disabled={cmd.busy || modelChanged} onClick={() => void approve()}>Aprovar esta revisão</button>}
-          {d.review_state === 'APPROVED' && <button className="btn" disabled title="Envio desligado: emissor não homologado">Enviar nota aprovada</button>}
         </div>
       )}
       {owner && d.official_status === 'NOT_SENT' && (

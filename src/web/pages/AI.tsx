@@ -205,7 +205,7 @@ export function AIResultsPage() {
   };
   return (
     <>
-      <PageHead title="Resultados do WhatsApp" subtitle="Interesses de compra e visita registrados pela Karen. As vendas aparecem aqui depois que a equipe confirma o pedido na loja." />
+      <PageHead title="Resultados do WhatsApp" subtitle="Interesses de compra e visita registrados pelo Caio. As vendas aparecem aqui depois que a equipe confirma o pedido na loja." />
       <div className="filters">
         <Segmented label="Resultados do WhatsApp" value={view} onChange={setView} options={[['signals', 'Atendimentos'], ['sales', 'Vendas e clientes'], ['commission', 'Comissões e cobranças']] as const} />
         <div className="grow" />
