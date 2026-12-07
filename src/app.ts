@@ -248,6 +248,8 @@ route('GET', '/api/v1/contacts/birthdays', async (c) => {
 route('GET', '/api/v1/contacts/{id}', async (c) => ok(c, await q(c, 'contact_get', [c.params.id])));
 route('POST', '/api/v1/contacts', async (c) =>
   command(c, 'contact.create', 'contact_create', [await body(c, S.parseContactCreate)], 201));
+route('POST', '/api/v1/leads', async (c) =>
+  command(c, 'lead.create', 'lead_create', [await body(c, S.parseLeadCreate)], 201));
 route('PATCH', '/api/v1/contacts/{id}', async (c) =>
   command(c, 'contact.update', 'contact_update', [c.params.id, await body(c, S.parseContactPatch)]));
 route('POST', '/api/v1/contacts/{id}/roles', async (c) =>

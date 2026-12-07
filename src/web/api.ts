@@ -102,6 +102,8 @@ const REASONS: Record<string, string> = {
   last_active_owner: 'Não é possível remover o último proprietário ativo.', opening_not_confirmed: 'A abertura de estoque não foi confirmada.',
   product_archived: 'Produto arquivado.', already_member: 'já pertence à equipe',
   invalid_gtin: 'deve ter 8, 12, 13 ou 14 dígitos', invalid_catalog_measure: 'deve ser maior que zero e ter até três casas decimais (ex.: 12,5)',
+  lead_existing_contact: 'Já existe um cadastro com esses dados. Selecione Cliente existente para continuar.',
+  choose_contact: 'Cadastre um cliente novo ou escolha um cliente existente.',
 };
 
 /** Mensagem humana a partir do erro estável do contrato. */
@@ -109,8 +111,8 @@ export function describeError(e: unknown): string {
   if (!(e instanceof HttpError)) return 'Erro inesperado.';
   const f = e.details.field as string | undefined;
   const r = e.details.reason as string | undefined;
-  if (e.code === 'VALIDATION_FAILED' && f) return `${FIELD_LABELS[f] ?? f} ${REASONS[r ?? ''] ?? 'é inválido'}.`;
   if (r && REASONS[r] && REASONS[r].endsWith('.')) return REASONS[r];
+  if (e.code === 'VALIDATION_FAILED' && f) return `${FIELD_LABELS[f] ?? f} ${REASONS[r ?? ''] ?? 'é inválido'}.`;
   return e.message;
 }
 

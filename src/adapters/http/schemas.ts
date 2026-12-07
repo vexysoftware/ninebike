@@ -102,15 +102,25 @@ export function parseAddRole(body: unknown): Rec {
 }
 
 const tags = array(string({ min: 1, max: 40 }), { max: 20 });
+const interestFields = {
+  interest_product_id: opt(nullable(uuid)), expected_value_cents: opt(nullable(moneyCents)), expected_purchase_date: opt(nullable(date)),
+};
+const leadSource = enumOf('manual', 'store', 'phone', 'whatsapp_manual', 'instagram', 'referral', 'other');
 export const opportunityCreate = object({
-  contact_id: req(uuid), title: opt(string({ max: 200 })), stage_id: opt(uuid), owner_id: opt(uuid),
-  interest_product_id: opt(nullable(uuid)), expected_value_cents: opt(nullable(moneyCents)),
-  expected_purchase_date: opt(nullable(date)), tags: opt(tags),
+  contact_id: req(uuid), title: opt(string({ max: 200 })), stage_id: opt(uuid), owner_id: opt(uuid), ...interestFields, tags: opt(tags),
 });
+const leadCreate = object({
+  contact_id: opt(uuid), contact: opt((value) => parseContactCreate(value)), ...interestFields,
+  source: opt(leadSource), note: opt(optionalText(5000)), next_contact_at: opt(nullable(instant)),
+});
+export function parseLeadCreate(body: unknown): Rec {
+  const p = leadCreate(body, '');
+  if (Boolean(p.contact_id) === Boolean(p.contact)) throw fieldError('contact', 'choose_contact');
+  return p;
+}
 export const opportunityPatch = object({
   expected_version: req(positiveInt), title: opt(string({ min: 1, max: 200 })), owner_id: opt(uuid),
-  interest_product_id: opt(nullable(uuid)), expected_value_cents: opt(nullable(moneyCents)),
-  expected_purchase_date: opt(nullable(date)), tags: opt(tags), next_contact_at: opt(nullable(instant)),
+  ...interestFields, source: opt(leadSource), tags: opt(tags), next_contact_at: opt(nullable(instant)),
 });
 export const moveOpportunity: Parser<Rec> = (v, path) => {
   const p = object({

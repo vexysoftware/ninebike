@@ -4,6 +4,37 @@ import { admin, call, makeUser, randomCpf, randomMobile, type TestUser } from '.
 let owner: TestUser, seller: TestUser;
 beforeAll(async () => { owner = await makeUser('OWNER'); seller = await makeUser('SELLER'); });
 
+it('salva cliente, oportunidade, interesse e retorno juntos e reaproveita contato existente', async () => {
+  const product = await call('POST', '/api/v1/catalog/products', { user: owner, body: { name: 'Bike urbana CRM', initial_quantity: 0 } });
+  expect(product.status).toBe(201);
+  const interest_product_id = product.body.data.id;
+  const contact = { name: 'Cliente interesse e retorno', mobile_phone: randomMobile(), email: 'lead-jornada@example.test' };
+  const next_contact_at = '2027-01-08T13:30:00Z';
+  const body = { contact, interest_product_id, source: 'referral', expected_value_cents: '249000', expected_purchase_date: '2027-01-15',
+    next_contact_at, note: 'Quer testar uma bike urbana.' };
+  const key = crypto.randomUUID();
+  const r = await call('POST', '/api/v1/leads', { user: seller, key, body });
+  expect(r.status).toBe(201);
+  const { id, contact_id } = r.body.data;
+  const opp = await call('GET', `/api/v1/opportunities/${id}`, { user: seller });
+  expect(opp.body.data).toMatchObject({ source: 'referral', interest_product_id, interest_product_name: 'Bike urbana CRM', expected_value_cents: '249000', expected_purchase_date: '2027-01-15' });
+  expect(Date.parse(opp.body.data.next_contact_at)).toBe(Date.parse(next_contact_at));
+  expect(opp.body.data.activities).toEqual(expect.arrayContaining([
+    expect.objectContaining({ kind: 'NOTE', body: body.note }), expect.objectContaining({ kind: 'TASK', body: 'Retornar ao cliente' }),
+  ]));
+  const replay = await call('POST', '/api/v1/leads', { user: seller, key, body });
+  expect(replay.body.data).toMatchObject({ id, contact_id });
+  const duplicate = await call('POST', '/api/v1/leads', { user: seller, body: { contact } });
+  expect(duplicate.body.details.reason).toBe('lead_existing_contact');
+  const reuse = await call('POST', '/api/v1/leads', { user: seller, body: { contact_id, source: 'whatsapp_manual' } });
+  expect(reuse.status).toBe(201);
+  expect(reuse.body.data.contact_id).toBe(contact_id);
+  const forbidden = await call('POST', '/api/v1/leads', { user: seller, body: { contact_id, source: 'whatsapp_ai' } });
+  expect(forbidden.status).toBe(422);
+  const [{ n }] = await admin`select count(*)::int n from crm.contacts where email = ${contact.email}`;
+  expect(n).toBe(1);
+});
+
 describe('contatos (CRM-01..06, CON-01/02)', () => {
   it('lead sem CPF/e-mail é válido, papel CUSTOMER e carteira do autor', async () => {
     const r = await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Lúcia Ávila', mobile_phone: randomMobile() } });
