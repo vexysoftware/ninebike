@@ -387,9 +387,10 @@ details.product-details > summary { min-height: 44px; }
 .product-details-fields { margin-top: var(--space-2); }
 .product-details-fields > :last-child, .product-details-grid > .product-description { grid-column: 1 / -1; }
 .product-details-read { margin-top: var(--space-4); }
-.product-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(145px, 100%), 1fr)); gap: var(--space-3); font-size: var(--text-sm); }
+.product-details-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: var(--space-3); font-size: var(--text-sm); }
 .product-details-grid dt { color: var(--muted); }
 .product-details-grid dd { margin: 4px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.product-description dd { max-width: 72ch; }
 
 /* ---------------------------------------------------------------- visão geral */
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(320px, 1fr); gap: var(--space-4); align-items: start; }

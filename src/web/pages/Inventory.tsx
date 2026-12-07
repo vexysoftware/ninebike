@@ -298,7 +298,7 @@ export function ProductDetailPage() {
         <section className="card">
           <div className="card-head"><h2>Produto</h2></div>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <Photo id={d.primary_photo_id} size={120} />
+            <Photo id={d.primary_photo_id} size={120} type={d.type} />
             <dl className="kv" style={{ flex: 1 }}>
               <dt>Preço</dt><dd>{d.sale_price_cents ? formatCents(d.sale_price_cents) : 'Não definido'}</dd>
               {'reference_cost_cents' in d && <><dt>Custo de referência</dt><dd>{d.reference_cost_cents ? formatCents(d.reference_cost_cents) : 'Não informado'}</dd></>}
@@ -311,7 +311,7 @@ export function ProductDetailPage() {
           </div>
           {d.photos.some((photo) => photo.id !== d.primary_photo_id) && <div className="product-photos">
             {d.photos.filter((photo) => photo.id !== d.primary_photo_id).map((photo, index) => <div key={photo.id}>
-              <Photo id={photo.id} size={80} />
+              <Photo id={photo.id} size={80} type={d.type} />
               {editable && <button className="btn btn-ghost btn-sm" disabled={photoCmd.busy} aria-label={`Usar foto ${index + 2} como capa`} onClick={async () => {
                 if (await photoCmd.run('PATCH', `/api/v1/catalog/products/${d.id}`, { expected_version: d.version, photo_attachment_id: photo.id }, { success: 'Foto de capa atualizada.' })) p.reload();
               }}>Usar como capa</button>}
