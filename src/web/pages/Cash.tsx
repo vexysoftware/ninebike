@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, Field, Loading, Status, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 export const METHODS: Record<string, string> = { CASH: 'Dinheiro', PIX: 'Pix', DEBIT: 'Débito', CREDIT: 'Crédito', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outro' };
@@ -19,6 +19,8 @@ type Pay = { method: string; amount: string; installments: number; received: boo
 export function QuickSalePage() {
   const nav = useNavigate();
   const cmd = useCommand();
+  const { can } = useSession();
+  const policy = useLoad(() => api.get<{ revision: number } | null>('/api/v1/commercial-policy'), []);
   const [cq, setCq] = useState('');
   const [contact, setContact] = useState<Contact | null>(null);
   const [newC, setNewC] = useState<{ name: string; phone: string } | null>(null);
@@ -27,7 +29,15 @@ export function QuickSalePage() {
   const [freight, setFreight] = useState('');
   const [pays, setPays] = useState<Pay[]>([{ method: 'PIX', amount: '', installments: 1, received: true }]);
   const contacts = useLoad(() => (cq.trim().length >= 2 ? api.page<Contact>(`/api/v1/contacts?q=${encodeURIComponent(cq)}&limit=8`).then((r) => r.data) : Promise.resolve([])), [cq]);
-  const products = useLoad(() => (pq.trim().length >= 2 ? api.page<Product>(`/api/v1/catalog/products?q=${encodeURIComponent(pq)}&limit=8`).then((r) => r.data) : Promise.resolve([])), [pq]);
+  const productQuery = pq.trim();
+  const products = useLoad(async () => {
+    if (productQuery.length < 2) return null;
+    const path = `/api/v1/catalog/products?q=${encodeURIComponent(productQuery)}&limit=8`;
+    const active = await api.page<Product>(path);
+    const pending = active.data.length ? [] : (await api.page<Product>(`${path}&catalog_status=PENDING`)).data;
+    return { query: productQuery, active: active.data, pending };
+  }, [productQuery]);
+  const productResults = !products.loading && products.data?.query === productQuery ? products.data : null;
 
   const total = useMemo(() => lines.reduce((a, l) => a + BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity) - BigInt(toCents(l.discount)), 0n) + BigInt(toCents(freight)), [lines, freight]);
   const paid = sum(pays.map((p) => toCents(p.amount)));
@@ -40,7 +50,7 @@ export function QuickSalePage() {
     if (r) { setContact({ id: r.id, name: newC.name, mobile_phone: newC.phone }); setNewC(null); }
   }
   async function finish() {
-    if (!contact) return;
+    if (!contact || !policy.data) return;
     const body = { contact_id: contact.id, items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, ...(toCents(l.discount) !== '0' ? { discount_cents: toCents(l.discount) } : {}) })),
       ...(toCents(freight) !== '0' ? { freight_cents: toCents(freight) } : {}),
       payments: pays.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
@@ -51,6 +61,13 @@ export function QuickSalePage() {
   return (
     <>
       <PageHead title="Venda rápida" />
+      {policy.error ? <ErrorBox error={policy.error} onRetry={policy.reload} /> : !policy.loading && !policy.data && (
+        <div className="alert alert-warn" role="status">
+          <strong>Política comercial não configurada</strong>
+          {can('users.manage') ? <>Defina as regras antes de confirmar vendas. <Link to="/app/configuracoes?secao=loja">Configurar política comercial</Link></>
+            : 'Peça a um proprietário para configurar as regras da loja antes de confirmar vendas.'}
+        </div>
+      )}
       <div className="grid-2">
         <section className="card">
           <div className="card-head"><h2>Cliente</h2></div>
@@ -73,10 +90,16 @@ export function QuickSalePage() {
         <section className="card">
           <div className="card-head"><h2>Produtos</h2></div>
           <Field label="Buscar produto">{(p) => <input {...p} className="input" value={pq} onChange={(e) => setPq(e.target.value)} placeholder="nome, marca ou SKU" />}</Field>
-          <ul className="timeline" style={{ marginTop: 8 }}>{products.data?.map((p) => (
+          {productQuery.length >= 2 && (products.loading ? <Loading rows={1} /> : products.error && <ErrorBox error={products.error} onRetry={products.reload} />)}
+          {productResults && !productResults.active.length && !productResults.pending.length && <Empty title="Nenhum produto encontrado." />}
+          {productResults?.pending.map((p) => <div className="unit-row" key={p.id}>
+            <div style={{ flex: 1 }}><strong>{p.name}</strong><div className="subtle">Estoque a conferir</div></div>
+            {can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}>Conferir estoque</Link>}
+          </div>)}
+          {productResults && productResults.active.length > 0 && <ul className="timeline" style={{ marginTop: 8 }}>{productResults.active.map((p) => (
             <li key={p.id}><span className="dot" /><button className="btn btn-ghost btn-sm" disabled={!p.sale_price_cents || !p.counts.available}
               onClick={() => { setLines([...lines.filter((l) => l.product.id !== p.id), { product: p, quantity: 1, discount: '' }]); setPq(''); }}>
-              {p.name} <span className="subtle">{formatCents(p.sale_price_cents)} · {p.counts.available ?? '?'} disp.</span></button></li>))}</ul>
+              {p.name} <span className="subtle">{!p.sale_price_cents ? 'Sem preço' : `${formatCents(p.sale_price_cents)} · ${p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disp.`}`}</span></button></li>))}</ul>}
         </section>
       </div>
       <section className="card">
@@ -107,7 +130,7 @@ export function QuickSalePage() {
           </div>))}
         <button className="btn btn-sm" onClick={() => setPays([...pays, { method: 'CASH', amount: missing > 0n ? formatCents(missing.toString()).replace('R$ ', '').trim() : '', installments: 1, received: true }])}>+ Outra forma</button>
         <div className="form-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" disabled={!contact || !lines.length || missing !== 0n || cmd.busy} onClick={() => void finish()}>
+          <button className="btn btn-primary" disabled={!policy.data || !contact || !lines.length || missing !== 0n || cmd.busy} onClick={() => void finish()}>
             {cmd.busy ? 'Registrando…' : `Confirmar venda de ${formatCents(total.toString())}`}</button>
         </div>
         {cmd.error != null && <div className="alert alert-danger" role="alert" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
