@@ -8,6 +8,42 @@ beforeAll(async () => { owner = await makeUser('OWNER'); seller = await makeUser
 const create = (body: object, u = owner) => call('POST', '/api/v1/catalog/products', { user: u, body });
 const get = async (id: string, u = owner) => (await call('GET', `/api/v1/catalog/products/${id}`, { user: u })).body.data;
 
+it('ficha técnica preserva zeros do GTIN, aceita edição parcial e mantém o saldo', async () => {
+  const manager = await makeUser('MANAGER');
+  const gtin = '0123456789012';
+  const created = await create({ name: 'Peça com ficha técnica', type: 'ACCESSORY', initial_quantity: 3,
+    technical_details: { gtin, description: 'Rosca fina', gross_weight_kg: '0,125' } }, manager);
+  expect(created.status).toBe(201);
+  const { id, version } = created.body.data;
+  const byBarcode = await call('GET', `/api/v1/catalog/products?q=${gtin}`, { user: seller });
+  expect(byBarcode.body.data.map((p: { id: string }) => p.id)).toEqual([id]);
+  expect(byBarcode.body.data[0]).not.toHaveProperty('technical_details');
+  const patch = (user: TestUser, technical_details: object, expected_version = version) =>
+    call('PATCH', `/api/v1/catalog/products/${id}`, { user, body: { expected_version, technical_details } });
+  expect((await patch(seller, { gtin: null })).status).toBe(403);
+  for (const details of [{ gtin: 12345678 }, { net_weight_kg: '-1' }, { package_length_cm: '1,2345' }, { minimum_stock: 4 }]) {
+    expect((await patch(manager, details)).status).toBe(422);
+  }
+  expect((await patch(manager, { description: null, package_length_cm: 25.5 })).status).toBe(200);
+  expect((await patch(owner, { gtin: null })).status).toBe(409);
+  const product = await get(id, seller);
+  expect(product.technical_details).toEqual({ gtin, gross_weight_kg: 0.125, package_length_cm: 25.5 });
+  expect(product.counts.available).toBe(3);
+});
+
+it('paginação do catálogo continua após nome com caracteres fora do alfabeto latino', async () => {
+  await create({ name: 'Cursor QA 1 — Câmbio 🚲', initial_quantity: 0 });
+  await create({ name: 'Cursor QA 2 — Capacete', initial_quantity: 0 });
+  const query = '/api/v1/catalog/products?q=Cursor+QA&limit=1';
+  const first = await call('GET', query, { user: seller });
+  expect(first.status).toBe(200);
+  expect(first.body.data[0].name).toBe('Cursor QA 1 — Câmbio 🚲');
+  const second = await call('GET', `${query}&cursor=${encodeURIComponent(first.body.page.next_cursor)}`, { user: seller });
+  expect(second.status).toBe(200);
+  expect(second.body.data[0].name).toBe('Cursor QA 2 — Capacete');
+  expect(second.body.page.next_cursor).toBeNull();
+});
+
 describe('cadastro com quantidade inicial', () => {
   it('3 bikes sem série → 3 unidades internas, 3 movimentos RECEIPT, disponível 3', async () => {
     const r = await create({ name: 'Caloi Elite Carbon', initial_quantity: 3, sale_price_cents: '1290000', acquisition_cost_cents: '850000' });

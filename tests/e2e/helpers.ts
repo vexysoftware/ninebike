@@ -7,5 +7,5 @@ export async function login(page: Page, email: string) {
   await page.goto('/app/entrar');
   await page.getByLabel('E-mail').fill(email);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await expect(page.getByRole('navigation', { name: 'Navegação principal' }).or(page.getByRole('complementary'))).toBeVisible();
+  await expect(page.locator('main h1')).toBeVisible();
 }

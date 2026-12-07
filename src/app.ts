@@ -109,7 +109,8 @@ async function body<T>(c: Ctx, parser: Parser<T> | ((b: unknown) => T)): Promise
 // Cursor opaco: posição + hash dos filtros. Filtro diferente com o mesmo cursor → 400 CURSOR_STALE.
 async function encodeCursor(pos: unknown[], filters: unknown) {
   const f = (await sha256Hex(canonical(filters))).slice(0, 16);
-  return btoa(JSON.stringify({ p: pos, f })).replace(/=+$/, '');
+  const json = JSON.stringify({ p: pos, f }).replace(/[^\x20-\x7e]/g, (char) => `\\u${char.charCodeAt(0).toString(16).padStart(4, '0')}`);
+  return btoa(json).replace(/=+$/, '');
 }
 async function decodeCursor(raw: string | null, filters: unknown): Promise<unknown[] | null> {
   if (!raw) return null;

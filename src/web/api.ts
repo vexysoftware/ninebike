@@ -88,6 +88,10 @@ const FIELD_LABELS: Record<string, string> = {
   name: 'Nome', mobile_phone: 'Celular', cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', birthday: 'Aniversário',
   person_type: 'Tipo de pessoa', loss_reason: 'Motivo da perda', serial_number: 'Número de série', sku: 'SKU',
   sale_price_cents: 'Preço', unit_ids: 'Unidades', observed_unit_ids: 'Unidades contadas', initial_units: 'Séries',
+  'technical_details.gtin': 'Código de barras', 'technical_details.description': 'Descrição complementar',
+  'technical_details.net_weight_kg': 'Peso sem embalagem', 'technical_details.gross_weight_kg': 'Peso com embalagem',
+  'technical_details.package_width_cm': 'Largura da embalagem', 'technical_details.package_height_cm': 'Altura da embalagem',
+  'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
   required: 'é obrigatório', invalid_br_mobile: 'deve ser um celular brasileiro com DDD', invalid_cpf: 'é inválido',
@@ -97,6 +101,7 @@ const REASONS: Record<string, string> = {
   stage_not_empty: 'Mova as oportunidades antes de arquivar a etapa.', last_stage_of_kind: 'A etapa é a última do seu tipo.',
   last_active_owner: 'Não é possível remover o último proprietário ativo.', opening_not_confirmed: 'A abertura de estoque não foi confirmada.',
   product_archived: 'Produto arquivado.', already_member: 'já pertence à equipe',
+  invalid_gtin: 'deve ter 8, 12, 13 ou 14 dígitos', invalid_catalog_measure: 'deve ser maior que zero e ter até três casas decimais (ex.: 12,5)',
 };
 
 /** Mensagem humana a partir do erro estável do contrato. */
