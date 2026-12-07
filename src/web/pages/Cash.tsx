@@ -1,5 +1,5 @@
 // Venda rápida de balcão, caixa do dia e recebimentos do pedido.
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
@@ -27,8 +27,8 @@ export function QuickSalePage() {
   const [pq, setPq] = useState('');
   const [lines, setLines] = useState<Line[]>([]);
   const [freight, setFreight] = useState('');
-  const [pays, setPays] = useState<Pay[]>([{ method: 'PIX', amount: '', installments: 1, received: true }]);
-  const contacts = useLoad(() => (cq.trim().length >= 2 ? api.page<Contact>(`/api/v1/contacts?q=${encodeURIComponent(cq)}&limit=8`).then((r) => r.data) : Promise.resolve([])), [cq]);
+  const [pays, setPays] = useState<Pay[]>([{ method: 'PIX', amount: '', installments: 1, received: false }]);
+  const contacts = useLoad(() => (cq.trim().length >= 2 ? api.page<Contact>(`/api/v1/contacts?q=${encodeURIComponent(cq)}&limit=8&role=CUSTOMER`).then((r) => r.data) : Promise.resolve([])), [cq]);
   const productQuery = pq.trim();
   const products = useLoad(async () => {
     if (productQuery.length < 2) return null;
@@ -40,9 +40,14 @@ export function QuickSalePage() {
   const productResults = !products.loading && products.data?.query === productQuery ? products.data : null;
 
   const total = useMemo(() => lines.reduce((a, l) => a + BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity) - BigInt(toCents(l.discount)), 0n) + BigInt(toCents(freight)), [lines, freight]);
-  const paid = sum(pays.map((p) => toCents(p.amount)));
+  const paymentLines = pays.length === 1 ? [{ ...pays[0], amount: centsToInput(total.toString()) }] : pays;
+  const paid = sum(paymentLines.map((p) => toCents(p.amount)));
   const missing = total - paid;
-  useEffect(() => { if (pays.length === 1 && !pays[0].amount && total > 0n) setPays([{ ...pays[0], amount: formatCents(total.toString()).replace('R$ ', '').trim() }]); }, [total]); // eslint-disable-line
+  const invalidCart = parseMoneyInput(freight) === undefined || lines.some((l) =>
+    !Number.isSafeInteger(l.quantity) || l.quantity < 1 || l.quantity > Math.min(50, l.product.counts.available ?? 0)
+    || parseMoneyInput(l.discount) === undefined || BigInt(toCents(l.discount)) > BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity));
+  const invalidPayment = paymentLines.some((p) => BigInt(toCents(p.amount)) <= 0n
+    || (p.method === 'CREDIT' && (!Number.isInteger(p.installments) || p.installments < 1 || p.installments > 24)));
 
   async function createContact() {
     if (!newC) return;
@@ -50,12 +55,12 @@ export function QuickSalePage() {
     if (r) { setContact({ id: r.id, name: newC.name, mobile_phone: newC.phone }); setNewC(null); }
   }
   async function finish() {
-    if (!contact || !policy.data) return;
+    if (!contact || !policy.data || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy) return;
     const body = { contact_id: contact.id, items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, ...(toCents(l.discount) !== '0' ? { discount_cents: toCents(l.discount) } : {}) })),
       ...(toCents(freight) !== '0' ? { freight_cents: toCents(freight) } : {}),
-      payments: pays.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
+      payments: paymentLines.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
     const r = await cmd.run<{ id: string; display_number: number }>('POST', '/api/v1/quick-sales', body, { success: 'Venda registrada.' });
-    if (r) nav(`/app/vendas/${r.id}/cupom?auto=1`);
+    if (r) nav(`/app/vendas/${r.id}`);
   }
 
   return (
@@ -68,8 +73,9 @@ export function QuickSalePage() {
             : 'Peça a um proprietário para configurar as regras da loja antes de confirmar vendas.'}
         </div>
       )}
-      <div className="grid-2">
-        <section className="card">
+      <div className="pdv-layout">
+      <div className="pdv-cart">
+        <section className="card pdv-client">
           <div className="card-head"><h2>Cliente</h2></div>
           {contact ? (
             <div className="unit-row"><strong style={{ flex: 1 }}>{contact.name} <span className="subtle">{formatPhone(contact.mobile_phone)}</span></strong>
@@ -81,60 +87,74 @@ export function QuickSalePage() {
               <div className="form-actions"><button className="btn" onClick={() => setNewC(null)}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy} onClick={() => void createContact()}>Cadastrar</button></div>
             </div>
           ) : (<>
-            <Field label="Buscar por nome ou celular">{(p) => <input {...p} className="input" autoFocus value={cq} onChange={(e) => setCq(e.target.value)} />}</Field>
-            <ul className="timeline" style={{ marginTop: 8 }}>{contacts.data?.map((c) => (
-              <li key={c.id}><span className="dot" /><button className="btn btn-ghost btn-sm" onClick={() => setContact(c)}>{c.name} <span className="subtle">{formatPhone(c.mobile_phone)}</span></button></li>))}</ul>
+            <Field label="Buscar por nome ou celular">{(p) => <input {...p} className="input" type="search" value={cq} onChange={(e) => setCq(e.target.value)} />}</Field>
+            <ul className="lead-options">{!contacts.loading && cq.trim().length >= 2 && contacts.data?.map((c) => (
+              <li key={c.id}><button className="btn" onClick={() => setContact(c)}><span>{c.name}</span><small>{formatPhone(c.mobile_phone)}</small></button></li>))}</ul>
+            {contacts.error && <ErrorBox error={contacts.error} onRetry={contacts.reload} />}
             <button className="btn btn-sm" onClick={() => setNewC({ name: cq, phone: '' })}>+ Cliente novo</button>
           </>)}
         </section>
         <section className="card">
           <div className="card-head"><h2>Produtos</h2></div>
-          <Field label="Buscar produto">{(p) => <input {...p} className="input" value={pq} onChange={(e) => setPq(e.target.value)} placeholder="nome, marca ou SKU" />}</Field>
+          <Field label="Buscar produto">{(p) => <input {...p} className="input" value={pq} onChange={(e) => setPq(e.target.value)} type="search" autoFocus placeholder="Nome, SKU ou código de barras" />}</Field>
           {productQuery.length >= 2 && (products.loading ? <Loading rows={1} /> : products.error && <ErrorBox error={products.error} onRetry={products.reload} />)}
           {productResults && !productResults.active.length && !productResults.pending.length && <Empty title="Nenhum produto encontrado." />}
           {productResults?.pending.map((p) => <div className="unit-row" key={p.id}>
             <div style={{ flex: 1 }}><strong>{p.name}</strong><div className="subtle">Estoque a conferir</div></div>
             {can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}>Conferir estoque</Link>}
           </div>)}
-          {productResults && productResults.active.length > 0 && <ul className="timeline" style={{ marginTop: 8 }}>{productResults.active.map((p) => (
-            <li key={p.id}><span className="dot" /><button className="btn btn-ghost btn-sm" disabled={!p.sale_price_cents || !p.counts.available}
-              onClick={() => { setLines([...lines.filter((l) => l.product.id !== p.id), { product: p, quantity: 1, discount: '' }]); setPq(''); }}>
-              {p.name} <span className="subtle">{!p.sale_price_cents ? 'Sem preço' : `${formatCents(p.sale_price_cents)} · ${p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disp.`}`}</span></button></li>))}</ul>}
+          {productResults && productResults.active.length > 0 && <ul className="lead-options">{productResults.active.map((p) => (
+            <li key={p.id}><button className="btn" disabled={!p.sale_price_cents || !p.counts.available}
+              onClick={() => {
+                setLines((current) => current.some((l) => l.product.id === p.id)
+                  ? current.map((l) => l.product.id === p.id
+                    ? { ...l, quantity: Math.min(l.quantity + 1, 50, p.counts.available ?? 1) } : l)
+                  : [...current, { product: p, quantity: 1, discount: '' }]);
+                setPq('');
+              }}>
+              <span>{p.name}</span> <small>{!p.sale_price_cents ? 'Sem preço' : `${formatCents(p.sale_price_cents)} · ${p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disp.`}`}</small></button></li>))}</ul>}
         </section>
-      </div>
       <section className="card">
-        <div className="card-head"><h2>Itens</h2><strong>{formatCents(total.toString())}</strong></div>
+        <div className="card-head"><h2>Itens</h2><Status tone="neutral">{lines.length} {lines.length === 1 ? 'produto' : 'produtos'}</Status></div>
         {!lines.length ? <Empty title="Adicione produtos." /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="table">
             <thead><tr><th>Produto</th><th className="num">Preço</th><th>Qtd.</th><th>Desconto (R$)</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
               <tr key={l.product.id}><td>{l.product.name}</td><td className="num">{formatCents(l.product.sale_price_cents)}</td>
-                <td><input className="input" style={{ width: 70 }} type="number" min={1} max={l.product.type === 'BIKE' ? (l.product.counts.available ?? 1) : 50} value={l.quantity}
-                  onChange={(e) => { const n = [...lines]; n[i] = { ...l, quantity: Math.max(1, Number(e.target.value)) }; setLines(n); }} /></td>
-                <td><input className="input" style={{ width: 120 }} inputMode="decimal" value={l.discount} onChange={(e) => { const n = [...lines]; n[i] = { ...l, discount: e.target.value }; setLines(n); }} /></td>
+                <td><input aria-label={`Quantidade de ${l.product.name}`} className="input" style={{ width: 70 }} type="number" min={1} max={Math.min(50, l.product.counts.available ?? 0)} value={l.quantity}
+                  onChange={(e) => { const n = [...lines]; n[i] = { ...l, quantity: Math.max(1, Math.min(51, Math.trunc(Number(e.target.value)) || 1)) }; setLines(n); }} /></td>
+                <td><input aria-label={`Desconto de ${l.product.name}`} className="input" style={{ width: 120 }} inputMode="decimal" value={l.discount} onChange={(e) => { const n = [...lines]; n[i] = { ...l, discount: e.target.value }; setLines(n); }} /></td>
                 <td><button className="btn btn-ghost btn-sm" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remover</button></td></tr>))}</tbody>
           </table></div>)}
-        <div style={{ maxWidth: 200, marginTop: 12 }}><Field label="Frete (R$)" optional>{(p) => <input {...p} className="input" inputMode="decimal" value={freight} onChange={(e) => setFreight(e.target.value)} />}</Field></div>
+        <details className="more"><summary>Frete</summary><Field label="Frete (R$)" optional>{(p) => <input {...p} className="input" inputMode="decimal" value={freight} onChange={(e) => setFreight(e.target.value)} />}</Field></details>
       </section>
-      <section className="card">
+      </div>
+      <section className="card pdv-checkout">
         <div className="card-head"><h2>Pagamento</h2>
           {missing !== 0n && lines.length > 0 && <Status tone={missing > 0n ? 'warn' : 'danger'}>{missing > 0n ? `Falta ${formatCents(missing.toString())}` : `Passou ${formatCents((-missing).toString())}`}</Status>}</div>
-        {pays.map((p, i) => (
-          <div className="form-grid" key={i} style={{ marginBottom: 8 }}>
+        <div className="pdv-total"><span>Total da venda</span><strong>{formatCents(total.toString())}</strong></div>
+        {invalidCart && <p className="error" role="status">Confira estoque, quantidade, desconto e frete.</p>}
+        {!contact && <p className="subtle">Selecione o cliente para confirmar.</p>}
+        {lines.length > 0 && paymentLines.map((p, i) => (
+          <div className="pdv-payment" key={i}>
             <Field label="Forma">{(x) => <Select {...x} className="input" value={p.method} onChange={(e) => { const n = [...pays]; n[i] = { ...p, method: e.target.value }; setPays(n); }}>
               {['PIX', 'CASH', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO'].map((m) => <option key={m} value={m}>{METHODS[m]}</option>)}</Select>}</Field>
-            <Field label="Valor (R$)">{(x) => <input {...x} className="input" inputMode="decimal" value={p.amount} onChange={(e) => { const n = [...pays]; n[i] = { ...p, amount: e.target.value }; setPays(n); }} />}</Field>
+            <Field label="Valor (R$)">{(x) => <input {...x} className="input" readOnly={pays.length === 1} inputMode="decimal" value={p.amount} onChange={(e) => { const n = [...pays]; n[i] = { ...p, amount: e.target.value }; setPays(n); }} />}</Field>
             {p.method === 'CREDIT' && <Field label="Parcelas">{(x) => <input {...x} className="input" type="number" min={1} max={24} value={p.installments} onChange={(e) => { const n = [...pays]; n[i] = { ...p, installments: Number(e.target.value) }; setPays(n); }} />}</Field>}
-            <label style={{ display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'end' }}><input type="checkbox" checked={p.received} onChange={(e) => { const n = [...pays]; n[i] = { ...p, received: e.target.checked }; setPays(n); }} /> Recebido agora</label>
+            <label style={{ display: 'flex', gap: 8, alignItems: 'center', alignSelf: 'end' }}><input type="checkbox" checked={p.received} onChange={(e) => { const n = [...pays]; n[i] = { ...p, received: e.target.checked }; setPays(n); }} /> Recebido no caixa da loja</label>
             {pays.length > 1 && <button className="btn btn-ghost btn-sm" style={{ alignSelf: 'end' }} onClick={() => setPays(pays.filter((_, j) => j !== i))}>Remover</button>}
           </div>))}
-        <button className="btn btn-sm" onClick={() => setPays([...pays, { method: 'CASH', amount: missing > 0n ? formatCents(missing.toString()).replace('R$ ', '').trim() : '', installments: 1, received: true }])}>+ Outra forma</button>
+        {lines.length > 0 && pays.length < 6 && <button className="btn btn-sm" onClick={() => setPays([...paymentLines, {
+          method: 'CASH', amount: missing > 0n ? centsToInput(missing.toString()) : '', installments: 1, received: false,
+        }])}>Dividir pagamento</button>}
+        {lines.length > 0 && !paymentLines.some((p) => p.received) && <p className="subtle">Depois de confirmar, registre no pedido o que já foi recebido fora do caixa.</p>}
         <div className="form-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" disabled={!policy.data || !contact || !lines.length || missing !== 0n || cmd.busy} onClick={() => void finish()}>
+          <button className="btn btn-primary" disabled={!policy.data || !contact || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy} onClick={() => void finish()}>
             {cmd.busy ? 'Registrando…' : `Confirmar venda de ${formatCents(total.toString())}`}</button>
         </div>
         {cmd.error != null && <div className="alert alert-danger" role="alert" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
       </section>
+      </div>
     </>
   );
 }
