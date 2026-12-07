@@ -7,11 +7,21 @@ test('lead sem CPF vira oportunidade e muda de etapa pelo menu acessível', asyn
   const name = `Lead E2E ${uniq()}`;
   await page.goto('/app/pipeline');
   await page.getByRole('button', { name: 'Novo lead' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Novo contato' });
+  const dlg = page.getByRole('dialog', { name: 'Novo lead' });
   await dlg.getByLabel('Nome').fill(name);
   await dlg.getByLabel('Celular').fill(mobile());
-  await dlg.getByRole('button', { name: 'Salvar contato' }).click();
+  await dlg.getByLabel(/E-mail/).fill(`${uniq()}@example.test`);
+  await dlg.getByLabel('Origem do atendimento').click();
+  await page.getByRole('option', { name: 'Indicação', exact: true }).click();
+  await dlg.getByLabel(/Valor estimado/).fill('2.490,00');
+  await dlg.getByLabel(/Previsão de compra/).fill('2027-01-15');
+  await dlg.getByLabel(/Próximo contato/).fill('2027-01-08T10:30');
+  await dlg.getByLabel(/Resumo do atendimento/).fill('Quer testar uma bike urbana.');
+  await dlg.getByRole('button', { name: 'Salvar lead' }).click();
   await expect(page.getByRole('dialog', { name })).toBeVisible();
+  await expect(page.getByRole('dialog', { name }).getByText('Origem: Indicação')).toBeVisible();
+  await expect(page.getByRole('dialog', { name }).getByText('Quer testar uma bike urbana.')).toBeVisible();
+  await expect(page.getByRole('dialog', { name }).getByText('Retornar ao cliente')).toBeVisible();
   await page.getByRole('dialog', { name }).getByRole('button', { name: 'Fechar' }).click();
 
   const novo = page.getByRole('region', { name: 'Novo' });
@@ -57,10 +67,10 @@ test('arraste por teclado reordena dentro da etapa e persiste', async ({ page })
   for (const n of [a, b]) {
     await page.goto('/app/pipeline');
     await page.getByRole('button', { name: 'Novo lead' }).click();
-    const dlg = page.getByRole('dialog', { name: 'Novo contato' });
+    const dlg = page.getByRole('dialog', { name: 'Novo lead' });
     await dlg.getByLabel('Nome').fill(n);
     await dlg.getByLabel('Celular').fill(mobile());
-    await dlg.getByRole('button', { name: 'Salvar contato' }).click();
+    await dlg.getByRole('button', { name: 'Salvar lead' }).click();
     await page.getByRole('dialog', { name: n }).getByRole('button', { name: 'Fechar' }).click();
   }
   const col = page.getByRole('region', { name: 'Novo' });

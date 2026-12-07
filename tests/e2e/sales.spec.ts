@@ -56,10 +56,10 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   const lead = `Comprador ${uniq()}`;
   await page.goto('/app/pipeline');
   await page.getByRole('button', { name: 'Novo lead' }).click();
-  const dlg = page.getByRole('dialog', { name: 'Novo contato' });
+  const dlg = page.getByRole('dialog', { name: 'Novo lead' });
   await dlg.getByLabel('Nome').fill(lead);
   await dlg.getByLabel('Celular').fill(mobile());
-  await dlg.getByRole('button', { name: 'Salvar contato' }).click();
+  await dlg.getByRole('button', { name: 'Salvar lead' }).click();
   await page.getByRole('dialog', { name: lead }).getByRole('link', { name: 'Criar proposta' }).click();
 
   await page.getByLabel('Adicionar produto').fill(bike);

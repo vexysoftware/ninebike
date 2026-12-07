@@ -153,6 +153,8 @@ Notação: `UUID`, `MoneyCents`, `Date`, `Instant`, `PositiveInt`, `NonNegativeI
 
 ### Cadastro, pipeline e catálogo
 
+`POST /api/v1/leads` recebe `contact` (mesmos campos de criação de contato) ou `contact_id`, além de `interest_product_id`, `expected_value_cents`, `expected_purchase_date`, `source`, `note` e `next_contact_at` opcionais. Salva contato, oportunidade, anotação e tarefa de retorno na mesma transação. Um possível cadastro duplicado no escopo do usuário exige escolher o cliente existente. Origens registradas manualmente são `manual`, `store`, `phone`, `whatsapp_manual`, `instagram`, `referral` e `other`. A atribuição de atendimentos da Karen usa os eventos da integração WhatsApp.
+
 ```text
 ContactCreate = {name: string, mobile_phone: string,
                  cpf?: string|null, email?: string|null, notes?: string|null,

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   DndContext, DragOverlay, KeyboardSensor, PointerSensor, TouchSensor, closestCenter, pointerWithin, rectIntersection, useDroppable,
@@ -12,7 +12,8 @@ import {
   Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
   parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
-import { ContactCreateDialog, KIND, type Contact } from './Contacts';
+import { KIND } from './Contacts';
+import { LeadLookup, LEAD_SOURCES, manualSources } from './LeadFields';
 
 type Card = {
   id: string; contact_id: string; contact_name: string; mobile_phone: string | null; stage_id: string; position: number; owner_id: string;
@@ -107,7 +108,7 @@ export function PipelinePage() {
 
       <LossDialog move={lossFor} onCancel={() => { setLossFor(null); }} onConfirm={(reason) => { const m = lossFor!; setLossFor(null); void commit(m, reason); }} />
       <MoveToDialog card={moveMenu} stages={stages} onClose={() => setMoveMenu(null)} onMove={(m) => { setMoveMenu(null); requestMove(m); }} />
-      <NewLeadFlow open={newLead} onClose={() => setNewLead(false)} onCreated={(id) => { setNewLead(false); board.reload(); setParams({ abrir: id }); }} />
+      {newLead && <NewLeadFlow onClose={() => setNewLead(false)} onCreated={(id) => { setNewLead(false); board.reload(); setParams({ abrir: id }); }} />}
       {openId && <OpportunityDialog id={openId} onClose={() => { setParams({}); board.reload(); }} owners={users.data?.users ?? []} />}
     </>
   );
@@ -312,41 +313,73 @@ function LossDialog({ move, onCancel, onConfirm }: { move: Move | null; onCancel
   );
 }
 
-function NewLeadFlow({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (oppId: string) => void }) {
-  const [mode, setMode] = useState<'pick' | 'new'>('new');
-  const [q, setQ] = useState('');
-  const [results, setResults] = useState<Contact[]>([]);
+const fromLocalReturn = (value: string) => new Date(`${value}:00-03:00`).toISOString().replace('.000Z', 'Z');
+
+function LeadSourceField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return <Field label="Origem do atendimento">{(props) => <Select {...props} className="input" value={value} onChange={(e) => onChange(e.target.value)}>
+    {manualSources.map((source) => <option key={source} value={source}>{LEAD_SOURCES[source]}</option>)}
+  </Select>}</Field>;
+}
+
+function NewLeadFlow({ onClose, onCreated }: { onClose: () => void; onCreated: (oppId: string) => void }) {
+  const [existing, setExisting] = useState(false);
+  const [client, setClient] = useState<{ id: string; name: string } | null>(null);
+  const [product, setProduct] = useState<{ id: string; name: string } | null>(null);
+  const [f, setF] = useState({ name: '', mobile_phone: '', email: '', cpf: '', source: 'manual', value: '', date: '', next: '', note: '' });
+  const [valueError, setValueError] = useState<string | null>(null);
+  const formId = useId();
   const cmd = useCommand();
-  async function search(e: FormEvent) {
+  const set = (key: keyof typeof f, value: string) => setF((prev) => ({ ...prev, [key]: value }));
+  const fieldError = (key: string) => fieldOf(cmd.error) === key ? describeError(cmd.error) : null;
+  async function submit(e: FormEvent) {
     e.preventDefault();
-    setResults((await api.page<Contact>(`/api/v1/contacts?limit=10&role=CUSTOMER&q=${encodeURIComponent(q)}`)).data);
-  }
-  async function createOpp(contactId: string) {
-    const r = await cmd.run<{ id: string }>('POST', '/api/v1/opportunities', { contact_id: contactId }, { success: 'Oportunidade criada.' });
+    const cents = parseMoneyInput(f.value);
+    if (cents === undefined) { setValueError('Informe um valor no formato 12.900,00.'); return; }
+    setValueError(null);
+    if (existing && !client) return;
+    const body = {
+      ...(existing ? { contact_id: client?.id } : { contact: {
+        name: f.name, mobile_phone: f.mobile_phone, ...(f.email.trim() ? { email: f.email } : {}), ...(f.cpf.trim() ? { cpf: f.cpf } : {}),
+      } }),
+      source: f.source, interest_product_id: product?.id ?? null, expected_value_cents: cents,
+      expected_purchase_date: f.date || null, next_contact_at: f.next ? fromLocalReturn(f.next) : null, note: f.note,
+    };
+    const r = await cmd.run<{ id: string }>('POST', '/api/v1/leads', body, { success: 'Lead cadastrado.' });
     if (r) onCreated(r.id);
   }
-  if (mode === 'new') return (
-    <>
-      <ContactCreateDialog open={open} onClose={onClose} onCreated={(id) => void createOpp(id)} />
-      {open && <div style={{ position: 'fixed', bottom: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 60 }}>
-        <button className="btn" onClick={() => setMode('pick')}>Já é cliente? Buscar contato existente</button></div>}
-    </>
-  );
-  return (
-    <Dialog open={open} title="Nova oportunidade para contato existente" onClose={() => { setMode('new'); onClose(); }}>
-      <form onSubmit={search} className="toolbar"><div className="field search"><label htmlFor="sq" className="visually-hidden">Buscar contato</label>
-        <input id="sq" className="input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome ou celular" autoFocus /></div>
-        <button className="btn">Buscar</button></form>
-      <ul className="timeline">{results.map((c) => (
-        <li key={c.id}><span className="dot" /><div className="unit-row"><span style={{ flex: 1 }}>{c.name} <span className="subtle">{formatPhone(c.mobile_phone)}</span></span>
-          <button className="btn btn-sm btn-primary" disabled={cmd.busy} onClick={() => void createOpp(c.id)}>Criar oportunidade</button></div></li>))}</ul>
-      <button className="btn btn-ghost" onClick={() => setMode('new')}>Cadastrar novo contato</button>
-    </Dialog>
-  );
+  return <Dialog open wide title="Novo lead" onClose={onClose} footer={<div className="form-actions">
+    <button type="button" className="btn" onClick={onClose}>Cancelar</button>
+    <button type="submit" form={formId} className="btn btn-primary" disabled={cmd.busy || (existing && !client)}>{cmd.busy ? 'Salvando…' : 'Salvar lead'}</button>
+  </div>}>
+    <form id={formId} onSubmit={submit} className="lead-form">
+      <div className="segmented" role="group" aria-label="Cadastro do cliente">
+        <button type="button" aria-pressed={!existing} onClick={() => setExisting(false)}>Novo cliente</button>
+        <button type="button" aria-pressed={existing} onClick={() => setExisting(true)}>Cliente existente</button>
+      </div>
+      {existing ? <LeadLookup kind="contact" selected={client} onSelect={setClient} /> : <div className="form-grid">
+        <Field label="Nome" error={fieldError('name')}>{(p) => <input {...p} className="input" autoFocus maxLength={200} value={f.name} onChange={(e) => set('name', e.target.value)} />}</Field>
+        <Field label="Celular" error={fieldError('mobile_phone')}>{(p) => <input {...p} className="input" type="tel" maxLength={30} value={f.mobile_phone} onChange={(e) => set('mobile_phone', e.target.value)} />}</Field>
+        <Field label="E-mail" optional error={fieldError('email')}>{(p) => <input {...p} className="input" type="email" maxLength={254} value={f.email} onChange={(e) => set('email', e.target.value)} />}</Field>
+        <Field label="CPF" optional error={fieldError('cpf')}>{(p) => <input {...p} className="input" inputMode="numeric" maxLength={20} value={f.cpf} onChange={(e) => set('cpf', e.target.value)} />}</Field>
+      </div>}
+      <section className="lead-form" aria-label="Dados do atendimento">
+        <h3>Atendimento</h3>
+        <div className="form-grid">
+          <LeadSourceField value={f.source} onChange={(v) => set('source', v)} />
+          <Field label="Valor estimado (R$)" optional error={valueError}>{(p) => <input {...p} className="input" inputMode="decimal" value={f.value} onChange={(e) => set('value', e.target.value)} />}</Field>
+          <Field label="Previsão de compra" optional>{(p) => <input {...p} className="input" type="date" value={f.date} onChange={(e) => set('date', e.target.value)} />}</Field>
+          <Field label="Próximo contato" optional help="Horário de Brasília">{(p) => <input {...p} className="input" type="datetime-local" value={f.next} onChange={(e) => set('next', e.target.value)} />}</Field>
+        </div>
+        <LeadLookup kind="product" selected={product} onSelect={setProduct} />
+        <Field label="Resumo do atendimento" optional>{(p) => <textarea {...p} className="input" rows={3} maxLength={5000} value={f.note} onChange={(e) => set('note', e.target.value)} />}</Field>
+      </section>
+      {cmd.error != null && !['name', 'mobile_phone', 'email', 'cpf'].includes(fieldOf(cmd.error) ?? '') && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+    </form>
+  </Dialog>;
 }
 
 type OppDetail = Card & {
-  stage: { id: string; name: string; kind: string }; interest_product_id: string | null;
+  stage: { id: string; name: string; kind: string }; interest_product_id: string | null; interest_product_name?: string | null;
   activities: Array<{ id: string; kind: string; body: string; due_at: string | null; completed_at: string | null; author_name: string; created_at: string }>;
   history: Array<{ action: string; occurred_at: string; actor_name: string | null; details: Record<string, unknown> }>;
 };
@@ -354,13 +387,20 @@ type OppDetail = Card & {
 function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () => void; owners: Array<{ id: string; name: string; active: boolean }> }) {
   const o = useLoad(() => api.get<OppDetail>(`/api/v1/opportunities/${id}`), [id]);
   const { session } = useSession();
-  const [f, setF] = useState({ title: '', value: '', date: '', owner_id: '' });
+  const [f, setF] = useState({ title: '', value: '', date: '', owner_id: '', source: '' });
+  const [product, setProduct] = useState<{ id: string; name: string } | null>(null);
   const [act, setAct] = useState({ kind: 'NOTE', body: '', due: '' });
   const [valErr, setValErr] = useState<string | null>(null);
   const save = useCommand();
   const add = useCommand();
   const done = useCommand();
-  useEffect(() => { if (o.data) setF({ title: o.data.title, value: centsToInput(o.data.expected_value_cents), date: o.data.expected_purchase_date ?? '', owner_id: o.data.owner_id }); }, [o.data]);
+  useEffect(() => {
+    if (!o.data) return;
+    const item = o.data;
+    setF({ title: item.title, value: centsToInput(item.expected_value_cents), date: item.expected_purchase_date ?? '', owner_id: item.owner_id,
+      source: item.source });
+    setProduct(item.interest_product_id ? { id: item.interest_product_id, name: item.interest_product_name ?? 'Produto do catálogo' } : null);
+  }, [o.data]);
   const d = o.data;
   async function submit(e: FormEvent) {
     e.preventDefault();
@@ -372,6 +412,8 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
     if (f.title !== d.title) body.title = f.title;
     if (cents !== d.expected_value_cents) body.expected_value_cents = cents;
     if ((f.date || null) !== d.expected_purchase_date) body.expected_purchase_date = f.date || null;
+    if (f.source !== d.source && manualSources.includes(f.source)) body.source = f.source;
+    if ((product?.id ?? null) !== d.interest_product_id) body.interest_product_id = product?.id ?? null;
     if (session?.profile === 'OWNER' && f.owner_id !== d.owner_id) body.owner_id = f.owner_id;
     if (Object.keys(body).length > 1 && (await save.run('PATCH', `/api/v1/opportunities/${d.id}`, body, { success: 'Oportunidade salva.' }))) o.reload();
   }
@@ -390,7 +432,7 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
             <Status tone={d.stage.kind === 'WON' ? 'ok' : d.stage.kind === 'LOST' ? 'danger' : 'info'}>{d.stage.name}</Status>
             <Link to={`/app/contatos/${d.contact_id}`}>{d.contact_name}</Link>
             {d.mobile_phone && <a className="btn btn-sm" href={waLink(d.mobile_phone)} target="_blank" rel="noreferrer"><Icon name="phone" /> {formatPhone(d.mobile_phone)}</a>}
-            <span className="subtle">Origem: {d.source === 'landing' ? 'Site' : 'Cadastro manual'}</span>
+            <span className="subtle">Origem: {LEAD_SOURCES[d.source] ?? 'Integração'}</span>
             <Link className="btn btn-sm btn-primary" to={`/app/propostas/nova?contato=${d.contact_id}&oportunidade=${d.id}`}>Criar proposta</Link>
           </div>
           {d.lost_reason && <div className="alert alert-danger"><strong>Motivo da perda</strong>{d.lost_reason}</div>}
@@ -400,9 +442,12 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
               <Field label="Valor potencial" optional help="Não é faturamento." error={valErr ?? (fieldOf(save.error) === 'expected_value_cents' ? describeError(save.error) : null)}>
                 {(p) => <input {...p} className="input" inputMode="decimal" placeholder="12.900,00" value={f.value} onChange={(e) => setF({ ...f, value: e.target.value })} />}</Field>
               <Field label="Previsão de compra" optional>{(p) => <input {...p} type="date" className="input" value={f.date} onChange={(e) => setF({ ...f, date: e.target.value })} />}</Field>
+              {manualSources.includes(f.source) && <LeadSourceField value={f.source} onChange={(source) => setF({ ...f, source })} />}
               {session?.profile === 'OWNER' && <Field label="Responsável">{(p) => <Select {...p} className="input" value={f.owner_id} onChange={(e) => setF({ ...f, owner_id: e.target.value })}>
                 {owners.filter((u) => u.active || u.id === d.owner_id).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}</Select>}</Field>}
             </div>
+            <LeadLookup kind="product" selected={product} onSelect={setProduct} />
+            {save.error != null && <div className="alert alert-danger" role="alert">{describeError(save.error)}</div>}
             <div className="form-actions"><button className="btn btn-primary" disabled={save.busy}>Salvar oportunidade</button></div>
           </form>
           <div className="grid-2">

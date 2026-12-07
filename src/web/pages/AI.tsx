@@ -135,7 +135,7 @@ function SignalList({ from, to }: { from: string; to: string }) {
   const [editing, setEditing] = useState<SignalDetails | null>(null);
   if (signals.loading) return <Loading />;
   if (signals.error) return <ErrorBox error={signals.error} onRetry={signals.reload} />;
-  if (!signals.data?.length) return <Empty title="Nenhum atendimento registrado neste período." />;
+  if (!signals.data?.length) return <Empty title="Nenhum interesse de compra ou visita registrado neste período." />;
   return <>
     <section className="table-wrap"><table className="table">
       <thead><tr><th>Contato</th><th>Atendimento</th><th>Produto</th><th /></tr></thead>
@@ -159,7 +159,7 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
   return <>
     <section className="card">
       <div className="card-head"><h2>Clientes atendidos pelo WhatsApp</h2></div>
-      {!contacts.length ? <Empty title="Nenhum cliente cadastrado com atendimento neste período." /> : (
+      {!contacts.length ? <Empty title="Nenhum cliente cadastrado com atendimento neste período.">Os resultados aparecem quando o celular do atendimento consta no cadastro do cliente.</Empty> : (
         <div className="table-wrap" style={{ border: 0 }}><table className="table">
           <thead><tr><th>Cliente</th><th>Atendimento</th><th>Produto de interesse</th><th>Visita prevista</th></tr></thead>
           <tbody>{contacts.map((c) => (
@@ -190,7 +190,7 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
 }
 
 export function AIResultsPage() {
-  const [view, setView] = useState<'sales' | 'signals' | 'commission'>('sales');
+  const [view, setView] = useState<'sales' | 'signals' | 'commission'>('signals');
   const [from, setFrom] = useState(monthPeriod().from);
   const [to, setTo] = useState(monthPeriod().to);
   const rep = useLoad(() => view === 'commission' ? api.get<Report>(`/api/v1/reports/ai?from=${from}&to=${to}`) : Promise.resolve(null), [from, to, view]);
@@ -205,9 +205,9 @@ export function AIResultsPage() {
   };
   return (
     <>
-      <PageHead title="Resultados do WhatsApp" />
+      <PageHead title="Resultados do WhatsApp" subtitle="Interesses de compra e visita registrados pela Karen. As vendas aparecem aqui depois que a equipe confirma o pedido na loja." />
       <div className="filters">
-        <Segmented label="Resultados do WhatsApp" value={view} onChange={setView} options={[['sales', 'Vendas e clientes'], ['signals', 'Atendimentos'], ['commission', 'Comissões e cobranças']] as const} />
+        <Segmented label="Resultados do WhatsApp" value={view} onChange={setView} options={[['signals', 'Atendimentos'], ['sales', 'Vendas e clientes'], ['commission', 'Comissões e cobranças']] as const} />
         <div className="grow" />
         <PeriodFilter value={{ from, to }} onChange={(p) => { setFrom(p.from); setTo(p.to); }} />
       </div>
