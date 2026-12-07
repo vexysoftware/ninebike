@@ -4,6 +4,7 @@ import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
+import { KarenCard } from './KarenCard';
 
 const ADDRESS_FIELDS = [
   ['postal_code', 'CEP', 9], ['street', 'Logradouro', 200], ['number', 'Número', 20],
@@ -165,6 +166,7 @@ export function ContactDetailPage() {
           )}
         </section>
       </div>
+      <KarenCard contactId={d.id} />
       {editing && <ContactEditDialog open contact={d} isOwner={session?.profile === 'OWNER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
     </>
   );
