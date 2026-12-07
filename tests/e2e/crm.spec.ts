@@ -51,6 +51,7 @@ test('cadastro: CPF inválido mostra erro no campo; observação opcional', asyn
 });
 
 test('arraste por teclado reordena dentro da etapa e persiste', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'dono@ninebike.local');
   const a = `Ordem ${uniq()}`; const b = `Ordem ${uniq()}`;
   for (const n of [a, b]) {
@@ -67,17 +68,18 @@ test('arraste por teclado reordena dentro da etapa e persiste', async ({ page })
   expect(await titles()).toEqual([a, b]);
   await page.waitForLoadState('networkidle');
   const handle = col.getByRole('button', { name: `Arrastar ${b}` });
+  await handle.scrollIntoViewIfNeeded();
   await handle.focus();
   await expect(handle).toBeFocused();
-  await page.waitForTimeout(300);
-  // O sensor de teclado do dnd-kit anima entre passos; aguardar o anúncio de cada etapa.
+  const announcement = page.locator('[id^=DndLiveRegion]');
   await page.keyboard.press('Space');
-  await expect(page.locator('[id^=DndLiveRegion]')).toContainText(/Movendo|Sobre/);
+  await expect(announcement).toContainText(`Sobre ${b}`);
   await page.keyboard.press('ArrowUp');
-  await page.waitForTimeout(250);
+  await expect(announcement).toContainText(`Sobre ${a}`);
+  const saved = page.waitForResponse((r) => r.url().endsWith('/moves') && r.request().method() === 'POST');
   await page.keyboard.press('Space');
+  expect((await saved).ok()).toBe(true);
   await expect.poll(titles).toEqual([b, a]);
-  await page.waitForResponse((r) => r.url().includes('/pipeline-stages') && r.request().method() === 'GET');
   await page.reload();
   await expect.poll(titles).toEqual([b, a]);
 });
