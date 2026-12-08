@@ -4,12 +4,19 @@ import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
+import { KarenCard } from './KarenCard';
 
 const ADDRESS_FIELDS = [
   ['postal_code', 'CEP', 9], ['street', 'Logradouro', 200], ['number', 'Número', 20],
   ['complement', 'Complemento', 100], ['district', 'Bairro', 100], ['city', 'Cidade', 100], ['state', 'UF', 2],
 ] as const;
 type Address = Partial<Record<(typeof ADDRESS_FIELDS)[number][0], string>>;
+const TAXPAYER_LABEL = { '1': 'Contribuinte', '2': 'Contribuinte isento', '9': 'Não contribuinte' };
+const TAX_REGIME_LABEL = { '1': 'Simples Nacional', '2': 'Simples Nacional – excesso de sublimite', '3': 'Regime normal', '4': 'MEI' };
+type TaxDetails = {
+  state_registration?: string; state_registration_exempt?: boolean; invoice_email?: string;
+  taxpayer_code?: keyof typeof TAXPAYER_LABEL; tax_regime_code?: keyof typeof TAX_REGIME_LABEL;
+};
 const CONTACT_ROLE_LABEL: Record<string, string> = {
   CUSTOMER: 'Cliente', SUPPLIER: 'Fornecedor', SALESPERSON: 'Vendedor', CARRIER: 'Transportador', OTHER: 'Outro',
 };
@@ -20,6 +27,8 @@ export type Contact = {
   birthday: { day: number; month: number; year: number | null } | null; roles: string[]; version: number; created_at: string;
   migration_pending: boolean;
   address?: Address | null;
+  billing_address?: Address | null;
+  tax_details?: TaxDetails | null;
 };
 type ContactDetail = Contact & {
   opportunities: Array<{ id: string; title: string; stage_name: string; stage_kind: string; updated_at: string }>;
@@ -28,6 +37,10 @@ type ContactDetail = Contact & {
 };
 
 const maskCpf = (c: string | null) => (c ? `•••.${c.slice(3, 6)}.•••-${c.slice(9)}` : '—');
+const formatAddress = (a: Address | null | undefined) => a && [
+  [a.street, a.number].filter(Boolean).join(', '), a.complement, a.district,
+  [a.city, a.state].filter(Boolean).join(' – '), a.postal_code,
+].filter(Boolean).join(' · ');
 
 export function ContactsPage() {
   const [q, setQ] = useState('');
@@ -115,6 +128,7 @@ export function ContactDetailPage() {
   if (c.loading) return <Loading rows={5} />;
   if (c.error || !c.data) return <ErrorBox error={c.error ?? 'Não encontrado'} onRetry={c.reload} />;
   const d = c.data;
+  const tax = d.tax_details;
   async function newOpportunity() {
     const r = await cmd.run<{ id: string }>('POST', '/api/v1/opportunities', { contact_id: d.id }, { success: 'Oportunidade criada em “Novo”.' });
     if (r) nav(`/app/pipeline?abrir=${r.id}`);
@@ -143,11 +157,12 @@ export function ContactDetailPage() {
             <dt>Aniversário</dt><dd>{d.birthday ? `${String(d.birthday.day).padStart(2, '0')}/${String(d.birthday.month).padStart(2, '0')}${d.birthday.year ? `/${d.birthday.year}` : ''}` : '—'}</dd>
             <dt>Responsável</dt><dd>{d.owner_name ?? '—'}</dd>
             <dt>Observação</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.notes ?? '—'}</dd>
-            <dt>Endereço</dt><dd>{d.address ? [
-              [d.address.street, d.address.number].filter(Boolean).join(', '),
-              d.address.complement, d.address.district,
-              [d.address.city, d.address.state].filter(Boolean).join(' – '), d.address.postal_code,
-            ].filter(Boolean).join(' · ') || '—' : '—'}</dd>
+            <dt>Endereço</dt><dd>{formatAddress(d.address) || '—'}</dd>
+            {d.billing_address && <><dt>Endereço de cobrança</dt><dd>{formatAddress(d.billing_address) || '—'}</dd></>}
+            {(tax?.state_registration || tax?.state_registration_exempt) && <><dt>Inscrição estadual</dt><dd>{tax.state_registration_exempt ? 'Isento' : tax.state_registration}</dd></>}
+            {tax?.taxpayer_code && <><dt>Contribuinte de ICMS</dt><dd>{TAXPAYER_LABEL[tax.taxpayer_code]}</dd></>}
+            {tax?.tax_regime_code && <><dt>Regime tributário</dt><dd>{TAX_REGIME_LABEL[tax.tax_regime_code]}</dd></>}
+            {tax?.invoice_email && <><dt>E-mail para notas fiscais</dt><dd>{tax.invoice_email}</dd></>}
           </dl>
         </section>
         <section className="card">
@@ -165,13 +180,33 @@ export function ContactDetailPage() {
           )}
         </section>
       </div>
-      {editing && <ContactEditDialog open contact={d} isOwner={session?.profile === 'OWNER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
+      <KarenCard contactId={d.id} />
+      {editing && <ContactEditDialog open contact={d} canEditFullContact={session?.profile === 'OWNER' || session?.profile === 'MANAGER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
     </>
   );
 }
 export const KIND: Record<string, string> = { NOTE: 'Anotação', CALL: 'Contato registrado', TASK: 'Tarefa' };
 
-export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: { open: boolean; contact: Contact; isOwner: boolean; onClose: () => void; onSaved: () => void }) {
+function AddressFields({ value, onChange, error }: {
+  value: Address; onChange: (value: Address) => void; error: (key: string) => string | null;
+}) {
+  return <div className="form-grid">{ADDRESS_FIELDS.map(([key, label, maxLength]) => (
+    <Field key={key} label={label} optional error={error(key)}>{(p) => (
+      <input {...p} className="input" maxLength={maxLength} value={value[key] ?? ''}
+        onChange={(e) => onChange({ ...value, [key]: key === 'state' ? e.target.value.toUpperCase() : e.target.value })} />
+    )}</Field>
+  ))}</div>;
+}
+
+function cleanedAddress(value: Address | null | undefined) {
+  const entries = ADDRESS_FIELDS.flatMap(([key]) => {
+    const field = value?.[key]?.trim();
+    return field ? [[key, field]] : [];
+  });
+  return entries.length ? Object.fromEntries(entries) : null;
+}
+
+function ContactEditDialog({ open, contact, canEditFullContact, onClose, onSaved }: { open: boolean; contact: Contact; canEditFullContact: boolean; onClose: () => void; onSaved: () => void }) {
   const init = () => ({
     name: contact.name, mobile_phone: formatPhone(contact.mobile_phone).replace('—', ''), cpf: contact.cpf ?? '', email: contact.email ?? '',
     notes: contact.notes ?? '', person_type: contact.person_type ?? '', bday: contact.birthday ? `${contact.birthday.day}/${contact.birthday.month}${contact.birthday.year ? `/${contact.birthday.year}` : ''}` : '',
@@ -179,6 +214,8 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
   });
   const [f, setF] = useState(init);
   const [address, setAddress] = useState<Address>(contact.address ?? {});
+  const [billingAddress, setBillingAddress] = useState<Address>(contact.billing_address ?? {});
+  const [tax, setTax] = useState<TaxDetails>(contact.tax_details ?? {});
   const [bErr, setBErr] = useState<string | null>(null);
   const cmd = useCommand();
   const fe = (k: string) => (fieldOf(cmd.error) === k ? describeError(cmd.error) : null);
@@ -192,10 +229,22 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
     if (changed('mobile_phone')) body.mobile_phone = f.mobile_phone.trim() || null;
     for (const k of ['cpf', 'email', 'notes'] as const) if (changed(k)) body[k] = f[k].trim() || null;
     if (changed('person_type')) body.person_type = f.person_type || null;
-    if (isOwner) for (const k of ['cnpj', 'trade_name', 'phone'] as const) if (changed(k)) body[k] = f[k].trim() || null;
-    if (isOwner && ADDRESS_FIELDS.some(([k]) => (address[k] ?? '') !== (contact.address?.[k] ?? ''))) {
-      const entries = ADDRESS_FIELDS.map(([k]) => [k, address[k]?.trim() ?? '']).filter(([, value]) => value);
-      body.address = entries.length ? Object.fromEntries(entries) : null;
+    if (canEditFullContact) {
+      for (const k of ['cnpj', 'trade_name', 'phone'] as const) if (changed(k)) body[k] = f[k].trim() || null;
+      for (const [key, value] of [['address', address], ['billing_address', billingAddress]] as const) {
+        const cleaned = cleanedAddress(value);
+        if (JSON.stringify(cleaned) !== JSON.stringify(cleanedAddress(contact[key]))) body[key] = cleaned;
+      }
+      const cleanedTax = {
+        state_registration: tax.state_registration_exempt ? undefined : tax.state_registration?.trim() || undefined,
+        state_registration_exempt: tax.state_registration_exempt || undefined,
+        taxpayer_code: tax.taxpayer_code, tax_regime_code: tax.tax_regime_code,
+        invoice_email: tax.invoice_email?.trim() || undefined,
+      };
+      if (Object.keys(cleanedTax).some((key) => {
+        const k = key as keyof TaxDetails;
+        return (cleanedTax[k] || undefined) !== (contact.tax_details?.[k] || undefined);
+      })) body.tax_details = Object.values(cleanedTax).some(Boolean) ? cleanedTax : null;
     }
     if (changed('bday')) {
       if (!f.bday.trim()) body.birthday = null;
@@ -222,23 +271,52 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
           </Field>
           <Field label="CPF" optional error={fe('cpf')}>{(p) => <input {...p} className="input" inputMode="numeric" value={f.cpf} onChange={(e) => setF({ ...f, cpf: e.target.value })} />}</Field>
           <Field label="Aniversário" optional help="dia/mês, ano se souber" error={bErr ?? fe('birthday')}>{(p) => <input {...p} className="input" placeholder="25/12" value={f.bday} onChange={(e) => setF({ ...f, bday: e.target.value })} />}</Field>
-          {isOwner && <>
+          {canEditFullContact && <>
             <Field label="CNPJ" optional error={fe('cnpj')}>{(p) => <input {...p} className="input" inputMode="numeric" value={f.cnpj} onChange={(e) => setF({ ...f, cnpj: e.target.value })} />}</Field>
             <Field label="Nome fantasia" optional>{(p) => <input {...p} className="input" value={f.trade_name} onChange={(e) => setF({ ...f, trade_name: e.target.value })} />}</Field>
             <Field label="Telefone fixo" optional>{(p) => <input {...p} className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />}</Field>
           </>}
         </div>
-        {isOwner && <details className="more">
-          <summary>Endereço</summary>
-          <div className="form-grid">
-            {ADDRESS_FIELDS.map(([key, label, maxLength]) => (
-              <Field key={key} label={label} optional error={fe(`address.${key}`)}>{(p) =>
-                <input {...p} className="input" maxLength={maxLength}
-                  value={address[key] ?? ''} onChange={(e) => setAddress({ ...address, [key]: key === 'state' ? e.target.value.toUpperCase() : e.target.value })} />
-              }</Field>
-            ))}
-          </div>
-        </details>}
+        {canEditFullContact && <>
+          <details className="more">
+            <summary>Endereço</summary>
+            <AddressFields value={address} onChange={setAddress} error={(key) => fe(`address.${key}`)} />
+          </details>
+          <details className="more">
+            <summary>Endereço de cobrança</summary>
+            <p className="subtle">Preencha quando a cobrança usar outro endereço.</p>
+            <AddressFields value={billingAddress} onChange={setBillingAddress} error={(key) => fe(`billing_address.${key}`)} />
+          </details>
+          <details className="more">
+            <summary>Dados fiscais</summary>
+            <div className="form-grid">
+              <Field label="Inscrição estadual" optional error={fe('tax_details.state_registration')}>{(p) => (
+                <input {...p} className="input" maxLength={30} disabled={tax.state_registration_exempt} value={tax.state_registration_exempt ? '' : tax.state_registration ?? ''}
+                  onChange={(e) => setTax({ ...tax, state_registration: e.target.value })} />
+              )}</Field>
+              <label className="check"><input type="checkbox" checked={tax.state_registration_exempt ?? false}
+                onChange={(e) => setTax({ ...tax, state_registration_exempt: e.target.checked })} /> Isento de inscrição estadual</label>
+              <Field label="Contribuinte de ICMS" optional error={fe('tax_details.taxpayer_code')}>{(p) => (
+                <Select {...p} className="input" value={tax.taxpayer_code ?? ''}
+                  onChange={(e) => setTax({ ...tax, taxpayer_code: (e.target.value || undefined) as TaxDetails['taxpayer_code'] })}>
+                  <option value="">Não informado</option>
+                  {Object.entries(TAXPAYER_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </Select>
+              )}</Field>
+              <Field label="Regime tributário" optional error={fe('tax_details.tax_regime_code')}>{(p) => (
+                <Select {...p} className="input" value={tax.tax_regime_code ?? ''}
+                  onChange={(e) => setTax({ ...tax, tax_regime_code: (e.target.value || undefined) as TaxDetails['tax_regime_code'] })}>
+                  <option value="">Não informado</option>
+                  {Object.entries(TAX_REGIME_LABEL).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </Select>
+              )}</Field>
+              <Field label="E-mail para notas fiscais" optional error={fe('tax_details.invoice_email')}>{(p) => (
+                <input {...p} className="input" type="email" maxLength={254} value={tax.invoice_email ?? ''}
+                  onChange={(e) => setTax({ ...tax, invoice_email: e.target.value })} />
+              )}</Field>
+            </div>
+          </details>
+        </>}
         <Field label="Observação" optional>{(p) => <textarea {...p} className="input" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />}</Field>
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" disabled={cmd.busy}>Salvar alterações</button></div>

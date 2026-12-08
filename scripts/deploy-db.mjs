@@ -1,4 +1,4 @@
-// Executado no build da Vercel: aplica as migrations no Supabase, ativa o papel do backend e prepara o 1º dono.
+// No build de produção da Vercel: aplica as migrations, ativa o papel do backend e prepara o 1º dono.
 // Usa as variáveis da integração Supabase↔Vercel (POSTGRES_URL_NON_POOLING) e as do projeto:
 //   NINEBIKE_API_DB_PASSWORD  senha do papel ninebike_api (obrigatória em produção)
 //   NINEBIKE_OWNER_EMAIL / NINEBIKE_OWNER_NAME  primeiro proprietário (opcional; só enquanto não existir OWNER)
@@ -8,8 +8,13 @@ import { fileURLToPath } from 'node:url';
 import postgres from 'postgres';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
-const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.SUPABASE_DB_URL;
 const vercelEnv = process.env.VERCEL_ENV ?? 'development';
+// Previews podem herdar a conexão administrativa do mesmo projeto Supabase.
+if (vercelEnv === 'preview') {
+  console.log('[db] prévia da Vercel: migrations e alterações de credenciais puladas.');
+  process.exit(0);
+}
+const url = process.env.POSTGRES_URL_NON_POOLING ?? process.env.SUPABASE_DB_URL;
 if (!url) {
   if (vercelEnv === 'production') { console.error('[db] POSTGRES_URL_NON_POOLING ausente: conecte o Supabase ao projeto na Vercel.'); process.exit(1); }
   console.log('[db] sem banco configurado; migrations puladas.');

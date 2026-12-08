@@ -74,13 +74,30 @@ test('proprietário edita e consulta o endereço na ficha do cliente', async ({ 
   await page.getByRole('button', { name: 'Editar', exact: true }).click();
   const form = page.getByRole('dialog', { name: 'Editar contato' });
   await form.getByText('Endereço', { exact: true }).click();
-  await form.getByLabel('Logradouro').fill('Rua de Teste');
-  await form.getByLabel('Número').fill('35');
-  await form.getByLabel('Cidade').fill('São Paulo');
-  await form.getByLabel('UF').fill('sp');
+  const address = form.locator('details').filter({ has: page.getByText('Endereço', { exact: true }) });
+  await address.getByLabel('Logradouro').fill('Rua de Teste');
+  await address.getByLabel('Número').fill('35');
+  await address.getByLabel('Cidade').fill('São Paulo');
+  await address.getByLabel('UF').fill('sp');
+  await form.getByText('Endereço de cobrança', { exact: true }).click();
+  const billing = form.locator('details').filter({ has: page.getByText('Endereço de cobrança', { exact: true }) });
+  await billing.getByLabel('Logradouro').fill('Av. de Cobrança');
+  await form.getByText('Dados fiscais', { exact: true }).click();
+  await form.getByLabel('Isento de inscrição estadual').check();
+  await form.getByLabel('E-mail para notas fiscais').fill('NOTA@EXAMPLE.TEST');
   await form.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
   await page.reload();
+  await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
+  await expect(page.getByText('Av. de Cobrança', { exact: true })).toBeVisible();
+  await expect(page.getByText('Isento', { exact: true })).toBeVisible();
+  await expect(page.getByText('nota@example.test', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  await form.getByText('Endereço de cobrança', { exact: true }).click();
+  await billing.getByLabel('Logradouro').clear();
+  await form.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.getByText('Av. de Cobrança', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
 });
 

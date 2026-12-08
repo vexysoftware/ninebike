@@ -30,13 +30,13 @@ export function VisitsPage() {
       </div>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma visita neste período." /> : (
         <section className="card"><div className="table-wrap" style={{ border: 0 }}><table className="table">
-          <thead><tr><th>Quando</th><th>Cliente</th><th>Interesse</th><th>Origem</th><th>Situação</th><th /></tr></thead>
+          <thead><tr><th>Quando (Brasília)</th><th>Cliente</th><th>Interesse</th><th>Origem</th><th>Situação</th><th /></tr></thead>
           <tbody>{list.data!.map((v) => (
             <tr key={v.id}>
               <td>{formatInstant(v.scheduled_at)}</td>
               <td><Link to={`/app/contatos/${v.contact_id}`}>{v.contact_name}</Link><div className="subtle">{v.seller_name}</div></td>
               <td className="wrap">{v.interest_product ?? '—'}{v.note && <div className="subtle">{v.note}</div>}</td>
-              <td>{v.source === 'whatsapp_ai' ? <Status tone="info">IA</Status> : 'Loja'}</td>
+              <td>{v.source === 'whatsapp_ai' ? <Status tone="info">Karen</Status> : 'Loja'}</td>
               <td><Status tone={VSTATE[v.state][0]}>{VSTATE[v.state][1]}</Status></td>
               <td><div className="unit-row">
                 {v.state === 'SCHEDULED' && <>

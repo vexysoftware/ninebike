@@ -257,3 +257,20 @@ Em **Gestão → Resultados do WhatsApp**, os contatos aparecem na seção **Cli
 **Vendas após atendimento no WhatsApp** mostra o primeiro pedido presencial confirmado depois de cada sinal, dentro de 90 dias. O telefone usado no pedido precisa continuar associado a um único cliente. Pedidos cancelados ou anteriores à intenção ficam fora. As regras de comissão, recebimentos e cobrança existentes continuam independentes.
 
 Antes de publicar o n8n, valide com um número autorizado estes quatro casos: WhatsApp antes do cadastro, cadastro antes do WhatsApp, celular compartilhado e reenvio do evento. Só o pedido confirmado no Ninebike deve aparecer como venda.
+
+## Visitas com horário confirmado (Karen → agenda)
+
+Quando a Karen **confirmar dia e hora** com o cliente, envie o sinal com `kind: "VISIT_INTENT"` e `scheduled_at` no formato ISO **com fuso horário**:
+
+```json
+{ "event_id": "<uuid estável do evento>", "mobile_phone": "{{ $json.from }}", "occurred_at": "2026-12-07T15:20:00-03:00",
+  "kind": "VISIT_INTENT", "scheduled_at": "2026-12-08T10:00:00-03:00", "name": "{{ $json.pushName }}",
+  "product_interest": "E-bike aro 29", "note": "Vem testar com o marido" }
+```
+
+- **Com `scheduled_at`:** vira compromisso em **Visitas** e na ficha do cliente, mostrado no horário de Brasília. Isso só acontece quando o celular pertence a um único cliente.
+- **Sem `scheduled_at`** (cliente só disse que quer passar na loja): fica apenas no histórico de atendimento da ficha. Não cria compromisso.
+- **Reenvio:** reenviar o mesmo `event_id` não duplica. Um evento novo com o mesmo cliente e o mesmo horário também não duplica.
+- **Número compartilhado** (mais de um cadastro com o mesmo celular): não há vínculo automático. O sinal fica registrado e a equipe vincula manualmente.
+- **Remarcação:** envie um novo evento com o novo horário. O compromisso antigo continua na agenda até a equipe marcar o resultado. Se a remarcação for frequente, a equipe pode corrigir o sinal em Resultados do WhatsApp; quando o proprietário edita o horário ali, o compromisso acompanha.
+- **Testes:** use apenas conversas e números fictícios. Não use números de clientes reais nem o grupo de avisos.
