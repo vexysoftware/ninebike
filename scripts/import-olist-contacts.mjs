@@ -61,7 +61,7 @@ try {
     if (owners.length !== 1) throw new Error('Indique um proprietário ativo em OLIST_IMPORT_OWNER_EMAIL.');
     const [owner] = owners;
     const created = await tx`insert into crm.contacts (
-      id, name, person_type, trade_name, mobile_e164, phone, cpf, cnpj, email, address, note, owner_id, imported_at, migration_pending
+      id, name, person_type, trade_name, mobile_e164, phone, cpf, cnpj, email, address, tax_details, note, owner_id, imported_at, migration_pending
     )
     select contact_id, btrim(fields->>'Nome'), person_type, nullif(btrim(fields->>'Fantasia'), ''), mobile,
            case when length(btrim(fields->>'Fone')) <= 30 then nullif(btrim(fields->>'Fone'), '') end,
@@ -73,6 +73,16 @@ try {
              'number', nullif(btrim(fields->>'Número'), ''), 'complement', nullif(btrim(fields->>'Complemento'), ''),
              'district', nullif(btrim(fields->>'Bairro'), ''), 'city', nullif(btrim(fields->>'Cidade'), ''),
              'state', nullif(upper(btrim(fields->>'Estado')), '')
+           )), '{}'::jsonb),
+           nullif(jsonb_strip_nulls(jsonb_build_object(
+             'state_registration', case when person_type = 'PJ' and upper(btrim(fields->>'IE isento')) is distinct from 'S'
+                 and length(btrim(fields->>'IE / RG')) between 1 and 30 then btrim(fields->>'IE / RG') end,
+             'state_registration_exempt', case when upper(btrim(fields->>'IE isento')) = 'S' then true end,
+             'taxpayer_code', case when btrim(fields->>'Contribuinte') in ('1', '2', '9') then btrim(fields->>'Contribuinte') end,
+             'tax_regime_code', case when btrim(fields->>'Código de regime tributário') in ('1', '2', '3', '4') then btrim(fields->>'Código de regime tributário') end,
+             'invoice_email', case when length(btrim(fields->>'E-mail para envio de notas fiscais')) <= 254
+                 and btrim(fields->>'E-mail para envio de notas fiscais') ~ '^[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+$'
+                 then lower(btrim(fields->>'E-mail para envio de notas fiscais')) end
            )), '{}'::jsonb),
            case when length(btrim(fields->>'Observações')) <= 5000 then nullif(btrim(fields->>'Observações'), '') end,
            ${owner.id}::uuid, now(), coalesce(role = 'CUSTOMER' and mobile is null, false)

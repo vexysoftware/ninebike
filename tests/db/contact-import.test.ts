@@ -18,7 +18,9 @@ describe('importação de contatos', () => {
     const base = String(Date.now());
     const externalId = base + '1';
     const customer = { external_id: externalId, contact_type: 'Cliente', suggested_mobile: null, document_key: null,
-      phone_candidates: [], flags: ['sem_celular'], source_fields: { Nome: 'Cliente legado', 'Situação': 'Ativo', 'Endereço': 'Rua QA' } };
+      phone_candidates: [], flags: ['sem_celular'], source_fields: { Nome: 'Cliente legado', 'Situação': 'Ativo', 'Endereço': 'Rua QA',
+        'Tipo pessoa': 'Pessoa Jurídica', 'IE / RG': '239993123', 'IE isento': 'N', Contribuinte: '1',
+        'Código de regime tributário': '3', 'E-mail para envio de notas fiscais': 'NOTA@EXAMPLE.TEST' } };
     const salesperson = { ...customer, external_id: base + '2', contact_type: 'Vendedor',
       source_fields: { Nome: 'Vendedor legado', 'Situação': 'Ativo' } };
     const run = (...flags: string[]) => JSON.parse(execFileSync(process.execPath, ['scripts/import-olist-contacts.mjs', file, '2', ...flags], {
@@ -33,7 +35,8 @@ describe('importação de contatos', () => {
       const [source] = await admin`select contact_id from integrations.olist_contact_import where external_id=${externalId}`;
       const path = `/api/v1/contacts/${source.contact_id}`;
       const before = await call('GET', path, { user: owner });
-      expect(before.body.data).toMatchObject({ roles: ['CUSTOMER'], migration_pending: true, address: { street: 'Rua QA' } });
+      expect(before.body.data).toMatchObject({ roles: ['CUSTOMER'], migration_pending: true, address: { street: 'Rua QA' },
+        tax_details: { state_registration: '239993123', taxpayer_code: '1', tax_regime_code: '3', invoice_email: 'nota@example.test' } });
       const patch = await call('PATCH', path, { user: owner, body: { expected_version: before.body.data.version, mobile_phone: randomMobile() } });
       expect(patch.status).toBe(200);
       expect((await call('GET', path, { user: owner })).body.data.migration_pending).toBe(false);

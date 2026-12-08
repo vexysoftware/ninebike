@@ -15,6 +15,14 @@ const address = object({
   complement: opt(optionalText(100)), district: opt(optionalText(100)), city: opt(optionalText(100)), state: opt(optionalText(2)),
 });
 const personType = enumOf('PF', 'PJ');
+const taxDetails = object({
+  state_registration: opt(optionalText(30)), state_registration_exempt: opt(boolean),
+  taxpayer_code: opt(enumOf('1', '2', '9')), tax_regime_code: opt(enumOf('1', '2', '3', '4')),
+  invoice_email: opt((value, path) => {
+    const email = optionalText(254)(value, path);
+    return email ? normalizeEmail(email, path) : null;
+  }),
+});
 
 const contactCreate = object({
   name: req(name), mobile_phone: req(string({ min: 1, max: 30 })),
@@ -52,7 +60,8 @@ const contactPatch = object({
   expected_version: req(positiveInt), name: opt(name), mobile_phone: opt(nullable(string({ max: 30 }))),
   cpf: opt(optionalText(20)), email: opt(optionalText(254)), notes: opt(optionalText(5000)), birthday: opt(nullable(birthday)),
   person_type: opt(nullable(personType)), trade_name: opt(optionalText(200)), cnpj: opt(optionalText(20)),
-  phone: opt(optionalText(30)), address: opt(nullable(address)), owner_id: opt(uuid),
+  phone: opt(optionalText(30)), address: opt(nullable(address)), billing_address: opt(nullable(address)),
+  tax_details: opt(nullable(taxDetails)), owner_id: opt(uuid),
 });
 
 export function parseContactPatch(body: unknown): Rec {
@@ -68,7 +77,7 @@ export function parseContactPatch(body: unknown): Rec {
   mapOptional(out, p, 'email', 'email', (s) => normalizeEmail(s));
   for (const k of ['trade_name', 'phone', 'person_type', 'owner_id'] as const) if (k in p) out[k] = p[k] ?? null;
   if ('notes' in p) out.note = p.notes ?? null;
-  if ('address' in p) out.address = p.address;
+  for (const k of ['address', 'billing_address', 'tax_details'] as const) if (k in p) out[k] = p[k];
   mapBirthday(out, p.birthday as never, 'birthday' in p);
   return out;
 }
