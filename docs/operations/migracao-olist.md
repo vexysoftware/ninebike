@@ -55,3 +55,9 @@ Visita de operação e inspeção sem salvar transações na conta real.
 | Vendas | Busca no PDV por descrição, SKU e GTIN, quantidade, vendedor e cliente. Também foram abertas as listas de propostas, pedidos, notas e devoluções | Reproduzir o fluxo de balcão com busca, inclusão por Enter, carrinho e pagamento. Validar demais formulários e estados. |
 | Finanças | Caixa, Contas a Pagar, Contas a Receber, parcelamentos e relatórios | Verificar baixa, estorno, conciliação e período a partir dos dados da loja. |
 | Serviços | Contratos, Ordens de Serviço, Cobranças e relatórios | Confirmar quais dados e rotinas a loja usa antes de definir o modelo de oficina. |
+
+## Prévia reproduzível de contatos
+
+Use `python scripts/preview-olist-contacts.py --expected 2213 <arquivos CSV ou XLSX>` com os cinco lotes de clientes e fornecedores. O comando imprime apenas contagens, verifica IDs de origem e interrompe lotes incompletos ou com IDs repetidos. A opção `--private-output <arquivo fora do checkout>` guarda os campos originais e os indicadores de revisão por ID para a próxima etapa da carga. O arquivo de pessoas vinculadas é um insumo separado. O comando não acessa banco algum.
+
+Um número brasileiro com formato de celular em **Fone** vira sugestão quando falta um celular válido em **Celular**. Dois números móveis divergentes ficam sem sugestão. Telefones compartilhados e documentos repetidos aparecem para revisão, com os registros de origem preservados separadamente. O documento na prévia serve para comparar duplicidades. A validação do dígito e a reconciliação com o cadastro atual são verificações da etapa de gravação.
