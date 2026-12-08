@@ -192,6 +192,7 @@ input.input[type="date"], input.input[type="datetime-local"] { color-scheme: inh
 .input-icon > svg { position: absolute; left: 12px; width: 16px; height: 16px; color: var(--subtle); pointer-events: none; }
 .input-icon > .input { padding-left: 36px; }
 .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: var(--space-4); }
+.form-grid > .field-span { grid-column: 1 / -1; }
 .form-actions { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
 .check { display: inline-flex; gap: var(--space-2); align-items: center; min-height: 40px; font-size: var(--text-sm); }
 .check input { width: 16px; height: 16px; accent-color: var(--focus); }
