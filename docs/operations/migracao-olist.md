@@ -43,7 +43,7 @@ Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e
 
 - **Catálogo em produção:** 1.795 produtos vinculados a 1.795 IDs de origem. O único ID a mais em relação à exportação anterior foi incluído com estoque a conferir. O saldo de origem era negativo e foi preservado no registro da importação. Atualizações dos produtos existentes e os saldos ainda precisam de reconciliação.
 - **Contatos em produção (08/12/2026):** 2.216 IDs distintos, com 1.736 clientes, 449 outros, 21 sem tipo, 6 vendedores, 3 transportadoras e 1 fornecedor. A transação em prévia confirmou que todos eram novos. A verificação após gravar retornou os 2.216 na API da lista, zero divergências com os dados de origem e 338 clientes na fila **Celular a revisar**. O catálogo de contatos, os papéis e os vínculos de importação estavam vazios antes da carga. Pedidos e visitas permaneceram em zero. Em teste local, reaplicar o lote manteve uma única gravação na auditoria.
-- **Produtos inativos:** 33 IDs, incluindo 16 variações. Nenhum duplica os 1.795 IDs da exportação ativa. Dos 33, 19 têm saldo de origem negativo e 10 não têm SKU. Lote exportado e ainda não carregado.
+- **Produtos inativos:** 33 IDs, incluindo 16 variações. Nenhum duplica os 1.795 IDs da exportação ativa. Dos 33, 19 têm saldo de origem negativo e 10 não têm SKU. Uma variação compartilha o SKU indicado como referência do produto pai. O comando `python scripts/preview-olist-products.py <CSV inativo> --ativos <quatro CSVs ativos> --total-inativos 33 --total-ativos 1795` confere integridade e aponta vínculos que exigem revisão. Lote ainda não gravado.
 - **Pedidos:** a exportação atual contém 307 linhas de itens, de 266 pedidos em aberto entre 7 de novembro e 7 de dezembro de 2026. Levantar os outros períodos e estados antes de tratar o arquivo como histórico completo.
 
 ## Percurso no navegador
@@ -64,7 +64,7 @@ A troca de sistema depende de validar cada processo da loja com os campos preenc
 
 | Processo | Evidência de aceite disponível | O que ainda impede o aceite |
 | --- | --- | --- |
-| Contatos | 2.216 registros e seus papéis conciliados em produção. | Pessoas vinculadas, endereços de cobrança da origem e revisão de 338 celulares. Conferir os campos complementares usados pela loja. |
+| Contatos | 2.216 registros e seus papéis conciliados em produção. A exportação separada contém duas pessoas vinculadas. Ambas têm correspondência única por documento e nome no lote principal. | Conciliar a carga das pessoas vinculadas com os contatos em produção. Obter endereços de cobrança e revisar 338 celulares. Conferir os campos complementares usados pela loja. |
 | Produtos e estoque | 1.795 IDs de origem vinculados em produção. | Carga dos 33 inativos, validação das variações e imagens, reconciliação do custo, preço, saldo, depósito e itens sem SKU. |
 | Balcão, pedidos e devoluções | Venda rápida e recebimento externo com testes de pedido e caixa. | Conferir fluxo real de troca, devolução, separação e expedição e migrar histórico sem movimentar saldos. |
 | Financeiro | Contas a Receber publicado em `6861335`. A lista e o formulário abriram no domínio oficial. Em teste, foram verificados cadastro avulso, agenda de parcelas do pedido, filtros, vencimento, baixa externa parcial e total, estorno, cancelamento avulso e permissões. | Conciliação bancária, taxas e antecipações, anexos, marcadores e histórico do Olist. Conferir também os tipos de lançamento parcelado usados na loja. |
@@ -98,3 +98,7 @@ Um número brasileiro com formato de celular em **Fone** vira sugestão quando f
 O script grava os campos canônicos suportados e guarda os demais no registro privado vinculado pelo ID de origem. A planilha principal não inclui o endereço de cobrança, que pode ser preenchido na ficha. A exportação de pessoas vinculadas ainda precisa ser reconciliada. Um número compartilhado ou divergente fica no registro de origem. O contato só ganha celular operacional depois de conferência humana, mantendo a atribuição da Karen independente dessas sugestões.
 
 O lote `olist-2026-12-08-2216` está registrado em `audit.audit_events`. A cópia da preparação fica restrita ao esquema administrativo `integrations`, assim como os vínculos e os dados originais. Para investigar erro ou duplicidade depois da carga, localize o cadastro pelo ID do Olist e confira vínculos com pedidos, visitas e alterações feitas pela loja antes de qualquer correção.
+
+### Pessoas vinculadas
+
+Use `node scripts/import-olist-contact-associates.mjs <CSV de pessoas vinculadas> 2` com uma conexão administrativa no banco de teste. O script exige um único contato de origem com documento e nome correspondentes. A prévia reverte a transação. Em PostgreSQL isolado, com o lote principal de 2.216 contatos, a carga criou dois vínculos, a repetição criou zero e a auditoria preservou a origem. A opção `--apply` grava após a conferência. Nenhum CSV precisa entrar no Git.

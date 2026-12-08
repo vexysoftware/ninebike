@@ -62,7 +62,7 @@ describe('intenção de compra e visita no WhatsApp', () => {
     const [signal] = await admin`select id, version from integrations.whatsapp_lead_signals where event_id = ${visit.event_id}`;
     const correction = await call('PATCH', '/api/v1/whatsapp-signals/' + signal.id, { user: owner, body: {
       expected_version: signal.version, kind: 'WORKSHOP', name: null, product_interest: null, budget_cents: null,
-      expected_purchase_date: null, scheduled_at: null, note: 'Horário para revisão da bicicleta.', reason: 'Visita para oficina',
+      expected_purchase_date: null, scheduled_at: null, reason: 'Visita para oficina',
     } });
     expect(correction.status).toBe(200);
     expect(await admin`select state from crm.visits where signal_id = ${signal.id}`).toEqual([{ state: 'CANCELLED' }]);

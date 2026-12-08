@@ -5,6 +5,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
 import { KarenCard } from './KarenCard';
+import { ContactAssociates } from './ContactAssociates';
 
 const ADDRESS_FIELDS = [
   ['postal_code', 'CEP', 9], ['street', 'Logradouro', 200], ['number', 'Número', 20],
@@ -249,6 +250,7 @@ export function ContactDetailPage() {
         </section>
       </div>
       <KarenCard contactId={d.id} />
+      <ContactAssociates key={d.id} contactId={d.id} supplier={d.roles.includes('SUPPLIER')} />
       {editing && <ContactEditDialog open contact={d} canEditFullContact={session?.profile === 'OWNER' || session?.profile === 'MANAGER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
     </>
   );
