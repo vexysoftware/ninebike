@@ -266,6 +266,27 @@ route('POST', '/api/v1/contacts/{id}/roles', async (c) =>
 route('POST', '/api/v1/suppliers', async (c) =>
   command(c, 'supplier.create', 'supplier_create', [await body(c, S.parseSupplierCreate)], 201));
 
+// ---------------------------------------------------------------- ordens de serviço
+route('GET', '/api/v1/workshop-orders', async (c) => {
+  const state = c.url.searchParams.get('state');
+  const filters = { q: c.url.searchParams.get('q')?.trim().slice(0, 200) || null,
+    state: state ? S.workshopState(state, 'state') : null, contact_id: uuidParam(c.url, 'contact_id') ?? null };
+  const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
+  if (cur && !Number.isSafeInteger(cur[0])) throw new ApiError('CURSOR_STALE');
+  const r = await q<{ data: Array<{ number: number }>; has_more: boolean }>(c, 'workshop_order_list', [{
+    ...filters, limit: limitParam(c.url), before: cur?.[0] ?? null,
+  }]);
+  const last = r.data.at(-1);
+  return page(c, r.data, r.has_more && last ? await encodeCursor([last.number], filters) : null);
+});
+route('GET', '/api/v1/workshop-orders/{id}', async (c) => ok(c, await q(c, 'workshop_order_get', [c.params.id])));
+route('POST', '/api/v1/workshop-orders', async (c) =>
+  command(c, 'workshop.create', 'workshop_order_create', [await body(c, S.workshopOrderCreate)], 201));
+route('PATCH', '/api/v1/workshop-orders/{id}', async (c) =>
+  command(c, 'workshop.update', 'workshop_order_update', [c.params.id, await body(c, S.workshopOrderUpdate)]));
+route('POST', '/api/v1/workshop-orders/{id}/state', async (c) =>
+  command(c, 'workshop.state', 'workshop_order_state', [c.params.id, await body(c, S.parseWorkshopOrderStatus)]));
+
 // ---------------------------------------------------------------- pipeline
 function boardFilters(c: Ctx) {
   const src = c.url.searchParams.get('source');

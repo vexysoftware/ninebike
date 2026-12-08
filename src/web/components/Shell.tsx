@@ -30,10 +30,11 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
   [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
+  [/^\/app\/oficina\/./, 'Ordem de serviço', '/app/oficina'], [/^\/app\/oficina/, 'Ordens de serviço'],
   [/^\/app\/comissoes/, 'Comissões'], [/^\/app\/notas/, 'Notas fiscais'], [/^\/app\/fornecedores/, 'Fornecedores'],
   [/^\/app\/ia/, 'Resultados do WhatsApp'], [/^\/app\/financeiro/, 'Financeiro'], [/^\/app\/configuracoes/, 'Configurações'],
 ];
-const PARENT: Record<string, string> = { '/app/contatos': 'Clientes', '/app/estoque': 'Catálogo e estoque', '/app/vendas': 'Vendas' };
+const PARENT: Record<string, string> = { '/app/contatos': 'Clientes', '/app/estoque': 'Catálogo e estoque', '/app/vendas': 'Vendas', '/app/oficina': 'Ordens de serviço' };
 
 function Crumbs({ path }: { path: string }) {
   const hit = TITLES.find(([re]) => re.test(path));
@@ -66,7 +67,7 @@ export function Shell() {
     menuButton.current?.focus();
   }
   const isOwner = session?.profile === 'OWNER';
-  const inService = /^\/app\/(visitas|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
+  const inService = /^\/app\/(visitas|oficina|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
   const inManagement = /^\/app\/(comissoes|notas|fornecedores|financeiro|configuracoes)(?:\/|$)/.test(loc.pathname);
   return (
     <div className="shell" data-nav-open={open}>
@@ -91,6 +92,7 @@ export function Shell() {
           <div className="nav-section">Operação</div>
           <NavGroup id="nav-atendimento" icon="chat" label="Atendimento" current={inService} items={[
             { to: '/app/visitas', icon: 'calendar', label: 'Visitas' },
+            { to: '/app/oficina', icon: 'list', label: 'Ordens de serviço' },
             { to: '/app/aniversariantes', icon: 'cake', label: 'Aniversariantes' },
             { to: '/app/ia', icon: 'chat', label: 'WhatsApp', show: isOwner },
             { to: '/app/importar', icon: 'upload', label: 'Importar contatos', show: can('crm.manage') },
