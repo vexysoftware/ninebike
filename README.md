@@ -1,5 +1,7 @@
 # Ninebike OS
 
+**Comece pelo [AGENTS.md](AGENTS.md)** e pelo [mapa da operação e migração do Olist](docs/operations/migracao-olist.md).
+
 Sistema próprio da Ninebike (CRM, pipeline, catálogo/estoque; depois vendas, financeiro e fiscal com aprovação humana). Especificação em [`specs/`](specs/README.md) — o ponto de entrada é o [guia de construção](specs/001-sistema/build-guide.md). Estado real de cada tarefa: [`specs/001-sistema/progress.md`](specs/001-sistema/progress.md).
 
 **Arquitetura:** monólito modular TypeScript num Cloudflare Worker (API `/api/v1` + SPA React/Vite), Supabase Auth/Postgres/Storage. Regras de integridade vivem em funções SQL do schema `api` (únicas executáveis pelo backend), com locks, versões e auditoria na mesma transação.
