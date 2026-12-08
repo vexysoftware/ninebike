@@ -336,6 +336,9 @@ table.table { width: 100%; border-collapse: collapse; font-size: var(--text-sm);
 .contact-table .table .row-link { display: inline-block; }
 .contact-pagination { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 16px; border-top: 1px solid var(--line); }
 .contact-pagination div { display: flex; gap: 8px; }
+.workshop-item { min-width: 0; margin: 0 0 12px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); }
+.workshop-item legend { padding-inline: 6px; color: var(--muted); font-size: var(--text-sm); }
+.workshop-item .btn { justify-self: start; align-self: end; }
 @media (max-width: 560px) {
   .contact-filters .field:first-child { flex-basis: 100%; }
   .contact-table :is(th, td):first-child { position: sticky; left: 0; max-width: 170px; background: var(--surface); }

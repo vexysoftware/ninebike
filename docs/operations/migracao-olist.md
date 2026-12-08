@@ -16,7 +16,7 @@ A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp
 | CRM, balcão e pedidos | Vendas oferece CRM, PDV, propostas, pedidos, devoluções, separação e expedição. | CRM, propostas, reservas, pedidos e Venda rápida existem. Confirmar quais jornadas a loja usa, seus estados e formas de exportar. |
 | Financeiro | Caixa e Bancos oferece lançamento e transferência. Em 08/12, Contas a Receber mostrou 50 linhas na primeira página, com cliente, vencimento, saldo, valores recebidos, conta e documento de origem. Contas a Pagar estava sem resultados nos filtros aplicados. | Ninebike tem caixa, recebimento externo e contas a pagar com baixa parcial e estorno. Falta a lista de contas a receber com parcelas por cliente e saldo, além da conciliação bancária. Conferir cobranças e baixas do Olist antes de migrar o histórico. |
 | Fiscal | Menu de Notas Fiscais e Notas Fiscais Consumidor. | Rascunho e aprovação humana existem. Conferir documentos autorizados, cancelados e pendentes, XML e chave. Preservar o histórico. Avaliar Corvo e emissor atual em homologação. |
-| Serviços e canais | Em 08/12, a lista real de [Ordens de Serviço](https://erp.olist.com/ordem_servicos) mostrou 50 linhas na primeira página, com datas de abertura, previsão e conclusão. O formulário separa cliente, equipamento e série, problema, observações, peças, mão de obra, orçamento e previsão. | Ninebike tem venda de produtos. Falta uma ordem de oficina com orçamento, peças, serviço, responsável, previsão e andamento. Atendimento de oficina fica fora dos resultados comerciais da Karen. |
+| Oficina | Em 08/12, a lista de Ordens de Serviço mostrou 50 linhas na primeira página, com datas de abertura, previsão e conclusão. O formulário separa cliente, equipamento e série, problema, observações, peças, mão de obra, orçamento e previsão. [Formulário e fluxos do Olist](https://ajuda.olist.com/ordens-servico/ordens-de-servico). | Ninebike tem lista, ficha e cadastro em Atendimento → Ordens de serviço. Recepção, orçamento, cálculo, conclusão e cancelamento foram validados em ambiente de teste. Ainda faltam os vínculos com o catálogo, anexos, impressão, estoque, recebimento, fiscal e carga do histórico. |
 | WhatsApp | A Karen roda no n8n. Uma visita fictícia gravada em homologação apareceu no relatório do Ninebike. | **Em produção (08/12, `15955f8`):** o fluxo comercial exclui reparo, revisão e outras demandas de oficina. O Ninebike protege a agenda, a atribuição de venda e os indicadores da comissão. Visita comercial com horário aparece na agenda e na ficha quando o celular identifica um cliente único. O evento sem hora fica no histórico. |
 
 ## Campos exportados e mapeamento
@@ -56,7 +56,22 @@ Visita de operação e inspeção sem salvar transações na conta real.
 | Suprimentos | Controle de Estoques, Ordens de Compra e Notas de Entrada | Percorrer recebimento e ajuste. Conferir depósitos, saldo disponível, lançamentos e efeito de uma entrada cancelada. |
 | Vendas | Busca no PDV por descrição, SKU e GTIN, quantidade, vendedor e cliente. Também foram abertas as listas de propostas, pedidos, notas e devoluções | Reproduzir o fluxo de balcão com busca, inclusão por Enter, carrinho e pagamento. Validar demais formulários e estados. |
 | Finanças | Caixa, Contas a Pagar, Contas a Receber, parcelamentos e relatórios | Verificar baixa, estorno, conciliação e período a partir dos dados da loja. |
-| Serviços | Contratos, Ordens de Serviço, Cobranças e relatórios | Confirmar quais dados e rotinas a loja usa antes de definir o modelo de oficina. |
+| Serviços | Contratos, Ordens de Serviço, Cobranças e relatórios | A conta tem ordens de oficina. Conferir emissão, anexos, impressão, contratos, cobranças e relatórios usados pela loja. |
+
+## Aceite dos processos
+
+A troca de sistema depende de validar cada processo da loja com os campos preenchidos, etapas, permissões, resultado e dados históricos conferidos. Um cadastro só fica validado depois de salvar, reabrir e conferir os vínculos. Em processos com saldo, baixa ou documento, o teste inclui repetição, cancelamento ou estorno e comparação do resultado.
+
+| Processo | Evidência de aceite disponível | O que ainda impede o aceite |
+| --- | --- | --- |
+| Contatos | 2.216 registros e seus papéis conciliados em produção. | Pessoas vinculadas, endereços de cobrança da origem e revisão de 338 celulares. Conferir os campos complementares usados pela loja. |
+| Produtos e estoque | 1.795 IDs de origem vinculados em produção. | Carga dos 33 inativos, validação das variações e imagens, reconciliação do custo, preço, saldo, depósito e itens sem SKU. |
+| Balcão, pedidos e devoluções | Venda rápida e recebimento externo com testes de pedido e caixa. | Conferir fluxo real de troca, devolução, separação e expedição e migrar histórico sem movimentar saldos. |
+| Financeiro | Caixa, pagamento externo e contas a pagar com baixa parcial e estorno. | Contas a receber com parcelas, vencimento, saldo, baixas, estornos e conciliação. |
+| Suprimentos | Catálogo, inventário e controle de unidades. | Conferir entrada fiscal, transferências e compras com registros da loja. A lista de ordens de compra estava vazia no filtro consultado. |
+| Oficina | Ambiente local. Teste de banco cobre cálculo, visibilidade, transições, idempotência, auditoria e isolamento da venda e comissão. Teste de navegador abre o cadastro pela ficha, aprova, conclui e reabre a ordem em 375 px. | Conferir baixa de peças, recebimento, emissão, impressão, anexos e histórico com a operação da loja. A conclusão atualmente registra a etapa operacional. |
+| Fiscal | Rascunho vinculado à venda com aprovação manual. | Emissor validado em homologação para os documentos da loja, cancelamento, XML e histórico. |
+| Karen | Reparo e revisão excluídos dos indicadores comerciais em produção. Visita comercial homologada sem envio ao WhatsApp. | Revalidar atendimento fictício → visita ou intenção → contato único → venda presencial com recebimento → rascunho fiscal. |
 
 ## Prévia reproduzível de contatos
 

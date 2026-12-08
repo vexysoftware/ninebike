@@ -205,6 +205,7 @@ export function ContactDetailPage() {
       <PageHead title={d.name} subtitle={d.roles.map((r) => CONTACT_ROLE_LABEL[r] ?? r).join(' · ')}>
         {d.mobile_phone && <a className="btn" href={waLink(d.mobile_phone)} target="_blank" rel="noreferrer"><Icon name="phone" /> WhatsApp</a>}
         <button className="btn" onClick={() => setEditing(true)}>Editar</button>
+        {d.roles.includes('CUSTOMER') && <Link className="btn" to={`/app/oficina?contato=${d.id}`}>Ordens de serviço</Link>}
         {d.roles.includes('CUSTOMER') && <button className="btn btn-primary" onClick={newOpportunity} disabled={cmd.busy}>Nova oportunidade</button>}
       </PageHead>
       {d.possible_duplicates.length > 0 && (

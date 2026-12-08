@@ -13,6 +13,7 @@ import { HomePage, SettingsPage } from './pages/Home';
 import { FiscalDocumentPage, FiscalListPage } from './pages/Fiscal';
 import { CommissionsPage } from './pages/Commissions';
 import { FinancePage } from './pages/Finance';
+import { WorkshopOrderPage, WorkshopPage } from './pages/Workshop';
 import { AIResultsPage, VisitsPage } from './pages/AI';
 import { ImportPage } from './pages/Import';
 import { CashPage, QuickSalePage } from './pages/Cash';
@@ -58,6 +59,8 @@ createRoot(document.getElementById('root')!).render(
               <Route path="caixa" element={<CashPage />} />
               <Route path="importar" element={<RequireSession permission="crm.manage"><ImportPage /></RequireSession>} />
               <Route path="visitas" element={<VisitsPage />} />
+              <Route path="oficina" element={<WorkshopPage />} />
+              <Route path="oficina/:id" element={<WorkshopOrderPage />} />
               <Route path="ia" element={<RequireSession permission="finance.manage"><AIResultsPage /></RequireSession>} />
               <Route path="financeiro" element={<RequireSession permission="finance.read"><FinancePage /></RequireSession>} />
               <Route path="configuracoes" element={<RequireSession permission="pipeline.manage"><SettingsPage /></RequireSession>} />
