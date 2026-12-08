@@ -10,6 +10,9 @@ const ADDRESS_FIELDS = [
   ['complement', 'Complemento', 100], ['district', 'Bairro', 100], ['city', 'Cidade', 100], ['state', 'UF', 2],
 ] as const;
 type Address = Partial<Record<(typeof ADDRESS_FIELDS)[number][0], string>>;
+const CONTACT_ROLE_LABEL: Record<string, string> = {
+  CUSTOMER: 'Cliente', SUPPLIER: 'Fornecedor', SALESPERSON: 'Vendedor', CARRIER: 'Transportador', OTHER: 'Outro',
+};
 
 export type Contact = {
   id: string; name: string; person_type: 'PF' | 'PJ' | null; trade_name: string | null; mobile_phone: string | null; phone: string | null;
@@ -54,7 +57,7 @@ export function ContactsPage() {
                 <tr key={c.id}>
                   <td><Link className="row-link" to={`/app/contatos/${c.id}`}>{c.name}</Link>{c.migration_pending && <> <Status tone="warn">Migração pendente</Status></>}</td>
                   <td className="mono">{formatPhone(c.mobile_phone)}</td>
-                  <td>{c.roles.map((r) => <span key={r} className="chip" style={{ marginRight: 4 }}>{r === 'CUSTOMER' ? 'Cliente' : 'Fornecedor'}</span>)}</td>
+                  <td>{c.roles.length ? c.roles.map((r) => <span key={r} className="chip" style={{ marginRight: 4 }}>{CONTACT_ROLE_LABEL[r] ?? r}</span>) : '—'}</td>
                   <td>{c.owner_name ?? '—'}</td>
                   <td className="subtle">{formatInstant(c.created_at)}</td>
                 </tr>
@@ -118,7 +121,7 @@ export function ContactDetailPage() {
   }
   return (
     <>
-      <PageHead title={d.name} subtitle={d.roles.map((r) => (r === 'CUSTOMER' ? 'Cliente' : 'Fornecedor')).join(' · ')}>
+      <PageHead title={d.name} subtitle={d.roles.map((r) => CONTACT_ROLE_LABEL[r] ?? r).join(' · ')}>
         {d.mobile_phone && <a className="btn" href={waLink(d.mobile_phone)} target="_blank" rel="noreferrer"><Icon name="phone" /> WhatsApp</a>}
         <button className="btn" onClick={() => setEditing(true)}>Editar</button>
         {d.roles.includes('CUSTOMER') && <button className="btn btn-primary" onClick={newOpportunity} disabled={cmd.busy}>Nova oportunidade</button>}
@@ -179,7 +182,6 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
   const [bErr, setBErr] = useState<string | null>(null);
   const cmd = useCommand();
   const fe = (k: string) => (fieldOf(cmd.error) === k ? describeError(cmd.error) : null);
-  const supplier = contact.roles.includes('SUPPLIER');
   async function submit(e: FormEvent) {
     e.preventDefault();
     setBErr(null);
@@ -212,7 +214,7 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
         {!!cmd.error && fieldOf(cmd.error) === undefined && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <Field label="Nome" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
         <div className="form-grid">
-          <Field label="Celular" optional={supplier && !contact.roles.includes('CUSTOMER')} error={fe('mobile_phone')}>{(p) => <input {...p} className="input" type="tel" value={f.mobile_phone} onChange={(e) => setF({ ...f, mobile_phone: e.target.value })} />}</Field>
+          <Field label="Celular" optional={contact.migration_pending || !contact.roles.includes('CUSTOMER')} error={fe('mobile_phone')}>{(p) => <input {...p} className="input" type="tel" value={f.mobile_phone} onChange={(e) => setF({ ...f, mobile_phone: e.target.value })} />}</Field>
           <Field label="E-mail" optional error={fe('email')}>{(p) => <input {...p} className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
           <Field label="Tipo de pessoa" optional help="Aniversariantes listam só Pessoa física confirmada." error={fe('person_type')}>
             {(p) => <Select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}>
