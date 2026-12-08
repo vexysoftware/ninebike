@@ -358,7 +358,7 @@ export const whatsappLeadSignal = object({
   expected_purchase_date: opt(date), scheduled_at: opt(instant),
 });
 export const whatsappSignalUpdate = object({
-  expected_version: req(positiveInt), kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT')),
+  expected_version: req(positiveInt), kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT', 'WORKSHOP')),
   note: req(string({ min: 1, max: 1000 })), reason: req(string({ min: 1, max: 300 })),
   name: req(optionalText(200)), product_interest: req(optionalText(200)), budget_cents: req(nullable(moneyCents)),
   expected_purchase_date: req(nullable(date)), scheduled_at: req(nullable(instant)),

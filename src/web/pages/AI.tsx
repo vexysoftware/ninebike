@@ -62,12 +62,13 @@ type Report = { rule: { version: number; bps: number; window_days: number } | nu
 const REASON: Record<string, string> = { LEAD: 'Lead', VISIT: 'Visita', PAYMENT: 'Cobrança', MANUAL: 'Manual' };
 const CSTATE: Record<string, [string, string]> = { CREATED: ['warn', 'Aguardando'], PAID_REPORTED: ['info', 'Pago (informado)'], EXPIRED: ['neutral', 'Expirou'], CANCELLED: ['neutral', 'Cancelada'] };
 
-type WhatsAppSignal = { contact_id: string; customer_name: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT'; occurred_at: string };
+type WhatsAppSignal = { contact_id: string; customer_name: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT' | 'WORKSHOP'; occurred_at: string };
 type WhatsAppReport = {
   contacts: Array<WhatsAppSignal & { product_interest: string | null; scheduled_at: string | null }>;
   orders: Array<WhatsAppSignal & { order_id: string; number: number; confirmed_at: string; total_cents: string }>;
 };
-const signalLabel = (kind: WhatsAppSignal['kind']) => kind === 'PURCHASE_INTENT' ? 'Intenção de compra' : 'Interesse em visitar';
+const SIGNAL_LABELS = { PURCHASE_INTENT: 'Intenção de compra', VISIT_INTENT: 'Visita comercial', WORKSHOP: 'Oficina' } satisfies Record<WhatsAppSignal['kind'], string>;
+const signalLabel = (kind: WhatsAppSignal['kind']) => SIGNAL_LABELS[kind];
 type SignalDetails = Pick<WhatsAppSignal, 'kind' | 'occurred_at'> & {
   id: string; version: number; name: string | null; mobile_phone: string; product_interest: string | null;
   budget_cents: string | null; expected_purchase_date: string | null; scheduled_at: string | null; note: string;
@@ -75,7 +76,7 @@ type SignalDetails = Pick<WhatsAppSignal, 'kind' | 'occurred_at'> & {
 const SIGNAL_FIELDS = { kind: 'Tipo', name: 'Nome no WhatsApp', product_interest: 'Produto', budget_cents: 'Orçamento',
   expected_purchase_date: 'Previsão de compra', scheduled_at: 'Visita combinada', note: 'Resumo' } as const;
 type SignalField = keyof typeof SIGNAL_FIELDS;
-type SignalChange = { id: string; actor_name: string | null; occurred_at: string; before_after: {
+type SignalChange = { id: string; actor_id: string | null; actor_name: string | null; occurred_at: string; before_after: {
   reason: string; before: Pick<SignalDetails, SignalField>; after: Pick<SignalDetails, SignalField> } };
 
 function signalValue(key: SignalField, value: string | null) {
@@ -107,7 +108,9 @@ function SignalCorrection({ signal, onClose, onSaved }: { signal: SignalDetails;
         budget_cents, expected_purchase_date: form.expected || null, scheduled_at, note: form.note, reason: form.reason };
       if (await cmd.run('PATCH', `/api/v1/whatsapp-signals/${signal.id}`, body, { success: 'Correção registrada no histórico.' })) onSaved();
     }}>
-      <Field label="Tipo">{(p) => <Select {...p} className="input" value={form.kind} onChange={(e) => set('kind', e.target.value)}><option value="PURCHASE_INTENT">Intenção de compra</option><option value="VISIT_INTENT">Interesse em visitar</option></Select>}</Field>
+      <Field label="Tipo">{(p) => <Select {...p} className="input" value={form.kind} onChange={(e) => set('kind', e.target.value)}>
+        {Object.entries(SIGNAL_LABELS).map(([kind, label]) => <option key={kind} value={kind}>{label}</option>)}
+      </Select>}</Field>
       <Field label="Nome no WhatsApp" optional>{(p) => <input {...p} className="input" value={form.name} maxLength={200} onChange={(e) => set('name', e.target.value)} />}</Field>
       <Field label="Produto" optional>{(p) => <input {...p} className="input" value={form.product} maxLength={200} onChange={(e) => set('product', e.target.value)} />}</Field>
       <Field label="Orçamento" optional error={budgetError}>{(p) => <input {...p} className="input" inputMode="decimal" value={form.budget} onChange={(e) => set('budget', e.target.value)} />}</Field>
@@ -120,7 +123,7 @@ function SignalCorrection({ signal, onClose, onSaved }: { signal: SignalDetails;
     <h3>Histórico de correções</h3>
     {audit.loading ? <Loading rows={2} /> : audit.error ? <ErrorBox error={audit.error} onRetry={audit.reload} /> : !audit.data?.length ? <p className="subtle">Nenhuma correção registrada.</p> : (
       <ul className="timeline">{audit.data.map((entry) => <li key={entry.id}><span className="dot" /><div>
-        <strong>{entry.actor_name ?? 'Proprietário'}</strong><div className="subtle">{formatInstant(entry.occurred_at)}</div>
+        <strong>{entry.actor_name ?? (entry.actor_id ? 'Proprietário' : 'Sistema')}</strong><div className="subtle">{formatInstant(entry.occurred_at)}</div>
         <p>{entry.before_after.reason}</p>
         {(Object.keys(SIGNAL_FIELDS) as SignalField[]).filter((key) => entry.before_after.before[key] !== entry.before_after.after[key]).map((key) => (
           <p key={key} className="subtle"><strong>{SIGNAL_FIELDS[key]}</strong> {signalValue(key, entry.before_after.before[key])} → {signalValue(key, entry.before_after.after[key])}</p>

@@ -3,7 +3,7 @@ import { api } from '../api';
 import { Empty, Loading, Status, formatCents, formatDateOnly, formatInstant, useLoad } from '../components/ui';
 
 type Visit = { id: string; scheduled_at: string; state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; from_karen: boolean };
-type Signal = { id: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT'; occurred_at: string; scheduled_at: string | null; product_interest: string | null;
+type Signal = { id: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT' | 'WORKSHOP'; occurred_at: string; scheduled_at: string | null; product_interest: string | null;
   budget_cents: string | null; expected_purchase_date: string | null; note: string; visit_id: string | null };
 const VSTATE = { SCHEDULED: ['info', 'Agendada'], ATTENDED: ['ok', 'Compareceu'], NO_SHOW: ['danger', 'Não veio'], CANCELLED: ['neutral', 'Cancelada'] } as const;
 
@@ -30,7 +30,8 @@ export function KarenCard({ contactId }: { contactId: string }) {
       {!history.length ? <Empty title="Sem registros da Karen." /> : (
         <ul className="timeline">{history.map((h) => (
           <li key={h.id}><span className="dot" /><div>
-            <div>{h.kind === 'VISIT_INTENT' ? (h.scheduled_at ? `Visita confirmada para ${formatInstant(h.scheduled_at)}` : 'Quer visitar a loja (sem horário definido)') : 'Interesse de compra'}
+            <div>{h.kind === 'WORKSHOP' ? 'Atendimento de oficina' : h.kind === 'VISIT_INTENT'
+              ? (h.scheduled_at ? `Visita confirmada para ${formatInstant(h.scheduled_at)}` : 'Quer visitar a loja (sem horário definido)') : 'Interesse de compra'}
               {h.product_interest && ` · ${h.product_interest}`}{h.budget_cents && ` · até ${formatCents(h.budget_cents)}`}
               {h.expected_purchase_date && ` · compra prevista ${formatDateOnly(h.expected_purchase_date)}`}</div>
             <div className="subtle" style={{ whiteSpace: 'pre-wrap' }}>{h.note}</div>
