@@ -95,6 +95,7 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  workshop_not_commercial: 'Atendimento de oficina não conta como intenção comercial.',
   positive_receipt: 'deve ser maior que zero', receipt_date_invalid: 'deve ser hoje ou uma data anterior',
   external_receipt_only: 'só pode ser informada para recebimento fora do caixa',
   exceeds_order_balance: 'não pode exceder o saldo do pedido',

@@ -39,6 +39,37 @@ async function sell(contact_id: string) {
 }
 
 describe('intenção de compra e visita no WhatsApp', () => {
+  it('mantém oficina fora das visitas e da atribuição, e aceita venda avulsa de peça', async () => {
+    const mobile = randomMobile();
+    const contact_id = await register(mobile);
+    const service = await send({ ...payload(mobile), kind: 'VISIT_INTENT',
+      scheduled_at: new Date(Date.now() + 3600000).toISOString(),
+      note: 'Confirmou que vai levar a bike para troca de pastilhas pela equipe da oficina.' });
+    expect(service.status).toBe(422);
+    expect(service.body.details.reason).toBe('workshop_not_commercial');
+    expect((await admin`select 1 from crm.visits where contact_id = ${contact_id}`)).toHaveLength(0);
+    const order_id = await sell(contact_id);
+    expect((await report()).orders).not.toContainEqual(expect.objectContaining({ order_id }));
+    const commissionReport = async () => (await call('GET', '/api/v1/reports/ai', { user: owner })).body.data;
+    const before = await commissionReport();
+    expect(before.orders).not.toContainEqual(expect.objectContaining({ order_id }));
+
+    const retail = await send({ ...payload(randomMobile()), note: 'Confirmou que comprará pastilhas no balcão.', product_interest: 'Pastilhas de freio mecânico' });
+    expect(retail.status).toBe(201);
+
+    const visit = payload(mobile);
+    expect((await send({ ...visit, kind: 'VISIT_INTENT', scheduled_at: new Date(Date.now() + 3600000).toISOString() })).status).toBe(201);
+    const [signal] = await admin`select id, version from integrations.whatsapp_lead_signals where event_id = ${visit.event_id}`;
+    const correction = await call('PATCH', '/api/v1/whatsapp-signals/' + signal.id, { user: owner, body: {
+      expected_version: signal.version, kind: 'WORKSHOP', name: null, product_interest: null, budget_cents: null,
+      expected_purchase_date: null, scheduled_at: null, note: 'Horário para revisão da bicicleta.', reason: 'Visita para oficina',
+    } });
+    expect(correction.status).toBe(200);
+    expect(await admin`select state from crm.visits where signal_id = ${signal.id}`).toEqual([{ state: 'CANCELLED' }]);
+    expect((await report()).contacts).not.toContainEqual(expect.objectContaining({ contact_id }));
+    expect((await commissionReport()).visits).toEqual(before.visits);
+  });
+
   it('WhatsApp primeiro → reaproveita o cadastro manual pelo número e conta a venda confirmada uma vez', async () => {
     const mobile = randomMobile();
     const signal = payload(`55${mobile.replace(/\D/g, '')}@s.whatsapp.net`);

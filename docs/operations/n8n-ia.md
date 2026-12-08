@@ -235,13 +235,15 @@ Para a operação em que a loja registra os clientes e confirma as vendas presen
 | --- | --- |
 | `event_id` | UUID determinístico por instância, ID da mensagem e tipo de evento |
 | `mobile_phone` | Celular verificado da mensagem recebida, em E.164 ou JID de telefone |
-| `kind` | `PURCHASE_INTENT` para compromisso verbal de compra ou `VISIT_INTENT` quando a pessoa disser que pretende ir à loja |
+| `kind` | `PURCHASE_INTENT` para compromisso de compra de bicicleta ou produto de balcão. `VISIT_INTENT` para ida à loja com objetivo comercial, como ver, testar ou comprar. |
 | `occurred_at` | Horário original da mensagem, em ISO 8601 UTC (`Z`) |
 | `note` | Resumo curto do que a pessoa confirmou |
 | `name`, `product_interest`, `budget_cents`, `expected_purchase_date` | Envie só os dados informados na conversa. Preço em centavos como texto e data no formato `AAAA-MM-DD` |
 | `scheduled_at` | Só para `VISIT_INTENT` com data e hora combinadas, em ISO 8601 UTC |
 
-Perguntas genéricas de preço, horário ou endereço não disparam o evento. Guarde o contexto comercial como resumo, sem a transcrição e sem solicitar CPF ou e-mail no WhatsApp para este fluxo.
+Perguntas genéricas de preço, horário ou endereço não disparam o evento. Oficina, revisão, conserto, diagnóstico, garantia, instalação e troca de peças pela equipe de mecânica seguem como atendimento, inclusive com orçamento ou horário confirmado. Quando uma conversa também confirmar uma compra independente, resuma somente os fatos dessa compra. Guarde o contexto comercial sem a transcrição e sem solicitar CPF ou e-mail no WhatsApp.
+
+O proprietário pode corrigir registros anteriores com o tipo **Oficina** em **Atendimentos**. O motivo e a classificação anterior ficam na auditoria. Esses registros ficam fora de **Vendas e clientes** e a visita comercial ainda agendada é cancelada.
 
 ### Onde conectar
 
