@@ -227,14 +227,22 @@ route('GET', '/api/v1/admin/audit-events', async (c) => {
 
 // ---------------------------------------------------------------- contatos e fornecedores
 async function listContacts(c: Ctx, role: 'SUPPLIER' | null) {
+  const search = c.url.searchParams;
+  const status = search.get('status') || null;
+  const sort = search.get('sort') || null;
+  const city = search.get('city')?.trim() || null;
   const filters = { q: c.url.searchParams.get('q') ?? null, role: role ?? (c.url.searchParams.get('role') || null),
-    owner_id: uuidParam(c.url, 'owner_id') ?? null };
-  if (filters.role && !['CUSTOMER', 'SUPPLIER'].includes(filters.role)) throw new ApiError('BAD_REQUEST', { field: 'role' });
+    owner_id: uuidParam(c.url, 'owner_id') ?? null, ...(status && { status }), ...(sort && { sort }), ...(city && { city }) };
+  if (filters.role && !['CUSTOMER', 'SUPPLIER', 'SALESPERSON', 'CARRIER', 'OTHER'].includes(filters.role)) throw new ApiError('BAD_REQUEST', { field: 'role' });
+  if (status && !['all', 'active', 'inactive', 'deleted', 'review'].includes(status)) throw new ApiError('BAD_REQUEST', { field: 'status' });
+  if (sort && sort !== 'name') throw new ApiError('BAD_REQUEST', { field: 'sort' });
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
-  const r = await q<{ data: Array<{ created_at: string; id: string }>; has_more: boolean }>(c, 'contact_list', [{
-    ...filters, limit: limitParam(c.url), cursor_created_at: cur?.[0] ?? null, cursor_id: cur?.[1] ?? null }]);
+  const r = await q<{ data: Array<{ name: string; created_at: string; id: string }>; has_more: boolean; total?: number }>(c, 'contact_list', [{
+    ...filters, limit: limitParam(c.url), cursor_created_at: sort ? null : cur?.[0] ?? null,
+    cursor_name: sort ? cur?.[0] ?? null : null, cursor_id: cur?.[1] ?? null }]);
   const last = r.data[r.data.length - 1];
-  return page(c, r.data, r.has_more && last ? await encodeCursor([last.created_at, last.id], filters) : null);
+  const next = r.has_more && last ? await encodeCursor([sort ? last.name : last.created_at, last.id], filters) : null;
+  return json(c, 200, { data: r.data, page: { next_cursor: next, has_more: next !== null, ...(typeof r.total === 'number' && { total: r.total }) }, request_id: c.requestId });
 }
 route('GET', '/api/v1/contacts', (c) => listContacts(c, null));
 route('GET', '/api/v1/suppliers', (c) => listContacts(c, 'SUPPLIER'));
