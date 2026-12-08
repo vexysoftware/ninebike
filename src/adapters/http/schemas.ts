@@ -396,6 +396,28 @@ export const expensePay = object({ expected_version: req(positiveInt), amount_ce
   method: req(enumOf('PIX', 'BOLETO', 'CARD', 'CASH', 'TRANSFER', 'OTHER')), note: opt(optionalText(300)) });
 export const expenseReverse = object({ reason: req(string({ min: 1, max: 300 })) });
 
+export const receivableMethod = enumOf('CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO', 'OTHER');
+export const receivableState = enumOf('OPEN', 'PARTIAL', 'OVERDUE', 'PAID', 'CANCELLED');
+const receivableSchedule = object({
+  order_id: opt(uuid), contact_id: opt(uuid), amount_cents: opt(moneyCents), description: opt(optionalText(200)),
+  document_number: opt(optionalText(120)), category: opt(optionalText(120)), method: opt(receivableMethod),
+  issued_on: req(date), due_on: req(date), installments: req(int({ min: 1, max: 48 })),
+  frequency: req(enumOf('WEEKLY', 'BIWEEKLY', 'MONTHLY', 'QUARTERLY', 'SEMIANNUAL', 'ANNUAL')),
+});
+export const receivableCreate: typeof receivableSchedule = (raw, path) => {
+  const p = receivableSchedule(raw, path);
+  if (!p.order_id) {
+    if (!p.contact_id) throw fieldError('contact_id', 'required');
+    if (!p.amount_cents || p.amount_cents === '0') throw fieldError('amount_cents', 'positive_receipt');
+    if (!p.description) throw fieldError('description', 'required');
+  }
+  return p;
+};
+export const receivablePay = object({
+  expected_version: req(positiveInt), amount_cents: req(moneyCents), received_on: req(date),
+  method: req(receivableMethod), note: opt(optionalText(200)),
+});
+
 // ---------------------------------------------------------------- IA: visitas, cobranças e atribuição
 export const agentVisit = object({ event_id: req(uuid), mobile_phone: req(string({ min: 8, max: 40 })), name: opt(name),
   scheduled_at: req(instant), note: opt(optionalText(1000)), interest_product_id: opt(nullable(uuid)) });

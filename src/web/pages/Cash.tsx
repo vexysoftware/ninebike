@@ -279,7 +279,7 @@ type OrderReceipt = {
 export function ReceiptsCard({ orderId, cancelled, readOnly, onChanged }: {
   orderId: string; cancelled?: boolean; readOnly?: boolean; onChanged?: () => void;
 }) {
-  const r = useLoad(() => api.get<{ total_cents: string; received_cents: string; entries: OrderReceipt[] }>(`/api/v1/orders/${orderId}/receipts`), [orderId]);
+  const r = useLoad(() => api.get<{ total_cents: string; received_cents: string; scheduled: boolean; entries: OrderReceipt[] }>(`/api/v1/orders/${orderId}/receipts`), [orderId]);
   const [f, setF] = useState<{ method: string; amount: string; installments: number; outside: boolean; date: string; description: string } | null>(null);
   const [invalidAmount, setInvalidAmount] = useState(false);
   const [reverse, setReverse] = useState<OrderReceipt | null>(null);
@@ -305,9 +305,14 @@ export function ReceiptsCard({ orderId, cancelled, readOnly, onChanged }: {
             {!readOnly && e.received_outside_cash && !e.reversed_at && can('finance.manage') && <button className="btn btn-ghost btn-sm" onClick={() => { undo.reset(); setReason(''); setReverse(e); }}>Estornar registro</button>}
           </div></li>))}</ul>
       ) : <p className="subtle">Nenhum recebimento registrado.</p>}
-      {!readOnly && !cancelled && open > 0n && <button className="btn" style={{ marginTop: 12 }} onClick={() => {
-        cmd.reset(); setInvalidAmount(false); setF({ method: 'PIX', amount: centsToInput(open.toString()), installments: 1, outside: true, date: today, description: '' });
-      }}>Registrar recebimento</button>}
+      {r.data && <div className="toolbar" style={{ marginTop: 12 }}>
+        {!readOnly && !cancelled && !r.data.scheduled && open > 0n && <button className="btn" onClick={() => {
+          cmd.reset(); setInvalidAmount(false); setF({ method: 'PIX', amount: centsToInput(open.toString()), installments: 1, outside: true, date: today, description: '' });
+        }}>Registrar recebimento</button>}
+        {can('finance.read') && (r.data.scheduled || (!readOnly && !cancelled && r.data.received_cents === '0' && open > 0n)) &&
+          <Link className="btn" to={`/app/financeiro?secao=receber&pedido=${orderId}`}>{r.data.scheduled ? 'Ver parcelas' : 'Agendar parcelas'}</Link>}
+        {r.data.scheduled && !can('finance.read') && open > 0n && <span className="subtle">Parcelas acompanhadas pelo financeiro.</span>}
+      </div>}
       {f && <Dialog open title="Registrar recebimento" onClose={() => setF(null)}>
         <form className="lead-form" onSubmit={async (event) => {
           event.preventDefault();

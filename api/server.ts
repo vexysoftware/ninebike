@@ -24,21 +24,22 @@ async function handle(req: Request): Promise<Response> {
   headers.delete('cf-connecting-ip');
   const ip = req.headers.get('x-real-ip') ?? req.headers.get('x-forwarded-for')?.split(',')[0]?.trim();
   if (ip) headers.set('cf-connecting-ip', ip);
-  const body = req.method === 'GET' || req.method === 'HEAD' ? undefined : await req.arrayBuffer();
-  const inner = new Request(url, { method: req.method, headers, body });
+  const init: RequestInit & { duplex: 'half' } = { method: req.method, headers, body: req.body, duplex: 'half' };
+  const inner = new Request(url, init);
   const { deps, close } = buildDeps(env, conn);
   try {
-    return await createApp(deps)(inner);
+    const response = await createApp(deps)(inner);
+    // O plano Hobby roda cron diário. Comandos aceitos antecipam a entrega da fila.
+    if (response.ok && req.method !== 'GET' && req.method !== 'HEAD') waitUntil(flushWebhooks(conn));
+    return response;
   } finally {
     await close();
-    // Plano Hobby só permite cron diário: após cada comando, entrega webhooks pendentes em segundo plano.
-    if (req.method !== 'GET') waitUntil(flushWebhooks(conn));
   }
 }
 
 async function flushWebhooks(conn: string) {
   const sql = createSql(conn);
-  try { await deliverOutbox(new Db(sql), fetch, 10); } catch (e) { console.error('webhooks', (e as Error).message); } finally { await sql.end({ timeout: 5 }); }
+  try { await deliverOutbox(new Db(sql), fetch, 10); } catch (e) { console.error('webhooks', (e as Error).name); } finally { await sql.end({ timeout: 5 }); }
 }
 
 export default { fetch: handle };

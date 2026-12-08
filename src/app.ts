@@ -43,11 +43,32 @@ function json(c: Ctx, status: number, body: unknown, extra: Record<string, strin
 }
 const ok = (c: Ctx, data: unknown, status = 200) => json(c, status, { data, request_id: c.requestId });
 
+const MAX_JSON_BYTES = 256 * 1024;
+
 async function readJson(req: Request): Promise<unknown> {
   const ct = req.headers.get('content-type') ?? '';
   if (!ct.includes('application/json')) throw new ApiError('BAD_REQUEST', { reason: 'content_type_json_required' });
-  const text = await req.text();
-  if (text.length > 256 * 1024) throw new ApiError('VALIDATION_FAILED', { reason: 'payload_too_large' });
+  const reader = req.body?.getReader();
+  const decoder = new TextDecoder();
+  let bytes = 0;
+  let text = '';
+  if (reader) {
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        bytes += chunk.value.byteLength;
+        if (bytes > MAX_JSON_BYTES) {
+          void reader.cancel().catch(() => {});
+          throw new ApiError('VALIDATION_FAILED', { reason: 'payload_too_large' });
+        }
+        text += decoder.decode(chunk.value, { stream: true });
+      }
+      text += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+  }
   try {
     return JSON.parse(text);
   } catch {
@@ -492,6 +513,28 @@ route('POST', '/api/v1/expenses', async (c) => command(c, 'expense.create', 'exp
 route('POST', '/api/v1/expenses/{id}/cancellations', async (c) => command(c, 'expense.cancel', 'expense_cancel', [c.params.id, await body(c, S.expenseCancel)]));
 route('POST', '/api/v1/expenses/{id}/payments', async (c) => command(c, 'expense.pay', 'expense_pay', [c.params.id, await body(c, S.expensePay)], 201));
 route('POST', '/api/v1/expense-payments/{id}/reversals', async (c) => command(c, 'expense.reverse', 'expense_payment_reverse', [c.params.id, await body(c, S.expenseReverse)]));
+route('GET', '/api/v1/receivables', async (c) => {
+  const query = c.url.searchParams;
+  const st = query.get('state'), method = query.get('method'), from = query.get('from'), to = query.get('to');
+  const filters = {
+    q: (query.get('q') ?? '').trim().slice(0, 160), state: st ? S.receivableState(st, 'state') : null,
+    method: method ? S.receivableMethod(method, 'method') : null, from: from ? date(from, 'from') : null,
+    to: to ? date(to, 'to') : null, order_id: uuidParam(c.url, 'order_id') ?? null,
+  };
+  if (filters.from && filters.to && filters.from > filters.to) throw fieldError('to', 'due_before_issued');
+  const cursor = await decodeCursor(query.get('cursor'), filters);
+  if (cursor && (cursor.length !== 2 || typeof cursor[0] !== 'string' || !isUuid(cursor[1]))) throw new ApiError('CURSOR_STALE');
+  const result = await q<{ data: Array<{ id: string; due_on: string }>; has_more: boolean }>(c, 'receivable_list', [{
+    ...filters, limit: limitParam(c.url), after_due: cursor?.[0], after_id: cursor?.[1],
+  }]);
+  const last = result.data.at(-1);
+  return page(c, result.data, result.has_more && last ? await encodeCursor([last.due_on, last.id], filters) : null);
+});
+route('POST', '/api/v1/receivables', async (c) => command(c, 'receivable.create', 'receivable_create', [await body(c, S.receivableCreate)], 201));
+route('POST', '/api/v1/receivables/{id}/payments', async (c) =>
+  command(c, 'receivable.pay', 'receivable_pay', [c.params.id, await body(c, S.receivablePay)], 201));
+route('POST', '/api/v1/receivables/{id}/cancellations', async (c) =>
+  command(c, 'receivable.cancel', 'receivable_cancel', [c.params.id, await body(c, S.expenseCancel)]));
 route('GET', '/api/v1/reports/management-result', async (c) => ok(c, await q(c, 'management_result', [date(c.url.searchParams.get('month'), 'month')])));
 
 // ---------------------------------------------------------------- IA do WhatsApp (n8n): chaves e rotas /agent/v1
@@ -695,7 +738,7 @@ export function createApp(deps: AppDeps) {
 
 function errorResponse(c: Ctx, e: unknown) {
   const err = e instanceof ApiError ? e : new ApiError('INTERNAL_ERROR', { reason: `unhandled_${(e as Error)?.name ?? 'unknown'}` });
-  if (!(e instanceof ApiError)) console.error('unhandled', c.requestId, (e as Error)?.name, (e as Error)?.message);
+  if (!(e instanceof ApiError)) console.error('unhandled', c.requestId, (e as Error)?.name);
   const extra: Record<string, string> = err.code === 'RATE_LIMITED' ? { 'retry-after': '60' } : {};
   return json(c, err.status, { code: err.code, message: err.message, details: err.details, request_id: c.requestId }, extra);
 }

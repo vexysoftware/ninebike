@@ -95,6 +95,11 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  receive_by_installment: 'Registre a baixa da parcela em Contas a receber.',
+  order_unavailable_for_schedule: 'Este pedido já tem parcelas, tem recebimentos ou está encerrado.',
+  installments_exceed_cents: 'O valor é baixo demais para o número de parcelas.',
+  due_before_issued: 'A data final precisa ser igual ou posterior à data inicial.',
+  cancel_at_order: 'Cancele o parcelamento pelo pedido de origem.',
   workshop_due_before_received: 'A previsão deve ser igual ou posterior à entrada.',
   workshop_discount_exceeds_total: 'O desconto não pode ultrapassar o total da ordem.',
   workshop_order_closed: 'A ordem já foi encerrada.',
