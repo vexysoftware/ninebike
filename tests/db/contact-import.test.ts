@@ -1,12 +1,50 @@
 // Importação de contatos: normalização, duplicados pulados, inválidos relatados e sem atribuição à IA.
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmdirSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { admin, call, makeUser, randomMobile, type TestUser } from '../support/harness';
+import { ADMIN_URL } from '../support/env';
 
 let owner: TestUser, seller: TestUser;
 beforeAll(async () => { owner = await makeUser('OWNER'); seller = await makeUser('SELLER'); await admin`update crm.settings set default_lead_owner_id = ${seller.id}`; });
 afterAll(async () => { await admin`update crm.settings set default_lead_owner_id = null`; });
 
 describe('importação de contatos', () => {
+  it('preserva o papel do Olist, reverte a prévia e conclui a revisão ao editar o celular', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'ninebike-olist-'));
+    const file = join(dir, 'contatos.json');
+    const base = String(Date.now());
+    const externalId = base + '1';
+    const customer = { external_id: externalId, contact_type: 'Cliente', suggested_mobile: null, document_key: null,
+      phone_candidates: [], flags: ['sem_celular'], source_fields: { Nome: 'Cliente legado', 'Situação': 'Ativo', 'Endereço': 'Rua QA' } };
+    const salesperson = { ...customer, external_id: base + '2', contact_type: 'Vendedor',
+      source_fields: { Nome: 'Vendedor legado', 'Situação': 'Ativo' } };
+    const run = (...flags: string[]) => JSON.parse(execFileSync(process.execPath, ['scripts/import-olist-contacts.mjs', file, '2', ...flags], {
+      encoding: 'utf8', env: { ...process.env, DATABASE_URL: ADMIN_URL, OLIST_IMPORT_OWNER_EMAIL: owner.email },
+    }));
+    try {
+      writeFileSync(file, JSON.stringify([customer, salesperson]));
+      expect(run().criados).toBe(2);
+      expect(await admin`select 1 from integrations.olist_contact_import where external_id=${externalId}`).toHaveLength(0);
+      expect(run('--apply').criados).toBe(2);
+      expect(run('--apply').criados).toBe(0);
+      const [source] = await admin`select contact_id from integrations.olist_contact_import where external_id=${externalId}`;
+      const path = `/api/v1/contacts/${source.contact_id}`;
+      const before = await call('GET', path, { user: owner });
+      expect(before.body.data).toMatchObject({ roles: ['CUSTOMER'], migration_pending: true, address: { street: 'Rua QA' } });
+      const patch = await call('PATCH', path, { user: owner, body: { expected_version: before.body.data.version, mobile_phone: randomMobile() } });
+      expect(patch.status).toBe(200);
+      expect((await call('GET', path, { user: owner })).body.data.migration_pending).toBe(false);
+      const [linked] = await admin`select r.role from crm.contact_roles r join integrations.olist_contact_import s on s.contact_id=r.contact_id where s.external_id=${salesperson.external_id}`;
+      expect(linked.role).toBe('SALESPERSON');
+    } finally {
+      rmSync(file, { force: true });
+      rmdirSync(dir);
+    }
+  });
+
   it('importa, pula duplicado, relata inválido; vendedor não importa', async () => {
     const existing = randomMobile();
     await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Já existe', mobile_phone: existing } });

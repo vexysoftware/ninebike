@@ -61,3 +61,11 @@ Visita de operação e inspeção sem salvar transações na conta real.
 Use `python scripts/preview-olist-contacts.py --expected 2213 <arquivos CSV ou XLSX>` com os cinco lotes de clientes e fornecedores. O comando imprime apenas contagens, verifica IDs de origem e interrompe lotes incompletos ou com IDs repetidos. A opção `--private-output <arquivo fora do checkout>` guarda os campos originais e os indicadores de revisão por ID para a próxima etapa da carga. O arquivo de pessoas vinculadas é um insumo separado. O comando não acessa banco algum.
 
 Um número brasileiro com formato de celular em **Fone** vira sugestão quando falta um celular válido em **Celular**. Dois números móveis divergentes ficam sem sugestão. Telefones compartilhados e documentos repetidos aparecem para revisão, com os registros de origem preservados separadamente. O documento na prévia serve para comparar duplicidades. A validação do dígito e a reconciliação com o cadastro atual são verificações da etapa de gravação.
+
+### Gravação administrativa
+
+1. Aplique as migrações no banco isolado. Gere a prévia privada e execute `node scripts/import-olist-contacts.mjs <prévia privada.json> 2213` com `DATABASE_URL` apontando para esse banco. A transação é revertida ao final.
+2. Compare os totais por papel e os pendentes. Use `OLIST_IMPORT_OWNER_EMAIL` para indicar o responsável quando houver mais de um proprietário ativo. Os cadastros marcados como vendedor no Olist não ganham conta nem permissão no Ninebike.
+3. Rode com `--apply`, repita e verifique zero inclusões na repetição. Divergências com dados carregados antes ou contatos do Ninebike interrompem toda a transação. Use produção somente após a conferência e o backup indicados acima.
+
+O script grava os campos canônicos suportados e guarda os demais no registro privado vinculado pelo ID de origem. Campos fiscais adicionais, endereço de cobrança e pessoas vinculadas ainda precisam de modelo próprio na ficha. Um número compartilhado ou divergente fica no registro de origem. O contato só ganha celular operacional depois de conferência humana, mantendo a atribuição da Karen independente dessas sugestões.
