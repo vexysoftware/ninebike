@@ -60,6 +60,30 @@ test('cadastro: CPF inválido mostra erro no campo; observação opcional', asyn
   await expect(dlg.getByRole('alert')).toContainText('CPF é inválido');
 });
 
+test('proprietário edita e consulta o endereço na ficha do cliente', async ({ page }) => {
+  await login(page, 'dono@ninebike.local');
+  await page.goto('/app/contatos');
+  await page.getByRole('button', { name: 'Novo contato' }).click();
+  const newContact = page.getByRole('dialog', { name: 'Novo contato' });
+  const name = `Endereço E2E ${uniq()}`;
+  await newContact.getByLabel('Nome').fill(name);
+  await newContact.getByLabel('Celular').fill(mobile());
+  await newContact.getByRole('button', { name: 'Salvar contato' }).click();
+  await expect(page.getByRole('heading', { name })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Editar', exact: true }).click();
+  const form = page.getByRole('dialog', { name: 'Editar contato' });
+  await form.getByText('Endereço', { exact: true }).click();
+  await form.getByLabel('Logradouro').fill('Rua de Teste');
+  await form.getByLabel('Número').fill('35');
+  await form.getByLabel('Cidade').fill('São Paulo');
+  await form.getByLabel('UF').fill('sp');
+  await form.getByRole('button', { name: 'Salvar alterações' }).click();
+  await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
+});
+
 test('arraste por teclado reordena dentro da etapa e persiste', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await login(page, 'dono@ninebike.local');

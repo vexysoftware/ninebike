@@ -5,11 +5,18 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
 
+const ADDRESS_FIELDS = [
+  ['postal_code', 'CEP', 9], ['street', 'Logradouro', 200], ['number', 'Número', 20],
+  ['complement', 'Complemento', 100], ['district', 'Bairro', 100], ['city', 'Cidade', 100], ['state', 'UF', 2],
+] as const;
+type Address = Partial<Record<(typeof ADDRESS_FIELDS)[number][0], string>>;
+
 export type Contact = {
   id: string; name: string; person_type: 'PF' | 'PJ' | null; trade_name: string | null; mobile_phone: string | null; phone: string | null;
   cpf: string | null; cnpj: string | null; email: string | null; notes: string | null; owner_id: string | null; owner_name: string | null;
   birthday: { day: number; month: number; year: number | null } | null; roles: string[]; version: number; created_at: string;
   migration_pending: boolean;
+  address?: Address | null;
 };
 type ContactDetail = Contact & {
   opportunities: Array<{ id: string; title: string; stage_name: string; stage_kind: string; updated_at: string }>;
@@ -133,6 +140,11 @@ export function ContactDetailPage() {
             <dt>Aniversário</dt><dd>{d.birthday ? `${String(d.birthday.day).padStart(2, '0')}/${String(d.birthday.month).padStart(2, '0')}${d.birthday.year ? `/${d.birthday.year}` : ''}` : '—'}</dd>
             <dt>Responsável</dt><dd>{d.owner_name ?? '—'}</dd>
             <dt>Observação</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{d.notes ?? '—'}</dd>
+            <dt>Endereço</dt><dd>{d.address ? [
+              [d.address.street, d.address.number].filter(Boolean).join(', '),
+              d.address.complement, d.address.district,
+              [d.address.city, d.address.state].filter(Boolean).join(' – '), d.address.postal_code,
+            ].filter(Boolean).join(' · ') || '—' : '—'}</dd>
           </dl>
         </section>
         <section className="card">
@@ -150,7 +162,7 @@ export function ContactDetailPage() {
           )}
         </section>
       </div>
-      <ContactEditDialog open={editing} contact={d} isOwner={session?.profile === 'OWNER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />
+      {editing && <ContactEditDialog open contact={d} isOwner={session?.profile === 'OWNER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
     </>
   );
 }
@@ -163,6 +175,7 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
     cnpj: contact.cnpj ?? '', trade_name: contact.trade_name ?? '', phone: contact.phone ?? '',
   });
   const [f, setF] = useState(init);
+  const [address, setAddress] = useState<Address>(contact.address ?? {});
   const [bErr, setBErr] = useState<string | null>(null);
   const cmd = useCommand();
   const fe = (k: string) => (fieldOf(cmd.error) === k ? describeError(cmd.error) : null);
@@ -178,6 +191,10 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
     for (const k of ['cpf', 'email', 'notes'] as const) if (changed(k)) body[k] = f[k].trim() || null;
     if (changed('person_type')) body.person_type = f.person_type || null;
     if (isOwner) for (const k of ['cnpj', 'trade_name', 'phone'] as const) if (changed(k)) body[k] = f[k].trim() || null;
+    if (isOwner && ADDRESS_FIELDS.some(([k]) => (address[k] ?? '') !== (contact.address?.[k] ?? ''))) {
+      const entries = ADDRESS_FIELDS.map(([k]) => [k, address[k]?.trim() ?? '']).filter(([, value]) => value);
+      body.address = entries.length ? Object.fromEntries(entries) : null;
+    }
     if (changed('bday')) {
       if (!f.bday.trim()) body.birthday = null;
       else {
@@ -209,6 +226,17 @@ export function ContactEditDialog({ open, contact, isOwner, onClose, onSaved }: 
             <Field label="Telefone fixo" optional>{(p) => <input {...p} className="input" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />}</Field>
           </>}
         </div>
+        {isOwner && <details className="more">
+          <summary>Endereço</summary>
+          <div className="form-grid">
+            {ADDRESS_FIELDS.map(([key, label, maxLength]) => (
+              <Field key={key} label={label} optional error={fe(`address.${key}`)}>{(p) =>
+                <input {...p} className="input" maxLength={maxLength}
+                  value={address[key] ?? ''} onChange={(e) => setAddress({ ...address, [key]: key === 'state' ? e.target.value.toUpperCase() : e.target.value })} />
+              }</Field>
+            ))}
+          </div>
+        </details>}
         <Field label="Observação" optional>{(p) => <textarea {...p} className="input" value={f.notes} onChange={(e) => setF({ ...f, notes: e.target.value })} />}</Field>
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button>
           <button className="btn btn-primary" disabled={cmd.busy}>Salvar alterações</button></div>
