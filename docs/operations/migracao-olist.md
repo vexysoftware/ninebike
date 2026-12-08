@@ -17,7 +17,7 @@ A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp
 | Financeiro | Tela de Caixa com saldos, entradas, saídas e lançamentos. | Ninebike registra recebimentos e caixa, inclusive pagamento externo. Conferir contas a receber e pagar, parcelas, saldos, comissões e conciliação pelos movimentos e totais do Olist. |
 | Fiscal | Menu de Notas Fiscais e Notas Fiscais Consumidor. | Rascunho e aprovação humana existem. Conferir documentos autorizados, cancelados e pendentes, XML e chave. Preservar o histórico. Avaliar Corvo e emissor atual em homologação. |
 | Serviços e canais | Menu Serviços abre Contratos. Integrações, envios e comércio eletrônico estão acessíveis no menu. | Confirmar se a loja usa contratos, oficina, canais de venda e logística antes de definir entregas. Menu visível indica disponibilidade. |
-| WhatsApp | A Karen roda no n8n. Uma visita fictícia gravada em homologação apareceu no relatório do Ninebike. | Pendente: agenda e ficha do cliente devem mostrar a mesma visita marcada. Testar atualização, fuso e reenvio. Manter visita sem hora no histórico. |
+| WhatsApp | A Karen roda no n8n. Uma visita fictícia gravada em homologação apareceu no relatório do Ninebike. | **Teste (local, 08/12):** visita com horário aparece na agenda e na ficha, em horário de Brasília. Vínculo só com celular de cliente único. Reenvio e reconfirmação não duplicam. Remarcação pelo proprietário atualiza o compromisso. Visita sem hora e intenção de compra ficam no histórico da ficha (`tests/db/karen-visits.test.ts`). Pendente: merge, publicação e jornada de homologação com o Eduardo. |
 
 ## Campos exportados e mapeamento
 

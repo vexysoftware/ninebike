@@ -27,3 +27,41 @@ Prioridade: os bloqueios de operação primeiro.
 | P8 | Permissões: gerência opera o financeiro; proprietário administra equipe, integrações e registros da IA; auditoria por campo | Ninebike | — | Testes de permissão por perfil; alteração de registro da IA grava autor, data, hora e campos alterados |
 | P9 | UX: menu lateral com rolagem própria, teclado, celular; remover opções sem função | Ninebike | — | Revisão em 375 px e 1280 px; navegação só por teclado; nenhuma rota órfã |
 | P10 | Emissor fiscal: decisão sobre o Corvo | Proprietário + contador | UF, regime, CSC e certificado A1 da loja | Recomendação com evidências (ver `docs/fiscal/corvo-avaliacao.md`) antes de trocar o emissor atual |
+
+## Revisão de acessos e trilha da IA — 08/12/2026
+
+Estado: **teste** (local). Evidência: `tests/db/ai-records-audit.test.ts`.
+
+**Acessos.**
+- Gerência: consulta e opera o financeiro (`finance.read`, `finance.operate`).
+- Proprietário, exclusivamente:
+  - equipe, chaves da IA, webhooks e correção de sinais (`users.manage`);
+  - conferência de cobranças da IA, contestação de atribuição e regra de comissão da IA (`finance.manage`);
+  - leitura da trilha (`audit.read`).
+- Vendedor: não acessa o financeiro.
+
+**Trilha.** Toda alteração de registro da IA grava autor e data/hora em `audit.audit_events`, mais `before`, `after` e `changed[]`. Antes desta revisão, quatro ações gravavam só o valor novo ou nada, e foram corrigidas:
+- conferência de cobrança;
+- contestação de atribuição;
+- desligamento de webhook;
+- revogação de chave (repetir a revogação não gera novo registro).
+
+**Falta:** tela de histórico para cobranças, atribuições, chaves e webhooks. Hoje só os sinais da Karen mostram o histórico na interface.
+
+## Perguntas para a loja e a contabilidade
+
+Responsável: proprietário. Elas destravam as próximas entregas.
+
+**Rotinas do Olist** (confirmar se a loja usa e com que frequência):
+1. **Compras:** ordem de compra, recebimento com nota de entrada, mais de um depósito ou transferência?
+2. **Devoluções e trocas:** com estorno de dinheiro, vale-troca ou troca por outro produto? Volta para o estoque?
+3. **Contas a pagar:** parcelas, boletos de fornecedor, baixa parcial, conciliação com o banco?
+4. **Contas a receber:** crediário próprio, cartão parcelado pela loja?
+5. **Oficina:** ordem de serviço com peças e mão de obra? Emite nota de serviço (NFS-e) da oficina?
+
+**Fiscal (contabilidade):**
+1. UF, município e regime tributário da loja (Simples, CRT).
+2. NFC-e no balcão e NF-e para empresa ou entrega? Qual emissor usam hoje e quanto custa?
+3. CSC da NFC-e e certificado A1 (validade).
+4. NCM, CFOP e CSOSN/CST padrão de bikes, e-bikes, peças e acessórios.
+5. Aprovação manual de cada nota antes da transmissão: confirmar quem aprova.
