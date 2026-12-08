@@ -42,45 +42,112 @@ const formatAddress = (a: Address | null | undefined) => a && [
   [a.city, a.state].filter(Boolean).join(' – '), a.postal_code,
 ].filter(Boolean).join(' · ');
 
+type DirectoryContact = Contact & { status: 'active' | 'inactive' | 'deleted'; registration_code: string | null };
+
+const DIRECTORY_TYPES = [
+  ['', 'Todos'], ['CUSTOMER', 'Clientes'], ['SUPPLIER', 'Fornecedores'],
+  ['SALESPERSON', 'Vendedores'], ['CARRIER', 'Transportadoras'], ['OTHER', 'Outros'],
+] as const;
+
 export function ContactsPage() {
-  const [q, setQ] = useState('');
-  const [query, setQuery] = useState('');
-  const [cursor, setCursor] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [city, setCity] = useState('');
+  const [query, setQuery] = useState({ name: '', city: '' });
+  const [role, setRole] = useState('');
+  const [status, setStatus] = useState('active');
+  const [sort, setSort] = useState('');
+  const [pages, setPages] = useState<(string | null)[]>([null]);
   const [creating, setCreating] = useState(false);
+  const { session } = useSession();
   const nav = useNavigate();
-  const list = useLoad(() => api.page<Contact>(`/api/v1/contacts?limit=50${query ? `&q=${encodeURIComponent(query)}` : ''}${cursor ? `&cursor=${cursor}` : ''}`), [query, cursor]);
+  const params = new URLSearchParams({ limit: '50', status });
+  const cursor = pages[pages.length - 1];
+  if (query.name) params.set('q', query.name);
+  if (query.city) params.set('city', query.city);
+  if (role) params.set('role', role);
+  if (sort) params.set('sort', sort);
+  if (cursor) params.set('cursor', cursor);
+  const url = '/api/v1/contacts?' + params.toString();
+  const list = useLoad(() => api.page<DirectoryContact>(url), [url]);
+  const rows = list.data?.data ?? [];
+  const total = list.data?.page.total;
+  const next = list.data?.page.next_cursor;
+  const filtered = !!(query.name || query.city || role || status !== 'active');
+
   return (
     <>
-      <PageHead title="Contatos" subtitle="Clientes e leads da sua carteira.">
+      <PageHead title="Clientes e fornecedores">
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Novo contato</button>
       </PageHead>
-      <form className="toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setCursor(null); setQuery(q.trim()); }}>
-        <div className="field search"><label htmlFor="q" className="visually-hidden">Buscar</label>
-          <input id="q" className="input" placeholder="Buscar por nome, celular, CPF ou e-mail" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-        <button className="btn"><Icon name="search" /> Buscar</button>
-      </form>
-      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? (
-        <Empty title={query ? 'Nenhum contato encontrado.' : 'Nenhum contato ainda.'}>{!query && <button className="btn btn-primary" onClick={() => setCreating(true)}>Cadastrar o primeiro</button>}</Empty>
-      ) : (
-        <div className="table-wrap">
-          <table className="table">
-            <thead><tr><th>Nome</th><th>Celular</th><th>Papéis</th><th>Responsável</th><th>Cadastro</th></tr></thead>
-            <tbody>
-              {list.data.data.map((c) => (
-                <tr key={c.id}>
-                  <td><Link className="row-link" to={`/app/contatos/${c.id}`}>{c.name}</Link>{c.migration_pending && <> <Status tone="warn">Migração pendente</Status></>}</td>
-                  <td className="mono">{formatPhone(c.mobile_phone)}</td>
-                  <td>{c.roles.length ? c.roles.map((r) => <span key={r} className="chip" style={{ marginRight: 4 }}>{CONTACT_ROLE_LABEL[r] ?? r}</span>) : '—'}</td>
-                  <td>{c.owner_name ?? '—'}</td>
-                  <td className="subtle">{formatInstant(c.created_at)}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+      <section className="contact-directory" aria-label="Lista de contatos">
+        <div className="contact-types" role="group" aria-label="Tipo de contato">
+          {DIRECTORY_TYPES.filter(([type]) => type !== 'SUPPLIER' || session?.permissions.includes('suppliers.read')).map(([type, label]) => (
+            <button key={type} type="button" className="btn" aria-pressed={role === type} onClick={() => { setRole(type); setPages([null]); }}>{label}</button>
+          ))}
         </div>
-      )}
-      {list.data?.page.has_more && <div><button className="btn" onClick={() => setCursor(list.data!.page.next_cursor)}>Próxima página</button></div>}
-      <ContactCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav(`/app/contatos/${id}`)} />
+        <form className="toolbar contact-filters" role="search" onSubmit={(e) => {
+          e.preventDefault(); setPages([null]); setQuery({ name: name.trim(), city: city.trim() });
+        }}>
+          <Field label="Buscar contato">{(p) => <input {...p} className="input" type="search"
+            placeholder="Nome, código, CPF/CNPJ ou telefone" value={name} onChange={(e) => setName(e.target.value)} />}</Field>
+          <Field label="Cidade">{(p) => <input {...p} className="input" type="search" placeholder="Todas as cidades"
+            value={city} onChange={(e) => setCity(e.target.value)} />}</Field>
+          <Field label="Situação">{(p) => <Select {...p} className="input" value={status}
+            onChange={(e) => { setStatus(e.target.value); setPages([null]); }}>
+            <option value="active">Ativos</option><option value="all">Todas</option>
+            <option value="inactive">Inativos</option><option value="deleted">Excluídos</option>
+            <option value="review">Celular a revisar</option>
+          </Select>}</Field>
+          <Field label="Ordenar por">{(p) => <Select {...p} className="input" value={sort}
+            onChange={(e) => { setSort(e.target.value); setPages([null]); }}>
+            <option value="">Mais recentes</option><option value="name">Nome A–Z</option>
+          </Select>}</Field>
+          <button className="btn"><Icon name="search" /> Buscar</button>
+        </form>
+        {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !rows.length ? (
+          <Empty title={filtered ? 'Nenhum contato com esses filtros.' : 'Nenhum contato ativo.'}>
+            {filtered ? <button type="button" className="btn" onClick={() => {
+              setName(''); setCity(''); setQuery({ name: '', city: '' }); setRole(''); setStatus('active'); setPages([null]);
+            }}>Limpar filtros</button> : pages.length > 1 ? <button className="btn" onClick={() => setPages([null])}>Voltar à primeira página</button>
+              : <button className="btn" onClick={() => setCreating(true)}>Cadastrar contato</button>}
+          </Empty>
+        ) : (
+          <>
+            <div className="table-wrap contact-table" tabIndex={0} role="region" aria-label="Tabela de contatos">
+              <table className="table">
+                <thead><tr><th scope="col">Nome</th><th scope="col">CPF/CNPJ</th><th scope="col">Cidade</th>
+                  <th scope="col">Telefone e e-mail</th><th scope="col">Tipo</th><th scope="col">Situação</th></tr></thead>
+                <tbody>
+                  {rows.map((c) => (
+                    <tr key={c.id}>
+                      <td><Link className="row-link" to={'/app/contatos/' + c.id}>{c.name}</Link>
+                        {(c.trade_name || c.registration_code) && <div className="subtle">
+                          {[c.trade_name, c.registration_code && 'Cód. ' + c.registration_code].filter(Boolean).join(' · ')}
+                        </div>}
+                      </td>
+                      <td className="mono">{c.cnpj ?? maskCpf(c.cpf)}</td>
+                      <td>{[c.address?.city, c.address?.state].filter(Boolean).join(' – ') || '—'}</td>
+                      <td className="mono">{formatPhone(c.mobile_phone || c.phone)}{c.email && <div className="subtle">{c.email}</div>}</td>
+                      <td>{c.roles.length ? c.roles.map((r) => CONTACT_ROLE_LABEL[r] ?? r).join(', ') : '—'}</td>
+                      <td>{c.status === 'inactive' ? <Status tone="neutral">Inativo</Status> : c.status === 'deleted' ? <Status tone="neutral">Excluído</Status>
+                        : c.migration_pending ? <Status tone="warn">Celular a revisar</Status> : <Status tone="ok">Ativo</Status>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <footer className="contact-pagination">
+              <span className="subtle" aria-live="polite">{total === undefined ? 'Página ' + pages.length
+                : ((pages.length - 1) * 50 + 1) + '–' + ((pages.length - 1) * 50 + rows.length) + ' de ' + total.toLocaleString('pt-BR')}</span>
+              <div>
+                <button className="btn btn-sm" disabled={pages.length === 1} onClick={() => setPages(pages.slice(0, -1))}>Anterior</button>
+                <button className="btn btn-sm" disabled={!next} onClick={() => next && setPages([...pages, next])}>Próxima</button>
+              </div>
+            </footer>
+          </>
+        )}
+      </section>
+      <ContactCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav('/app/contatos/' + id)} />
     </>
   );
 }

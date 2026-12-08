@@ -35,7 +35,7 @@ export class HttpError extends Error {
   }
 }
 
-export type Page<T> = { data: T[]; page: { next_cursor: string | null; has_more: boolean } };
+export type Page<T> = { data: T[]; page: { next_cursor: string | null; has_more: boolean; total?: number } };
 
 let onAuthLost: () => void = () => {};
 export const setOnAuthLost = (fn: () => void) => (onAuthLost = fn);

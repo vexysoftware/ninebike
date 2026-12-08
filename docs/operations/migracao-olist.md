@@ -39,6 +39,8 @@ Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e
 
 ## Conferência da carga
 
+- **Tela de clientes e fornecedores:** a comparação na conta da loja em 08/12 mostrou categorias por tipo, busca por nome, código, fantasia e documento, filtros por situação e município, e colunas de documento, cidade e contato. A lista do Ninebike cobre essas operações, incluindo ordenação por nome e navegação entre páginas. O Olist mostrou 2.216 contatos na tela, três acima do lote exportado de 2.213. Atualize ou complete o lote por ID de origem antes da carga final.
+
 - **Catálogo em produção:** 1.795 produtos vinculados a 1.795 IDs de origem. O único ID a mais em relação à exportação anterior foi incluído com estoque a conferir. O saldo de origem era negativo e foi preservado no registro da importação. Atualizações dos produtos existentes e os saldos ainda precisam de reconciliação.
 - **Contatos:** cinco arquivos conferidos, com 2.213 IDs distintos. São 1.733 classificados como cliente, 449 como outro, 21 sem tipo, 6 vendedores, 3 transportadores e 1 fornecedor. No total, 1.889 vieram sem celular. A carga real depende da conferência de colisões no destino e do backup. Em teste, `tests/db/contact-import.test.ts` conferiu prévia sem gravação, repetição sem duplicatas e leitura dos dados fiscais importados. `tests/e2e/crm.spec.ts` verificou a ficha pelo navegador, incluindo salvamento, recarga e remoção do endereço de cobrança preservando o endereço principal.
 - **Produtos inativos:** 33 IDs, incluindo 16 variações. Nenhum duplica os 1.795 IDs da exportação ativa. Dos 33, 19 têm saldo de origem negativo e 10 não têm SKU. Lote exportado e ainda não carregado.

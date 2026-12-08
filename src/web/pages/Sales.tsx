@@ -41,7 +41,7 @@ export function QuoteEditorPage() {
   const contactId = existing.data?.contact_id ?? sp.get('contato');
   const oppId = existing.data?.opportunity_id ?? sp.get('oportunidade');
   const customers = useLoad(() => !contactId && customerQuery.trim().length > 1
-    ? api.page<{ id: string; name: string; mobile_phone: string | null }>(`/api/v1/contacts?limit=8&q=${encodeURIComponent(customerQuery.trim())}`).then((r) => r.data)
+    ? api.page<{ id: string; name: string; mobile_phone: string | null }>(`/api/v1/contacts?role=CUSTOMER&limit=8&q=${encodeURIComponent(customerQuery.trim())}`).then((r) => r.data)
     : Promise.resolve([]), [contactId, customerQuery]);
   useEffect(() => {
     if (existing.data) {

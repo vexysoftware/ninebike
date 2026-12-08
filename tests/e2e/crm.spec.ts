@@ -99,6 +99,17 @@ test('proprietário edita e consulta o endereço na ficha do cliente', async ({ 
   await form.getByRole('button', { name: 'Salvar alterações' }).click();
   await expect(page.getByText('Av. de Cobrança', { exact: true })).toHaveCount(0);
   await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
+
+  await page.goto('/app/contatos');
+  await expect(page.getByRole('heading', { name: 'Clientes e fornecedores' })).toBeVisible();
+  await page.getByLabel('Buscar contato').fill(name);
+  await page.getByLabel('Cidade').fill('São Paulo');
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByRole('row').filter({ hasText: name })).toContainText('São Paulo – SP');
+  await page.getByRole('button', { name: 'Fornecedores', exact: true }).click();
+  await expect(page.getByText('Nenhum contato com esses filtros.')).toBeVisible();
+  await page.getByRole('button', { name: 'Clientes', exact: true }).click();
+  await expect(page.getByRole('link', { name })).toBeVisible();
 });
 
 test('arraste por teclado reordena dentro da etapa e persiste', async ({ page }) => {

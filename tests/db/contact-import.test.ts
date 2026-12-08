@@ -18,11 +18,11 @@ describe('importação de contatos', () => {
     const base = String(Date.now());
     const externalId = base + '1';
     const customer = { external_id: externalId, contact_type: 'Cliente', suggested_mobile: null, document_key: null,
-      phone_candidates: [], flags: ['sem_celular'], source_fields: { Nome: 'Cliente legado', 'Situação': 'Ativo', 'Endereço': 'Rua QA',
+      phone_candidates: [], flags: ['sem_celular'], source_fields: { Nome: 'Cliente legado', Código: 'NB-QA-01', 'Situação': 'Ativo', 'Endereço': 'Rua QA', Cidade: 'São Paulo',
         'Tipo pessoa': 'Pessoa Jurídica', 'IE / RG': '239993123', 'IE isento': 'N', Contribuinte: '1',
         'Código de regime tributário': '3', 'E-mail para envio de notas fiscais': 'NOTA@EXAMPLE.TEST' } };
     const salesperson = { ...customer, external_id: base + '2', contact_type: 'Vendedor',
-      source_fields: { Nome: 'Vendedor legado', 'Situação': 'Ativo' } };
+      source_fields: { Nome: 'Vendedor legado', 'Situação': 'Inativo' } };
     const run = (...flags: string[]) => JSON.parse(execFileSync(process.execPath, ['scripts/import-olist-contacts.mjs', file, '2', ...flags], {
       encoding: 'utf8', env: { ...process.env, DATABASE_URL: ADMIN_URL, OLIST_IMPORT_OWNER_EMAIL: owner.email },
     }));
@@ -37,6 +37,15 @@ describe('importação de contatos', () => {
       const before = await call('GET', path, { user: owner });
       expect(before.body.data).toMatchObject({ roles: ['CUSTOMER'], migration_pending: true, address: { street: 'Rua QA' },
         tax_details: { state_registration: '239993123', taxpayer_code: '1', tax_regime_code: '3', invoice_email: 'nota@example.test' } });
+      const directory = await call('GET', '/api/v1/contacts?status=review&q=NB-QA-01&city=S%C3%A3o%20Paulo', { user: owner });
+      expect(directory.body).toMatchObject({ data: [{ id: source.contact_id, registration_code: 'NB-QA-01' }], page: { total: 1 } });
+      const inactive = await call('GET', '/api/v1/contacts?status=inactive&role=SALESPERSON', { user: owner });
+      expect(inactive.body).toMatchObject({ data: [{ name: 'Vendedor legado', status: 'inactive', roles: ['SALESPERSON'] }], page: { total: 1 } });
+      const byName = '/api/v1/contacts?status=all&q=legado&sort=name&limit=1';
+      const first = await call('GET', byName, { user: owner });
+      expect(first.body).toMatchObject({ data: [{ name: 'Cliente legado' }], page: { total: 2, has_more: true } });
+      const second = await call('GET', `${byName}&cursor=${encodeURIComponent(first.body.page.next_cursor)}`, { user: owner });
+      expect(second.body).toMatchObject({ data: [{ name: 'Vendedor legado' }], page: { total: 2, has_more: false } });
       const patch = await call('PATCH', path, { user: owner, body: { expected_version: before.body.data.version, mobile_phone: randomMobile() } });
       expect(patch.status).toBe(200);
       expect((await call('GET', path, { user: owner })).body.data.migration_pending).toBe(false);
