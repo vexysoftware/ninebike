@@ -1,0 +1,38 @@
+# Migração do Olist para o Ninebike
+
+## Retomada
+
+Atualizado em 7 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
+
+A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp` já continha o trabalho de `claude/ux-balcao` (`5cd02f8`) e `claude/ux-telas` (`3df63cd`). Ambos são ancestrais de `main`. Confira o destino da Vercel antes de publicar.
+
+## Inventário inicial da conta
+
+| Área | Evidência na conta Nine Bike | Ninebike e lacunas |
+| --- | --- | --- |
+| Clientes e fornecedores | Exportação sem filtro declarou 2.213 registros, divididos em cinco lotes. O cadastro tem dados gerais, documento, endereço principal e cobrança, canais de contato e pessoas vinculadas. A exportação separada declarou duas pessoas vinculadas. | CRM tem cliente e fornecedor, campos principais e endereço no contrato de edição. O importador atual cadastra clientes com celular e aceita apenas um subconjunto. Faltam equivalência de tipos, dados fiscais, endereços e pessoas vinculadas na importação e na ficha. |
+| Produtos | Exportação de ativos declarou 1.743 produtos além de variações, com quatro lotes e depósito geral. Os quatro arquivos somam 1.795 linhas. Há exportações próprias de composições de kits e fabricados no menu. | Catálogo e estoque estão em uso no Ninebike e já contêm uma carga anterior. Reconciliar registros por ID externo e SKU. Levantar inativos, kits, fornecedores de produto e arquivos de imagem antes de fechar a cobertura. |
+| Estoque e compras | Tela de Estoques e seletor de depósito encontrados. | Estoque atual precisa ser reconciliado com saldo simples, unidades, reservas e histórico. Verificar a presença de ordens de compra, entrada fiscal, inventários e transferências na conta. |
+| CRM, balcão e pedidos | Vendas oferece CRM, PDV, propostas, pedidos, devoluções, separação e expedição. | CRM, propostas, reservas, pedidos e Venda rápida existem. Confirmar quais jornadas a loja usa, seus estados e formas de exportar. |
+| Financeiro | Tela de Caixa com saldos, entradas, saídas e lançamentos. | Ninebike registra recebimentos e caixa, inclusive pagamento externo. Conferir contas a receber e pagar, parcelas, saldos, comissões e conciliação pelos movimentos e totais do Olist. |
+| Fiscal | Menu de Notas Fiscais e Notas Fiscais Consumidor. | Rascunho e aprovação humana existem. Conferir documentos autorizados, cancelados e pendentes, XML e chave. Preservar o histórico. Avaliar Corvo e emissor atual em homologação. |
+| Serviços e canais | Menu Serviços abre Contratos. Integrações, envios e comércio eletrônico estão acessíveis no menu. | Confirmar se a loja usa contratos, oficina, canais de venda e logística antes de definir entregas. Menu visível indica disponibilidade. |
+| WhatsApp | A Karen roda no n8n. Uma visita fictícia gravada em homologação apareceu no relatório do Ninebike. | Pendente: agenda e ficha do cliente devem mostrar a mesma visita marcada. Testar atualização, fuso e reenvio. Manter visita sem hora no histórico. |
+
+## Campos exportados e mapeamento
+
+**Contatos (39 colunas).** Identidade: ID, código, nome/razão social, fantasia, tipo de pessoa, situação e tipos de contato. Documentos: CPF/CNPJ, IE/RG, isenção, contribuinte e regime tributário. Endereço: logradouro, número, complemento, bairro, CEP, cidade e UF. Comunicação: fone, fax, celular, e-mails, site e e-mail de NF. Informações complementares: nascimento, naturalidade, sexo, estado civil, profissão, dados de filiação, duas colunas de observações, lista de preço, vendedor e limite de crédito. Conferir endereço de cobrança e anexos por outra fonte. Campos de filiação e documentos permanecem restritos, inclusive no histórico bruto.
+
+**Produtos (64 colunas).** Identidade: ID, SKU, descrição, situação, marca, categoria, tipo, unidade, código do pai, variações, GTIN de venda e tributário. Comercial: preço, preço de custo, promoção, markup, fornecedor e código, garantia, prazo, encomenda e permissão de venda. Estoque: saldo por exportação, mínimo, máximo, localização, lotes e unidade por caixa. Fiscal: classificação, origem, IPI, enquadramento, CEST e EX TIPI. Logística e vitrine: peso, embalagem e dimensões, imagens internas e externas, vídeo, descrição complementar e campos de publicação. Conferir variações pelo ID e pela referência ao pai.
+
+Não grave linhas incompletas no importador atual para atingir a contagem. Contatos sem celular, inativos, empresas, contatos com papéis múltiplos e colisões exigem tratamento próprio. Um estoque negativo, fracionado ou reservado precisa de reconciliação. Ausência de valor não equivale a zero.
+
+## Sequência de entrega
+
+1. Conferir os arquivos baixados pelo total de IDs distintos e recuperar os lotes ausentes. Levantar os campos e exportações complementares, incluindo inativos e históricos.
+2. Criar uma prévia repetível com mídia, vínculos, duplicidades e diferenças. Preservar IDs, estados, datas e documentos. Manter os exportados e os relatórios com dados de pessoas fora do Git.
+3. Validar clientes/fornecedores e produtos/variações no banco de homologação. Comparar campos nas telas. Depois reconciliar estoque, pedidos e financeiro e verificar que o reenvio não duplica nem movimenta histórico.
+4. Aplicar a carga conferida no Supabase de produção, com backup, identificação do lote, recuperação definida e conferência de contagens, totais e vínculos. O corte entre sistemas depende da validação da loja.
+5. Homologar a rotina completa do balcão e do fiscal. Validar em paralelo a visita da Karen na ficha e agenda, sem enviar WhatsApp durante os testes.
+
+Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e-fornecedores), [Ações em lote de produtos](https://ajuda.olist.com/produtos/acoes-em-lote-e-gerenciamento-de-produtos), [Exportação de pedidos](https://ajuda.olist.com/pedidos/pedidos-de-venda-como-utilizar), [Integração n8n](n8n-ia.md).
