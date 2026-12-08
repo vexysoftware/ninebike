@@ -36,3 +36,9 @@ Não grave linhas incompletas no importador atual para atingir a contagem. Conta
 5. Homologar a rotina completa do balcão e do fiscal. Validar em paralelo a visita da Karen na ficha e agenda, sem enviar WhatsApp durante os testes.
 
 Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e-fornecedores), [Ações em lote de produtos](https://ajuda.olist.com/produtos/acoes-em-lote-e-gerenciamento-de-produtos), [Exportação de pedidos](https://ajuda.olist.com/pedidos/pedidos-de-venda-como-utilizar), [Integração n8n](n8n-ia.md).
+
+## Conferência da carga
+
+- **Catálogo em produção:** 1.795 produtos vinculados a 1.795 IDs de origem. O único ID a mais em relação à exportação anterior foi incluído com estoque a conferir. O saldo de origem era negativo e foi preservado no registro da importação. Atualizações dos produtos existentes e os saldos ainda precisam de reconciliação.
+- **Contatos:** 1.713 IDs distintos recuperados, de 2.213 informados pelo Olist. O segundo lote de 500 foi gerado na tela, mas não apareceu nos arquivos locais. A importação de clientes ainda está pendente. O endereço principal passa a ter consulta na ficha e edição pelo proprietário.
+- **Pedidos:** o filtro atual gerou 307 linhas de itens. Conferir o intervalo e os estados antes de tratar o arquivo como histórico completo.
