@@ -32,6 +32,7 @@ export type Contact = {
   tax_details?: TaxDetails | null;
 };
 type ContactDetail = Contact & {
+  status?: DirectoryContact['status'];
   opportunities: Array<{ id: string; title: string; stage_name: string; stage_kind: string; updated_at: string }>;
   activities: Array<{ id: string; kind: string; body: string; due_at: string | null; completed_at: string | null; author_name: string; created_at: string }>;
   possible_duplicates: Array<{ id: string; name: string; matched_on: string[] }>;
@@ -50,7 +51,7 @@ const DIRECTORY_TYPES = [
   ['SALESPERSON', 'Vendedores'], ['CARRIER', 'Transportadoras'], ['OTHER', 'Outros'],
 ] as const;
 
-export function ContactsPage() {
+export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean }) {
   const [name, setName] = useState('');
   const [city, setCity] = useState('');
   const [query, setQuery] = useState({ name: '', city: '' });
@@ -65,7 +66,7 @@ export function ContactsPage() {
   const cursor = pages[pages.length - 1];
   if (query.name) params.set('q', query.name);
   if (query.city) params.set('city', query.city);
-  if (role) params.set('role', role);
+  if (supplierOnly || role) params.set('role', supplierOnly ? 'SUPPLIER' : role);
   if (sort) params.set('sort', sort);
   if (cursor) params.set('cursor', cursor);
   const url = '/api/v1/contacts?' + params.toString();
@@ -77,15 +78,15 @@ export function ContactsPage() {
 
   return (
     <>
-      <PageHead title="Clientes e fornecedores">
-        <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Novo contato</button>
+      <PageHead title={supplierOnly ? 'Fornecedores' : 'Clientes e fornecedores'}>
+        <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> {supplierOnly ? 'Novo fornecedor' : 'Novo contato'}</button>
       </PageHead>
       <section className="contact-directory" aria-label="Lista de contatos">
-        <div className="contact-types" role="group" aria-label="Tipo de contato">
+        {!supplierOnly && <div className="contact-types" role="group" aria-label="Tipo de contato">
           {DIRECTORY_TYPES.filter(([type]) => type !== 'SUPPLIER' || session?.permissions.includes('suppliers.read')).map(([type, label]) => (
             <button key={type} type="button" className="btn" aria-pressed={role === type} onClick={() => { setRole(type); setPages([null]); }}>{label}</button>
           ))}
-        </div>
+        </div>}
         <form className="toolbar contact-filters" role="search" onSubmit={(e) => {
           e.preventDefault(); setPages([null]); setQuery({ name: name.trim(), city: city.trim() });
         }}>
@@ -106,11 +107,11 @@ export function ContactsPage() {
           <button className="btn"><Icon name="search" /> Buscar</button>
         </form>
         {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !rows.length ? (
-          <Empty title={filtered ? 'Nenhum contato com esses filtros.' : 'Nenhum contato ativo.'}>
+          <Empty title={filtered ? 'Nenhum cadastro com esses filtros.' : supplierOnly ? 'Nenhum fornecedor ativo.' : 'Nenhum contato ativo.'}>
             {filtered ? <button type="button" className="btn" onClick={() => {
               setName(''); setCity(''); setQuery({ name: '', city: '' }); setRole(''); setStatus('active'); setPages([null]);
             }}>Limpar filtros</button> : pages.length > 1 ? <button className="btn" onClick={() => setPages([null])}>Voltar à primeira página</button>
-              : <button className="btn" onClick={() => setCreating(true)}>Cadastrar contato</button>}
+              : <button className="btn" onClick={() => setCreating(true)}>{supplierOnly ? 'Cadastrar fornecedor' : 'Cadastrar contato'}</button>}
           </Empty>
         ) : (
           <>
@@ -148,7 +149,8 @@ export function ContactsPage() {
           </>
         )}
       </section>
-      <ContactCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav('/app/contatos/' + id)} />
+      {supplierOnly ? <SupplierCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav('/app/contatos/' + id)} />
+        : <ContactCreateDialog open={creating} onClose={() => setCreating(false)} onCreated={(id) => nav('/app/contatos/' + id)} />}
     </>
   );
 }
@@ -191,12 +193,17 @@ export function ContactDetailPage() {
   const { session } = useSession();
   const c = useLoad(() => api.get<ContactDetail>(`/api/v1/contacts/${id}`), [id]);
   const [editing, setEditing] = useState(false);
+  const [changingStatus, setChangingStatus] = useState(false);
   const cmd = useCommand();
+  const statusCommand = useCommand();
   const nav = useNavigate();
   if (c.loading) return <Loading rows={5} />;
   if (c.error || !c.data) return <ErrorBox error={c.error ?? 'Não encontrado'} onRetry={c.reload} />;
   const d = c.data;
   const tax = d.tax_details;
+  const isActive = !d.status || d.status === 'active';
+  const isCustomer = d.roles.includes('CUSTOMER');
+  const statusLabel = isActive ? 'Inativar cadastro' : 'Reativar cadastro';
   async function newOpportunity() {
     const r = await cmd.run<{ id: string }>('POST', '/api/v1/opportunities', { contact_id: d.id }, { success: 'Oportunidade criada em “Novo”.' });
     if (r) nav(`/app/pipeline?abrir=${r.id}`);
@@ -206,8 +213,10 @@ export function ContactDetailPage() {
       <PageHead title={d.name} subtitle={d.roles.map((r) => CONTACT_ROLE_LABEL[r] ?? r).join(' · ')}>
         {d.mobile_phone && <a className="btn" href={waLink(d.mobile_phone)} target="_blank" rel="noreferrer"><Icon name="phone" /> WhatsApp</a>}
         <button className="btn" onClick={() => setEditing(true)}>Editar</button>
-        {d.roles.includes('CUSTOMER') && <Link className="btn" to={`/app/oficina?contato=${d.id}`}>Ordens de serviço</Link>}
-        {d.roles.includes('CUSTOMER') && <button className="btn btn-primary" onClick={newOpportunity} disabled={cmd.busy}>Nova oportunidade</button>}
+        {session?.permissions.includes('suppliers.write') && d.status !== 'deleted' &&
+          <button className="btn" onClick={() => { statusCommand.reset(); setChangingStatus(true); }}>{statusLabel}</button>}
+        {isCustomer && <Link className="btn" to={`/app/oficina?contato=${d.id}`}>Ordens de serviço</Link>}
+        {isActive && isCustomer && <button className="btn btn-primary" onClick={newOpportunity} disabled={cmd.busy}>Nova oportunidade</button>}
       </PageHead>
       {d.possible_duplicates.length > 0 && (
         <div className="alert alert-warn"><strong>Possível cadastro repetido</strong>
@@ -218,6 +227,7 @@ export function ContactDetailPage() {
         <section className="card">
           <div className="card-head"><h2>Dados</h2></div>
           <dl className="kv">
+            <dt>Situação</dt><dd><Status tone={isActive ? 'ok' : 'neutral'}>{isActive ? 'Ativo' : d.status === 'deleted' ? 'Excluído na origem' : 'Inativo'}</Status></dd>
             <dt>Celular</dt><dd className="mono">{formatPhone(d.mobile_phone)}</dd>
             <dt>E-mail</dt><dd>{d.email ?? '—'}</dd>
             <dt>Tipo</dt><dd>{d.person_type === 'PF' ? 'Pessoa física' : d.person_type === 'PJ' ? 'Pessoa jurídica' : 'Não informado'}</dd>
@@ -252,6 +262,23 @@ export function ContactDetailPage() {
       <KarenCard contactId={d.id} />
       <ContactAssociates key={d.id} contactId={d.id} supplier={d.roles.includes('SUPPLIER')} />
       {editing && <ContactEditDialog open contact={d} canEditFullContact={session?.profile === 'OWNER' || session?.profile === 'MANAGER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
+      {changingStatus && <Dialog open title={statusLabel} onClose={() => setChangingStatus(false)}>
+        <form className="form-grid" onSubmit={async (e) => {
+          e.preventDefault();
+          const reason = new FormData(e.currentTarget).get('reason');
+          if (await statusCommand.run('POST', `/api/v1/contacts/${d.id}/status`, {
+            reason, expected_version: d.version, status: isActive ? 'inactive' : 'active',
+          }, { success: isActive ? 'Cadastro inativado.' : 'Cadastro reativado.' })) {
+            setChangingStatus(false); c.reload();
+          }
+        }}>
+          <p className="field-span">{isActive ? 'O histórico fica disponível. O cadastro sai das buscas de novos atendimentos e vendas.' : 'O cadastro volta às buscas e pode ser usado em novas operações.'}</p>
+          <div className="field-span"><Field label="Motivo">{(p) => <textarea {...p} name="reason" className="input" required maxLength={300} />}</Field></div>
+          {statusCommand.error != null && <div className="alert alert-danger field-span" role="alert">{describeError(statusCommand.error)}</div>}
+          <div className="form-actions field-span"><button type="button" className="btn" onClick={() => setChangingStatus(false)}>Voltar</button>
+            <button className="btn btn-primary" disabled={statusCommand.busy}>{statusLabel}</button></div>
+        </form>
+      </Dialog>}
     </>
   );
 }
@@ -396,8 +423,10 @@ function ContactEditDialog({ open, contact, canEditFullContact, onClose, onSaved
 }
 
 export function SuppliersPage() {
-  const list = useLoad(() => api.page<Contact>('/api/v1/suppliers?limit=100'), []);
-  const [open, setOpen] = useState(false);
+  return <ContactsPage supplierOnly />;
+}
+
+function SupplierCreateDialog({ open, onClose, onCreated }: { open: boolean; onClose: () => void; onCreated: (id: string) => void }) {
   const [f, setF] = useState({ name: '', person_type: 'PJ', cnpj: '', cpf: '', email: '', mobile_phone: '' });
   const cmd = useCommand();
   const fe = (k: string) => (fieldOf(cmd.error) === k ? describeError(cmd.error) : null);
@@ -405,22 +434,11 @@ export function SuppliersPage() {
     e.preventDefault();
     const body: Record<string, string> = { name: f.name, person_type: f.person_type };
     for (const k of ['cnpj', 'cpf', 'email', 'mobile_phone'] as const) if (f[k].trim()) body[k] = f[k];
-    if (await cmd.run('POST', '/api/v1/suppliers', body, { success: 'Fornecedor salvo.' })) { setOpen(false); list.reload(); }
+    const saved = await cmd.run<{ id: string }>('POST', '/api/v1/suppliers', body, { success: 'Fornecedor salvo.' });
+    if (saved) { setF({ name: '', person_type: 'PJ', cnpj: '', cpf: '', email: '', mobile_phone: '' }); onCreated(saved.id); }
   }
   return (
-    <>
-      <PageHead title="Fornecedores">
-        <button className="btn btn-primary" onClick={() => setOpen(true)}><Icon name="plus" /> Novo fornecedor</button>
-      </PageHead>
-      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? <Empty title="Nenhum fornecedor cadastrado." /> : (
-        <div className="table-wrap"><table className="table">
-          <thead><tr><th>Nome</th><th>Tipo</th><th>Documento</th><th>Contato</th></tr></thead>
-          <tbody>{list.data.data.map((s) => (
-            <tr key={s.id}><td><Link className="row-link" to={`/app/contatos/${s.id}`}>{s.name}</Link></td><td>{s.person_type}</td>
-              <td className="mono">{s.cnpj ?? (s.cpf ? maskCpf(s.cpf) : '—')}</td><td>{s.email ?? formatPhone(s.mobile_phone)}</td></tr>))}</tbody>
-        </table></div>
-      )}
-      <Dialog open={open} title="Novo fornecedor" onClose={() => setOpen(false)}>
+      <Dialog open={open} title="Novo fornecedor" onClose={onClose}>
         <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
           <Field label="Nome ou razão social" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
           <Field label="Tipo" error={fe('person_type')}>{(p) => <Select {...p} className="input" value={f.person_type} onChange={(e) => setF({ ...f, person_type: e.target.value })}><option value="PJ">Pessoa jurídica</option><option value="PF">Pessoa física</option></Select>}</Field>
@@ -431,10 +449,9 @@ export function SuppliersPage() {
             <Field label="E-mail" optional error={fe('email')}>{(p) => <input {...p} className="input" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
             <Field label="Celular" optional error={fe('mobile_phone')}>{(p) => <input {...p} className="input" value={f.mobile_phone} onChange={(e) => setF({ ...f, mobile_phone: e.target.value })} />}</Field>
           </div>
-          <div className="form-actions"><button type="button" className="btn" onClick={() => setOpen(false)}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>Salvar fornecedor</button></div>
+          <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>Salvar fornecedor</button></div>
         </form>
       </Dialog>
-    </>
   );
 }
 

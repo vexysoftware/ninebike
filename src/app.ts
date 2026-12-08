@@ -276,6 +276,8 @@ route('GET', '/api/v1/contacts/birthdays', async (c) => {
 });
 route('GET', '/api/v1/contacts/{id}', async (c) => ok(c, await q(c, 'contact_get', [c.params.id])));
 route('GET', '/api/v1/contacts/{id}/whatsapp', async (c) => ok(c, await q(c, 'contact_whatsapp', [c.params.id])));
+route('POST', '/api/v1/contacts/{id}/status', async (c) => command(c, 'contact.status', 'contact_set_status',
+  [c.params.id, await body(c, S.contactStatus)]));
 route('GET', '/api/v1/contacts/{id}/associates', async (c) => ok(c, await q(c, 'contact_associate_list', [c.params.id])));
 route('POST', '/api/v1/contacts/{id}/associates', async (c) => command(c, 'contact.associate.create',
   'contact_associate_create', [c.params.id, await body(c, S.contactAssociateCreate)], 201));
