@@ -4,7 +4,7 @@ O projeto já vem preparado para a Vercel:
 - `vercel.json` define o build, as rotas, os cabeçalhos de segurança e o cron;
 - `api/server.ts` atende a API;
 - `api/cron.ts` roda a manutenção;
-- `scripts/deploy-db.mjs` aplica as migrations a cada build.
+- `scripts/deploy-db.mjs` aplica as migrations no build de produção.
 
 ## 1. Supabase (uma vez)
 
@@ -27,8 +27,8 @@ Acrescente estas:
 
 ## 3. Deploy
 
-1. Faça o push para o GitHub. A Vercel faz o build e as migrations rodam sozinhas no início; o log mostra `[db] aplicada …`.
-2. O branch de produção é o configurado na Vercel, normalmente `main`. Os outros branches geram deploy de prévia.
+1. Faça o push para a branch de produção configurada na Vercel. O build registra `[db] aplicada …` para cada migração nova. Confira o commit e `db: ok` em `/health` após a publicação.
+2. As prévias pulam migrations e alterações de credenciais. Para testar com um Supabase próprio de homologação, aplique as migrations nesse banco com `npm run db:migrate` antes de abrir a prévia.
 
 ## 4. Primeiro acesso
 
