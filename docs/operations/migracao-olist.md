@@ -2,7 +2,7 @@
 
 ## Retomada
 
-Atualizado em 7 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
+Atualizado em 8 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
 
 A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp` já continha o trabalho de `claude/ux-balcao` (`5cd02f8`) e `claude/ux-telas` (`3df63cd`). Ambos são ancestrais de `main`. Confira o destino da Vercel antes de publicar.
 
@@ -69,9 +69,18 @@ A troca de sistema depende de validar cada processo da loja com os campos preenc
 | Balcão, pedidos e devoluções | Venda rápida e recebimento externo com testes de pedido e caixa. | Conferir fluxo real de troca, devolução, separação e expedição e migrar histórico sem movimentar saldos. |
 | Financeiro | Caixa, pagamento externo e contas a pagar com baixa parcial e estorno. | Contas a receber com parcelas, vencimento, saldo, baixas, estornos e conciliação. |
 | Suprimentos | Catálogo, inventário e controle de unidades. | Conferir entrada fiscal, transferências e compras com registros da loja. A lista de ordens de compra estava vazia no filtro consultado. |
-| Oficina | Ambiente local. Teste de banco cobre cálculo, visibilidade, transições, idempotência, auditoria e isolamento da venda e comissão. Teste de navegador abre o cadastro pela ficha, aprova, conclui e reabre a ordem em 375 px. | Conferir baixa de peças, recebimento, emissão, impressão, anexos e histórico com a operação da loja. A conclusão atualmente registra a etapa operacional. |
+| Oficina | Produção, commit `5fbb51e`. A lista e o formulário abriram com sessão de proprietário e a migração foi confirmada em `/api/health`. No banco de testes foram verificados cálculo, visibilidade, transições, idempotência, auditoria e isolamento da venda e comissão. O teste de navegador abre o cadastro pela ficha, aprova, conclui e reabre a ordem em 375 px. | Conferir baixa de peças, recebimento, emissão, impressão, anexos e histórico com a operação da loja. A conclusão atualmente registra a etapa operacional. |
 | Fiscal | Rascunho vinculado à venda com aprovação manual. | Emissor validado em homologação para os documentos da loja, cancelamento, XML e histórico. |
 | Karen | Reparo e revisão excluídos dos indicadores comerciais em produção. Visita comercial homologada sem envio ao WhatsApp. | Revalidar atendimento fictício → visita ou intenção → contato único → venda presencial com recebimento → rascunho fiscal. |
+
+### Contas a receber
+
+Na conferência de 08/12 em [Finanças → Contas a Receber](https://erp.olist.com/contas_receber), a lista com o filtro de vencimento dos últimos 30 dias indicava 731 em aberto. A primeira página incluía cobranças únicas e parcelas identificadas pelo número da parcela e pelo pedido de venda de origem. O formulário de lançamento avulso foi aberto e fechado sem gravar.
+
+- **Lista e filtros:** cliente, histórico, vencimento, valor, saldo, valor líquido, valor recebido, data do recebimento, conta, antecipação, data de emissão, documento de origem, marcadores, meio e integrações. Há filtros por situação, meio e vencimento.
+- **Cadastro:** cliente, vencimento, valor, emissão, número do documento, histórico, categoria, forma de recebimento e ocorrência. O formulário oferece lançamento único, parcelado e recorrências semanal, quinzenal, mensal, trimestral, semestral e anual. Há abas de anexos e marcadores.
+- **Implementação no Ninebike:** usar pedido, parcela e recebimento existentes quando houver vínculo com venda. O plano do pedido guarda quantidade de parcelas do cartão, enquanto o recebimento lançado hoje guarda o saldo do pedido. A baixa por parcela requer valor e vencimento próprios e um vínculo com o lançamento, para não duplicar o caixa nem inferir qual parcela foi liquidada. Lançamento avulso e conciliação precisam de testes próprios.
+- **Aceite:** conferir um pedido parcelado e uma conta avulsa, busca e filtros, baixa parcial e total, estorno, soma das parcelas e reflexo no saldo. Na carga do Olist, comparar identificador, pedido, conta, vencimento, saldo e recebimentos. Repetir a carga sem criar novos lançamentos de caixa.
 
 ## Prévia reproduzível de contatos
 
