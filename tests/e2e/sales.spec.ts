@@ -10,9 +10,11 @@ test('venda rápida explica política ausente e estoque a conferir', async ({ pa
   await page.route('**/api/v1/catalog/products?**', route => {
     const params = new URL(route.request().url()).searchParams;
     const pending = params.get('catalog_status') === 'PENDING' && params.get('q') === 'Bike importada';
-    const active = !params.has('catalog_status') && params.get('q') === 'Bike liberada';
+    const active = !params.has('catalog_status') && ['Bike liberada', '7891234567890'].includes(params.get('q') ?? '');
+    const bike = { id: 'bike-liberada', name: 'Bike liberada', sale_price_cents: '249000', counts: { available: 2 } };
     const data = pending ? [{ id: 'bike-importada', name: 'Bike importada', sale_price_cents: '249000', counts: { available: null } }]
-      : active ? [{ id: 'bike-liberada', name: 'Bike liberada', sale_price_cents: '249000', counts: { available: 2 } }] : [];
+      : active ? [bike] : !params.has('catalog_status') && params.get('q') === 'Bike'
+        ? [bike, { ...bike, id: 'outra-bike', name: 'Outra bike' }] : [];
     return route.fulfill({ json: { data, page: paging } });
   });
   await login(page, 'dono@ninebike.local');
@@ -42,9 +44,16 @@ test('venda rápida explica política ausente e estoque a conferir', async ({ pa
   await fillSale();
   await expect(confirmSale).toBeEnabled();
   await expect(page.getByLabel('Recebido no caixa da loja')).not.toBeChecked();
-  await page.getByLabel('Buscar produto').fill('Bike liberada');
-  await page.getByRole('button', { name: /Bike liberada/ }).click();
+  const search = page.getByLabel('Buscar produto');
+  await search.fill('Bike');
+  await search.press('Enter');
+  await expect(page.getByRole('button', { name: /Outra bike/ })).toBeVisible();
+  await expect(page.getByLabel('Quantidade de Bike liberada')).toHaveValue('1');
+  await search.fill('7891234567890');
+  await search.press('Enter');
   await expect(page.getByLabel('Quantidade de Bike liberada')).toHaveValue('2');
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue('');
   const values = page.getByLabel('Valor (R$)');
   await expect(values).toHaveValue('4.980,00');
   await page.getByRole('button', { name: 'Dividir pagamento' }).click();

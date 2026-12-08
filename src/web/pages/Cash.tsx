@@ -1,5 +1,5 @@
 // Venda rápida de balcão, caixa do dia e recebimentos do pedido.
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
@@ -15,6 +15,7 @@ type Product = { id: string; name: string; sku: string; type: string; sale_price
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
+const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && (product.counts.available ?? 0) > 0);
 
 export function QuickSalePage() {
   const nav = useNavigate();
@@ -25,6 +26,8 @@ export function QuickSalePage() {
   const [contact, setContact] = useState<Contact | null>(null);
   const [newC, setNewC] = useState<{ name: string; phone: string } | null>(null);
   const [pq, setPq] = useState('');
+  const productInput = useRef<HTMLInputElement>(null);
+  const scan = useRef<string | null>(null);
   const [lines, setLines] = useState<Line[]>([]);
   const [freight, setFreight] = useState('');
   const [pays, setPays] = useState<Pay[]>([{ method: 'PIX', amount: '', installments: 1, received: false }]);
@@ -38,6 +41,22 @@ export function QuickSalePage() {
     return { query: productQuery, active: active.data, pending };
   }, [productQuery]);
   const productResults = !products.loading && products.data?.query === productQuery ? products.data : null;
+  const addProduct = useCallback((product: Product) => {
+    scan.current = null;
+    setLines((current) => current.some((line) => line.product.id === product.id)
+      ? current.map((line) => line.product.id === product.id
+        ? { ...line, quantity: Math.min(line.quantity + 1, 50, product.counts.available ?? 1) } : line)
+      : [...current, { product, quantity: 1, discount: '' }]);
+    setPq('');
+    productInput.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    if (!productResults || scan.current !== productResults.query) return;
+    scan.current = null;
+    const [product] = productResults.active;
+    if (productResults.active.length === 1 && canAddProduct(product)) addProduct(product);
+  }, [productResults, addProduct]);
 
   const total = useMemo(() => lines.reduce((a, l) => a + BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity) - BigInt(toCents(l.discount)), 0n) + BigInt(toCents(freight)), [lines, freight]);
   const paymentLines = pays.length === 1 ? [{ ...pays[0], amount: centsToInput(total.toString()) }] : pays;
@@ -96,7 +115,16 @@ export function QuickSalePage() {
         </section>
         <section className="card">
           <div className="card-head"><h2>Produtos</h2></div>
-          <Field label="Buscar produto">{(p) => <input {...p} className="input" value={pq} onChange={(e) => setPq(e.target.value)} type="search" autoFocus placeholder="Nome, SKU ou código de barras" />}</Field>
+          <Field label="Buscar produto">{(p) => <input {...p} ref={productInput} className="input" value={pq} onChange={(e) => {
+            scan.current = null;
+            setPq(e.target.value);
+          }} onKeyDown={(e) => {
+            if (e.key !== 'Enter' || e.repeat || e.nativeEvent.isComposing || productQuery.length < 2) return;
+            e.preventDefault();
+            if (!productResults) { scan.current = productQuery; return; }
+            const [product] = productResults.active;
+            if (productResults.active.length === 1 && canAddProduct(product)) addProduct(product);
+          }} type="search" autoFocus placeholder="Nome, SKU ou código de barras" />}</Field>
           {productQuery.length >= 2 && (products.loading ? <Loading rows={1} /> : products.error && <ErrorBox error={products.error} onRetry={products.reload} />)}
           {productResults && !productResults.active.length && !productResults.pending.length && <Empty title="Nenhum produto encontrado." />}
           {productResults?.pending.map((p) => <div className="unit-row" key={p.id}>
@@ -104,14 +132,7 @@ export function QuickSalePage() {
             {can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}>Conferir estoque</Link>}
           </div>)}
           {productResults && productResults.active.length > 0 && <ul className="lead-options">{productResults.active.map((p) => (
-            <li key={p.id}><button className="btn" disabled={!p.sale_price_cents || !p.counts.available}
-              onClick={() => {
-                setLines((current) => current.some((l) => l.product.id === p.id)
-                  ? current.map((l) => l.product.id === p.id
-                    ? { ...l, quantity: Math.min(l.quantity + 1, 50, p.counts.available ?? 1) } : l)
-                  : [...current, { product: p, quantity: 1, discount: '' }]);
-                setPq('');
-              }}>
+            <li key={p.id}><button className="btn" disabled={!canAddProduct(p)} onClick={() => addProduct(p)}>
               <span>{p.name}</span> <small>{!p.sale_price_cents ? 'Sem preço' : `${formatCents(p.sale_price_cents)} · ${p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disp.`}`}</small></button></li>))}</ul>}
         </section>
       <section className="card">

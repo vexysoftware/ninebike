@@ -40,5 +40,18 @@ Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e
 ## Conferência da carga
 
 - **Catálogo em produção:** 1.795 produtos vinculados a 1.795 IDs de origem. O único ID a mais em relação à exportação anterior foi incluído com estoque a conferir. O saldo de origem era negativo e foi preservado no registro da importação. Atualizações dos produtos existentes e os saldos ainda precisam de reconciliação.
-- **Contatos:** 1.713 IDs distintos recuperados, de 2.213 informados pelo Olist. O segundo lote de 500 foi gerado na tela, mas não apareceu nos arquivos locais. A importação de clientes ainda está pendente. O endereço principal passa a ter consulta na ficha e edição pelo proprietário.
-- **Pedidos:** o filtro atual gerou 307 linhas de itens. Conferir o intervalo e os estados antes de tratar o arquivo como histórico completo.
+- **Contatos:** cinco arquivos conferidos, com 2.213 IDs distintos. São 1.733 classificados como cliente, 449 como outro, 21 sem tipo, 6 vendedores, 3 transportadores e 1 fornecedor. No total, 1.889 vieram sem celular. A carga no CRM continua pendente. O importador atual não representa todos os papéis e exige celular para clientes novos. O endereço principal já pode ser consultado na ficha e editado pelo proprietário.
+- **Produtos inativos:** 33 IDs, incluindo 16 variações. Nenhum duplica os 1.795 IDs da exportação ativa. Dos 33, 19 têm saldo de origem negativo e 10 não têm SKU. Lote exportado e ainda não carregado.
+- **Pedidos:** a exportação atual contém 307 linhas de itens, de 266 pedidos em aberto entre 7 de novembro e 7 de dezembro de 2026. Levantar os outros períodos e estados antes de tratar o arquivo como histórico completo.
+
+## Percurso no navegador
+
+Visita de operação e inspeção sem salvar transações na conta real.
+
+| Ponto de entrada | Caminho observado | Continuidade |
+| --- | --- | --- |
+| Início e Cadastros | Painel, Clientes e Fornecedores, Produtos, Serviços, Categorias, Vendedores e Embalagens | Conferir campos e vínculos de categoria, embalagem e vendedor nas fichas e exportações. |
+| Suprimentos | Controle de Estoques, Ordens de Compra e Notas de Entrada | Percorrer recebimento e ajuste. Conferir depósitos, saldo disponível, lançamentos e efeito de uma entrada cancelada. |
+| Vendas | Busca no PDV por descrição, SKU e GTIN, quantidade, vendedor e cliente. Também foram abertas as listas de propostas, pedidos, notas e devoluções | Reproduzir o fluxo de balcão com busca, inclusão por Enter, carrinho e pagamento. Validar demais formulários e estados. |
+| Finanças | Caixa, Contas a Pagar, Contas a Receber, parcelamentos e relatórios | Verificar baixa, estorno, conciliação e período a partir dos dados da loja. |
+| Serviços | Contratos, Ordens de Serviço, Cobranças e relatórios | Confirmar quais dados e rotinas a loja usa antes de definir o modelo de oficina. |
