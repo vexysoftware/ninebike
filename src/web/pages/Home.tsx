@@ -157,7 +157,7 @@ export function SettingsPage() {
     ...(manageAccess ? [['integracoes', 'Integrações']] as const : []),
     ['conta', 'Minha conta'] as const,
   ];
-  const section = sections.find(([id]) => id === params.get('secao'))?.[0] ?? (manageAccess ? 'equipe' : 'conta');
+  const section = sections.find(([id]) => id === params.get('secao'))?.[0] ?? sections[0][0];
   const users = useLoad(() => manageAccess ? api.get<Users>('/api/v1/admin/users') : Promise.resolve(null), [manageAccess]);
   const stages = useLoad(() => section === 'loja' ? api.get<StageRow[]>('/api/v1/pipeline-stages?limit=1') : Promise.resolve(null), [section]);
   const settings = useLoad(() => manageAccess ? api.get<{ default_lead_owner_id: string | null; version: number }>('/api/v1/crm/settings') : Promise.resolve(null), [manageAccess]);

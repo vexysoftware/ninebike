@@ -93,6 +93,9 @@ test('dono convida vendedora e ela opera o catálogo compartilhado', async ({ pa
   await expect(seller.getByRole('heading', { name: 'Etapas das negociações' })).toBeVisible();
   await expect(seller.getByText('Integrações', { exact: true })).toHaveCount(0);
   await expect(seller.getByRole('button', { name: 'Convidar pessoa' })).toHaveCount(0);
+  await seller.getByRole('button', { name: 'Minha conta', exact: true }).click();
+  await expect(seller.getByRole('heading', { name: 'Minha conta' })).toBeVisible();
+  await expect(seller.getByRole('button', { name: 'Alterar senha' })).toBeVisible();
   await seller.goto('/app/ia');
   await expect(seller).toHaveURL(/\/app$/);
   await ctx.close();
