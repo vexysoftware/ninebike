@@ -300,6 +300,8 @@ const loginUsername: Parser<string> = (value, path) => {
   return username;
 };
 export const usernameSignIn = object({ username: req(loginUsername), password: req(string({ min: 1, max: 1024, trim: false })) });
+const passwordConfirmation = object({ password: req(string({ min: 1, max: 1024, trim: false })) });
+export const confirmPassword: Parser<string> = (value, path) => passwordConfirmation(value, path).password;
 export const staffPasswordAccount = object({ name: req(name), username: req(loginUsername), password: req(string({ min: 12, max: 72, trim: false })) });
 export const staffEmail = object({ email: req(string({ min: 3, max: 254 })) });
 export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })), name: req(name), profile: req(staffRole), username: opt(loginUsername) });

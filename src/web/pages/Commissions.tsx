@@ -5,7 +5,7 @@ import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Icon, Empty, ErrorBox, Field, Loading, PeriodFilter, Status, formatCents, formatInstant, monthPeriod, useLoad, Select, type Period } from '../components/ui';
 import { useSession } from '../session';
-import { MfaPrompt } from './Auth';
+import { PasswordPrompt } from './Auth';
 
 type Entry = { id: string; order_id: string; order_number: number; confirmed_at: string; customer_name: string; seller_id: string;
   seller_name: string; base_cents: string; bps: number; amount_cents: string; state: 'ACCRUED' | 'PAID' | 'REVERSED'; paid_at: string | null; paid_note: string | null };
@@ -162,7 +162,7 @@ export function AgentKeysCard() {
         </fieldset>
         <div className="form-actions integration-actions"><button className="btn btn-primary" disabled={cmd.busy || scopes.length === 0}><Icon name="shield" />{cmd.busy ? 'Gerando…' : 'Gerar chave'}</button></div>
       </form>
-      <MfaPrompt open={challenge} onCancel={() => setChallenge(false)} onDone={() => { setChallenge(false); void generate(); }} />
+      <PasswordPrompt open={challenge} onCancel={() => setChallenge(false)} onDone={() => { setChallenge(false); void generate(); }} />
       {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') &&
         <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : list.data!.length > 0 && (

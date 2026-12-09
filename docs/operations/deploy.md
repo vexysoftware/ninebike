@@ -14,7 +14,7 @@ Nada abaixo foi executado ainda: não há projeto Supabase, Hyperdrive ou domín
 5. Convidar o primeiro dono pelo painel (Authentication → Invite) e rodar uma única vez:
    `DATABASE_URL=<conexão administrativa> node scripts/bootstrap-owner.mjs dono@empresa.com.br "Nome"`.
    Os demais entram por **Configurações → Convidar pessoa**.
-6. O proprietário pode vincular o aparelho em **Configurações → Equipe e acesso**, ou na própria tela de confirmação de uma ação sensível. Use o PIN ou a biometria do aparelho. O navegador precisa estar no endereço HTTPS canônico definido em `APP_ORIGIN` (na Vercel, a URL canônica do projeto é o padrão). A confirmação vale cinco minutos na mesma sessão. O aplicativo autenticador já vinculado continua aceito.
+6. O proprietário confirma ações sensíveis com a senha da sua conta. A confirmação vale cinco minutos na mesma sessão. Contas com aplicativo autenticador cadastrado continuam usando o segundo fator ao entrar.
 
 ## 2. Cloudflare Worker
 

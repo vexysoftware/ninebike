@@ -4,7 +4,7 @@ import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
-import { DeviceConfirmationCard, MfaPrompt, PasswordSettings } from './Auth';
+import { PasswordPrompt, PasswordSettings } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
 import { AgentKeysCard, WebhooksCard } from './Commissions';
 import { FollowupsCard } from './SalesKit';
@@ -169,7 +169,7 @@ export function SettingsPage() {
   const [stageAction, setStageAction] = useState<{ stage: StageRow; kind: 'rename' | 'archive' } | null>(null);
   const cmd = useCommand();
 
-  // Ato sensível: se a API pedir MFA recente, pede o TOTP e repete a mesma intenção (mesma chave).
+  // Se a confirmação expirou, repete a ação após validar a senha.
   async function sensitive(fn: () => Promise<unknown>) {
     const r = await fn();
     if (r === 'MFA') setMfaRetry(() => fn);
@@ -246,7 +246,7 @@ export function SettingsPage() {
           </table></div>
         )}
       </section>
-      <DeviceConfirmationCard legacy={supabase ? <MfaEnrollCard /> : null} />
+      {supabase && <MfaEnrollCard />}
       </>}
       {section === 'loja' && <>
       <div className="grid-2 settings-operation">
@@ -303,7 +303,7 @@ export function SettingsPage() {
       <InviteDialog open={invite} onClose={() => setInvite(false)} onDone={() => { setInvite(false); users.reload(); }} sensitive={sensitive} />
       {createSeller && <StaffAccountDialog onClose={() => setCreateSeller(false)} onSaved={users.reload} sensitive={sensitive} />}
       {emailUser && <StaffAccountDialog member={emailUser} onClose={() => setEmailUser(null)} onSaved={users.reload} sensitive={sensitive} />}
-      <MfaPrompt open={!!mfaRetry} onCancel={() => setMfaRetry(null)} onDone={async () => { const fn = mfaRetry!; setMfaRetry(null); await sensitive(fn); }} />
+      <PasswordPrompt open={!!mfaRetry} onCancel={() => setMfaRetry(null)} onDone={async () => { const fn = mfaRetry!; setMfaRetry(null); await sensitive(fn); }} />
       {cmd.error instanceof HttpError && cmd.error.code !== 'MFA_RECENCY_REQUIRED' && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
     </>
   );

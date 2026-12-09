@@ -30,7 +30,7 @@ async function handle(req: Request): Promise<Response> {
   try {
     const response = await createApp(deps)(inner);
     // O plano Hobby roda cron diário. Comandos aceitos antecipam a entrega da fila.
-    if (response.ok && req.method !== 'GET' && req.method !== 'HEAD' && url.pathname !== '/api/v1/auth/username') waitUntil(flushWebhooks(conn));
+    if (response.ok && req.method !== 'GET' && req.method !== 'HEAD' && !url.pathname.startsWith('/api/v1/auth/')) waitUntil(flushWebhooks(conn));
     return response;
   } finally {
     await close();
