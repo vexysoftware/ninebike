@@ -11,7 +11,7 @@ type HistoryOrder = {
   status: string;
   customer_name: string;
   contact_id: string | null;
-  total_cents: string;
+  total_cents: string | null;
   items: Array<{ description: string; quantity: string; unit_price_cents: string }>;
 };
 
@@ -40,7 +40,7 @@ export function OrderHistoryPage() {
             <span>{formatDateOnly(order.ordered_on)}</span>
             {order.contact_id ? <Link to={`/app/contatos/${order.contact_id}`}>{order.customer_name}</Link> : <span>{order.customer_name}</span>}
             <Status tone="neutral">{order.status}</Status>
-            <strong className="num">{formatCents(order.total_cents)}</strong>
+            <strong className="num">{order.total_cents === null ? 'Total a conferir' : formatCents(order.total_cents)}</strong>
           </div>
           {order.items.length > 0 && <details className="more">
             <summary>{order.items.length} {order.items.length === 1 ? 'item' : 'itens'} do pedido</summary>
