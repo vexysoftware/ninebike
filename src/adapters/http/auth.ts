@@ -10,7 +10,7 @@ export type AuthConfig = {
   hs256Secret?: string; // segredo legado do projeto ou segredo local de desenvolvimento
 };
 
-export type Principal = { userId: string; sessionId: string | null; mfaRecent: boolean; passwordRecent: boolean };
+export type Principal = { userId: string; sessionId: string | null; mfaRecent: boolean; verifiedSecondFactor: boolean };
 
 const MFA_WINDOW_SECONDS = 300;
 const jwksCache = new Map<string, ReturnType<typeof createRemoteJWKSet>>();
@@ -53,7 +53,7 @@ export async function authenticate(req: Request, cfg: AuthConfig, nowSeconds = M
   }
   if (!payload.sub || payload.role !== 'authenticated') throw new ApiError('AUTH_REQUIRED');
   return { userId: payload.sub, sessionId: payload.session_id ?? null,
-    mfaRecent: hasRecentTotp(payload, nowSeconds), passwordRecent: hasRecentMethod(payload, 'password', nowSeconds) };
+    mfaRecent: hasRecentTotp(payload, nowSeconds), verifiedSecondFactor: payload.aal === 'aal2' };
 }
 
 /** aal2 + entrada amr TOTP com 0 <= agora - timestamp <= 300 s. Horário futuro ou ausente falha fechado. */

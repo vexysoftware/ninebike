@@ -4,7 +4,7 @@ import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Empty, ErrorBox, Field, Loading, Status, displaySku, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
-import { MfaPrompt } from './Auth';
+import { PasswordPrompt } from './Auth';
 import { ReceiptsCard } from './Cash';
 
 type Snapshot = {
@@ -186,7 +186,7 @@ export function FiscalDocumentPage() {
       )}
       {d.access_key && <section className="card"><div className="card-head"><h2>Nota autorizada</h2></div><p className="mono">{d.access_key}</p>
         <p className="subtle">{d.series ? `Série ${d.series} · ` : ''}{d.number ? `Nº ${d.number}` : ''}</p></section>}
-      <MfaPrompt open={mfa} onCancel={() => setMfa(false)} onDone={() => { setMfa(false); void approve(); }} />
+      <PasswordPrompt open={mfa} onCancel={() => setMfa(false)} onDone={() => { setMfa(false); void approve(); }} />
     </>
   );
 }

@@ -1,9 +1,8 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
 import { api, describeError, finishPasswordSetup, HttpError, setDevToken, supabase, verifyCurrentPassword } from '../api';
 import { isDevAuth, useSession } from '../session';
-import { Dialog, ErrorBox, Field, Loading, Status, useLoad, useToast } from '../components/ui';
+import { Dialog, Field, useToast } from '../components/ui';
 import { ThemeToggle } from '../components/Shell';
 
 export function LoginPage() {
@@ -106,117 +105,34 @@ export async function verifyTotp(code: string) {
   if (error) throw new Error('Código inválido ou expirado.');
 }
 
-export function MfaPrompt({ open, onDone, onCancel }: { open: boolean; onDone: () => void; onCancel: () => void }) {
-  return (
-    <Dialog open={open} title="Confirme sua identidade" onClose={onCancel}>
-      <DeviceConfirmation onDone={onDone} />
-    </Dialog>
-  );
+export function PasswordPrompt({ open, onDone, onCancel }: { open: boolean; onDone: () => void; onCancel: () => void }) {
+  return open ? <ConfirmPasswordDialog onDone={onDone} onCancel={onCancel} /> : null;
 }
 
-export function DeviceConfirmationCard({ legacy }: { legacy: React.ReactNode }) {
-  return <section className="card">
-    <div className="card-head"><h2>Confirmação de segurança</h2></div>
-    <DeviceConfirmation legacy={legacy} />
-  </section>;
-}
-
-type DeviceState = { enrolled: boolean; accepts_code: boolean };
-function DeviceConfirmation({ onDone, legacy }: { onDone?: () => void; legacy?: React.ReactNode }) {
-  const factor = useLoad(() => api.get<DeviceState>('/api/v1/device-confirmation'), []);
-  const { session } = useSession();
+function ConfirmPasswordDialog({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
   const [busy, setBusy] = useState(false);
-  const [needsPassword, setNeedsPassword] = useState(false);
-  const [password, setPassword] = useState('');
-  const [code, setCode] = useState('');
-  const [codeFirst, setCodeFirst] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [confirmed, setConfirmed] = useState(false);
-  const active = useRef(false);
-  const cancelCeremony = useRef<(() => void) | null>(null);
-  const supportsDevice = window.isSecureContext && typeof window.PublicKeyCredential === 'function';
-  useEffect(() => {
-    active.current = true;
-    return () => { active.current = false; cancelCeremony.current?.(); };
-  }, []);
-
-  async function run(action: () => Promise<void>) {
-    setBusy(true);
-    setErr(null);
-    try { await action(); } catch (error) {
-      if (error instanceof HttpError && error.details.reason === 'fresh_password') setNeedsPassword(true);
-      else if (error instanceof HttpError && error.details.reason === 'existing_factor') {
-        setCodeFirst(true);
-        setErr('Confirme o código já cadastrado para vincular o dispositivo.');
-      } else setErr(error instanceof Error ? error.message : describeError(error));
-    } finally { setBusy(false); }
-  }
-
-  async function confirmDevice() {
-    if (!factor.data) return;
-    if (needsPassword) {
-      if (!supabase || !session?.email) throw new Error('Entre novamente para cadastrar seu dispositivo.');
-      const { data, error } = await supabase.auth.signInWithPassword({ email: session.email, password });
-      setPassword('');
-      if (error || data.user?.id !== session.user_id) throw new Error('Senha incorreta. Tente novamente.');
-      setNeedsPassword(false);
-    }
-    const mode = factor.data.enrolled ? 'confirm' : 'register';
-    const endpoint = '/api/v1/device-confirmation';
-    const { startAuthentication, startRegistration, WebAuthnAbortService } = await import('@simplewebauthn/browser');
-    cancelCeremony.current = () => WebAuthnAbortService.cancelCeremony();
-    const response = mode === 'register'
-      ? await registerDevice()
-      : await authenticateDevice();
-    if (!active.current || !response) return;
-    await api.publicPost(`${endpoint}/verify`, { mode, response });
-    if (!active.current) return;
-    if (onDone) onDone();
-    else {
-      factor.setData({ ...factor.data, enrolled: true });
-      setConfirmed(true);
-    }
-
-    async function registerDevice() {
-      const optionsJSON = await api.publicPost<PublicKeyCredentialCreationOptionsJSON>(`${endpoint}/options`, { mode });
-      if (active.current) return startRegistration({ optionsJSON });
-    }
-
-    async function authenticateDevice() {
-      const optionsJSON = await api.publicPost<PublicKeyCredentialRequestOptionsJSON>(`${endpoint}/options`, { mode });
-      if (active.current) return startAuthentication({ optionsJSON });
-    }
-  }
-
-  if (factor.loading) return <Loading />;
-  if (factor.error || !factor.data) return <ErrorBox error={factor.error ?? 'Não foi possível carregar a confirmação.'} onRetry={factor.reload} />;
-  return (
-    <div className="confirmation-methods">
-      {!onDone && factor.data.enrolled && <div><Status tone="ok">Dispositivo vinculado</Status></div>}
-      {supportsDevice ? <form onSubmit={(e) => { e.preventDefault(); void run(confirmDevice); }}>
-        <p>Use a biometria ou o PIN deste aparelho para confirmar ações sensíveis.</p>
-        {needsPassword && <Field label="Senha do Ninebike">{(p) => <input {...p} className="input" type="password" required autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>}
-        <div><button className="btn btn-primary" disabled={busy || codeFirst}>{busy ? 'Aguarde…' : factor.data.enrolled ? 'Confirmar neste aparelho' : 'Vincular este aparelho'}</button></div>
-      </form> : <p>Este navegador não oferece confirmação pelo dispositivo.</p>}
-      {confirmed && <p role="status">Identidade confirmada por cinco minutos.</p>}
-      {err && <div className="alert alert-danger" role="alert">{err}</div>}
-      {factor.data.accepts_code && (onDone || codeFirst) && (codeFirst || !supportsDevice ? totpForm() : <details><summary>Usar código do autenticador</summary>{totpForm()}</details>)}
-      {!factor.data.enrolled && legacy}
-    </div>
-  );
-
-  function totpForm() {
-    return <form onSubmit={(e) => { e.preventDefault(); void run(async () => {
-      await verifyTotp(code);
-      if (!active.current) return;
-      setCode('');
-      if (codeFirst) setCodeFirst(false);
-      else onDone?.();
-    }); }}>
-      <Field label="Código de 6 dígitos">{(p) => <input {...p} className="input" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} />}</Field>
-      <div><button className="btn" disabled={busy}>Confirmar código</button></div>
-    </form>;
-  }
+  const [error, setError] = useState('');
+  return <Dialog open title="Confirme sua senha" onClose={() => { if (!busy) onCancel(); }}>
+    <form className="personal-profile-form" onSubmit={async (e) => {
+      e.preventDefault();
+      if (busy) return;
+      const password = String(new FormData(e.currentTarget).get('password') ?? '');
+      setBusy(true);
+      setError('');
+      try {
+        await api.publicPost('/api/v1/auth/confirm-password', { password });
+        onDone();
+      } catch (err) {
+        setError(err instanceof HttpError && err.details.reason === 'incorrect_password' ? 'Senha incorreta. Tente novamente.' : describeError(err));
+      } finally { setBusy(false); }
+    }}>
+      <Field label="Senha do Ninebike">{(p) => <input {...p} className="input" name="password" type="password"
+        autoComplete="current-password" required maxLength={1024} data-dialog-autofocus />}</Field>
+      {error && <p role="alert" className="alert alert-danger">{error}</p>}
+      <div className="form-actions"><button type="button" className="btn" disabled={busy} onClick={onCancel}>Cancelar</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Confirmando…' : 'Confirmar'}</button></div>
+    </form>
+  </Dialog>;
 }
 
 export function PasswordSettings() {

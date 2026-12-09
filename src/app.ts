@@ -7,8 +7,6 @@ import * as S from './adapters/http/schemas.js';
 import { date, isUuid, type Parser } from './adapters/http/validate.js';
 import { isSafeWebhookUrl } from './modules/integrations/webhooks.js';
 import { normalizeBrMobile, normalizeCnpj, normalizeEmail } from './modules/crm/contact-rules.js';
-import { assertDeviceMode, deviceOptions, verifyDevice, type DeviceFactor } from './modules/identity/device.js';
-import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 
 export type AppDeps = {
   db: Db;
@@ -102,8 +100,9 @@ async function principal(c: Ctx): Promise<Principal> {
 }
 
 async function recentConfirmation(c: Ctx, p: Principal) {
-  if (!p.mfaRecent && (!p.sessionId || !isUuid(p.sessionId))) return false;
-  return c.deps.db.query<boolean>('device_recent', [p.userId, p.sessionId && isUuid(p.sessionId) ? p.sessionId : null, p.mfaRecent]);
+  if (p.mfaRecent) return true;
+  return !!p.sessionId && isUuid(p.sessionId) &&
+    await c.deps.db.query<boolean>('password_confirmation_recent', [p.userId, p.sessionId]);
 }
 
 /** Executa comando autenticado e idempotente: Idempotency-Key UUID obrigatório, hash do comando validado. */
@@ -179,49 +178,21 @@ route('PATCH', '/api/v1/profile', async (c) => {
   return command(c, 'profile.update', 'profile_update', [p]);
 });
 
-const deviceMode = (raw: unknown) => {
-  const mode = (raw as { mode?: unknown } | null)?.mode;
-  if (mode !== 'register' && mode !== 'confirm') throw fieldError('mode', 'invalid_value');
-  return mode === 'register';
-};
-
-function deviceOrigin(c: Ctx) {
-  let origin: URL;
-  try { origin = new URL(c.deps.appOrigin); } catch { throw new ApiError('CAPABILITY_UNAVAILABLE'); }
-  if (origin.protocol !== 'https:' && !(c.deps.environment !== 'production' && origin.hostname === 'localhost')) {
-    throw new ApiError('CAPABILITY_UNAVAILABLE');
-  }
-  return origin.origin;
-}
-
-route('GET', '/api/v1/device-confirmation', async (c) => {
-  const factor = await q<DeviceFactor>(c, 'device_factor');
-  return ok(c, { enrolled: !!factor.id, accepts_code: factor.legacy_allowed && factor.legacy_factor });
-});
-
-async function deviceRequest(c: Ctx, raw: unknown) {
+route('POST', '/api/v1/auth/confirm-password', async (c) => {
   const p = await principal(c);
   if (!p.sessionId || !isUuid(p.sessionId)) throw new ApiError('AUTH_REQUIRED');
-  const factor = await c.deps.db.query<DeviceFactor>('device_factor', [p.userId]);
-  const registration = deviceMode(raw);
-  assertDeviceMode(p, factor, registration);
-  return { p, factor, registration, origin: deviceOrigin(c) };
-}
-
-route('POST', '/api/v1/device-confirmation/options', async (c) => {
-  const { p, factor, registration, origin } = await deviceRequest(c, await readJson(c.req));
-  const session = registration ? await q<{ email?: string; name?: string }>(c, 'session') : null;
-  const options = await deviceOptions(origin, p, factor, registration, session?.email ?? session?.name ?? 'Ninebike');
-  await c.deps.db.query('device_start', [p.userId, p.sessionId, registration, options.challenge]);
-  return ok(c, options);
-});
-
-route('POST', '/api/v1/device-confirmation/verify', async (c) => {
-  const raw = await readJson(c.req) as { response?: RegistrationResponseJSON | AuthenticationResponseJSON } | null;
-  const { p, factor, registration, origin } = await deviceRequest(c, raw);
-  if (!raw?.response || typeof raw.response.id !== 'string') throw fieldError('response', 'required');
-  const credential = await verifyDevice(c.deps.db, origin, p, factor, registration, raw.response);
-  await c.deps.db.query('device_finish', [p.userId, p.sessionId, registration, credential, c.requestId]);
+  const password = await body(c, S.confirmPassword);
+  if (!c.deps.passwordSignIn) throw new ApiError('CAPABILITY_UNAVAILABLE');
+  const { email, limited } = await c.deps.db.query<{ email?: string; limited?: boolean }>('password_confirmation_target', [p.userId, p.verifiedSecondFactor]);
+  if (limited) throw new ApiError('RATE_LIMITED');
+  if (!email) throw new ApiError('AUTH_REQUIRED');
+  const session = await c.deps.passwordSignIn(email, password);
+  if (!session) throw fieldError('password', 'incorrect_password');
+  const verified = await authenticate(new Request(c.req.url, {
+    headers: { authorization: 'Bearer ' + session.access_token },
+  }), c.deps.auth);
+  if (verified.userId !== p.userId) throw fieldError('password', 'incorrect_password');
+  await c.deps.db.query('password_confirmation_record', [p.userId, p.sessionId, c.requestId]);
   return ok(c, { confirmed: true });
 });
 
