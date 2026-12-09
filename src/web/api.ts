@@ -95,6 +95,7 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  inactive_contact: 'Reative o cadastro antes de iniciar um novo atendimento ou venda.',
   receive_by_installment: 'Registre a baixa da parcela em Contas a receber.',
   order_unavailable_for_schedule: 'Este pedido já tem parcelas, tem recebimentos ou está encerrado.',
   installments_exceed_cents: 'O valor é baixo demais para o número de parcelas.',

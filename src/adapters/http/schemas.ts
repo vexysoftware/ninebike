@@ -388,6 +388,8 @@ export const contactAssociateCreate = object({ name: req(string({ min: 1, max: 2
 export const contactAssociateUpdate = object({ expected_version: req(positiveInt),
   name: opt(string({ min: 1, max: 200 })), ...associateFields });
 export const contactAssociateRemove = object({ expected_version: req(positiveInt) });
+export const contactStatus = object({ expected_version: req(positiveInt),
+  status: req(enumOf('active', 'inactive')), reason: req(string({ min: 1, max: 300 })) });
 export const staffCommissionRule = object({ expected_version: req(nonNegativeInt), default_bps: req(int({ min: 0, max: 3000 })),
   overrides: opt(array(object({ profile_id: req(uuid), bps: req(int({ min: 0, max: 3000 })) }), { max: 100 })),
   note: opt(optionalText(300)) });

@@ -107,7 +107,8 @@ test('proprietário edita e consulta o endereço na ficha do cliente', async ({ 
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   await expect(page.getByRole('row').filter({ hasText: name })).toContainText('São Paulo – SP');
   await page.getByRole('button', { name: 'Fornecedores', exact: true }).click();
-  await expect(page.getByText('Nenhum contato com esses filtros.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Limpar filtros' })).toBeVisible();
+  await expect(page.getByRole('link', { name })).toHaveCount(0);
   await page.getByRole('button', { name: 'Clientes', exact: true }).click();
   await expect(page.getByRole('link', { name })).toBeVisible();
 });
