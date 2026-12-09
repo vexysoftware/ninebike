@@ -136,6 +136,53 @@ describe('reserva e pedido', () => {
     expect(await admin`select 1 from finance.cash_entries where order_id = ${sale.body.data.id}`).toHaveLength(0);
   });
 
+  it('confere as devoluções, preserva a série e registra reembolsos parciais sem duplicar saldo', async () => {
+    const p = (await call('POST', '/api/v1/catalog/products', { user: owner, body: {
+      name: 'Pneu para devolução', type: 'ACCESSORY', initial_quantity: 5, sale_price_cents: '1000',
+    } })).body.data.id;
+    const b = await bike(1, '10000');
+    const buyer = await contact(seller);
+    const sale = await call('POST', '/api/v1/quick-sales', { user: owner, body: {
+      contact_id: buyer, items: [{ product_id: p, quantity: 3, discount_cents: '100' }, { product_id: b, quantity: 1 }],
+      payments: [{ method: 'PIX', amount_cents: '12900', received: false }],
+    } });
+    expect(sale.status).toBe(201);
+    const id = sale.body.data.id;
+    const path = `/api/v1/orders/${id}/returns`;
+    const { body: { data: order } } = await call('GET', `/api/v1/orders/${id}`, { user: seller });
+    const part = order.items.find((item: { product_id: string }) => item.product_id === p).position;
+    const bikePosition = order.items.find((item: { product_id: string }) => item.product_id === b).position;
+    const request = async (items: Array<{ position: number; quantity: number }>) => {
+      const res = await call('POST', path, { user: seller, body: { reason: 'Devolvido em loja', items } });
+      expect(res.status).toBe(201);
+      return path + '/' + res.body.data.id;
+    };
+    const first = await request([{ position: part, quantity: 1 }, { position: bikePosition, quantity: 1 }]);
+    const chosen = { items: [{ position: part, disposition: 'AVAILABLE' }, { position: bikePosition, disposition: 'INSPECTION' }] };
+    const receiveKey = crypto.randomUUID();
+    const receive = () => call('POST', first + '/receipt', { user: seller, body: chosen, key: receiveKey });
+    expect((await receive()).status).toBe(200);
+    expect((await receive()).status).toBe(200);
+    expect((await call('POST', first + '/cancellations', { user: seller, body: { reason: 'Já conferida' } })).status).toBe(404);
+    const second = await request([{ position: part, quantity: 2 }]);
+    expect((await call('POST', second + '/receipt', { user: seller, body: { items: [{ position: part, disposition: 'AVAILABLE' }] } })).status).toBe(200);
+    const [{ committed, on_hand }] = await admin`select committed, on_hand from inventory.quantity_balances where product_id = ${p}`;
+    expect({ committed, on_hand }).toEqual({ committed: 0, on_hand: 5 });
+    expect((await admin`select state from inventory.inventory_units where product_id = ${b}`)[0].state).toBe('INSPECTION');
+    expect(await admin`select id from inventory.inventory_movements where kind='SALE_RETURN' and product_id in (${p}, ${b})`).toHaveLength(3);
+    const refund = { method: 'PIX', from_cash: false, reference: 'Reembolso de teste' };
+    expect((await call('POST', first + '/refund', { user: seller, body: refund })).body.details.reason).toBe('return_requires_paid_order');
+    const [{ day }] = await admin`select finance.today_sp()::text as day`;
+    const received = await call('POST', `/api/v1/orders/${id}/receipts`, { user: seller, body: {
+      method: 'PIX', amount_cents: '12900', received_outside_cash: true, received_on: day,
+    } });
+    expect(received.status).toBe(201);
+    expect((await call('POST', first + '/refund', { user: seller, body: refund })).body.data.amount_cents).toBe('10967');
+    expect((await call('POST', first + '/refund', { user: seller, body: refund })).body.details.reason).toBe('return_already_refunded');
+    expect((await call('POST', second + '/refund', { user: seller, body: refund })).body.data.amount_cents).toBe('1933');
+    expect((await call('POST', `/api/v1/cash/entries/${received.body.data.entry_id}/reversal`, { user: seller, body: { reason: 'Já reembolsado' } })).body.details.reason).toBe('entry_has_return_refund');
+  });
+
   it('Registro de vendas: vendedora vê a loja e cancela pedido sem recebimento e o estoque volta', async () => {
     const p = await bike(1);
     const buyer = await contact(owner);

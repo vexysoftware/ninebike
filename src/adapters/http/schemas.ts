@@ -326,6 +326,13 @@ export const orderReturnCreate = object({
   reason: req(string({ min: 1, max: 300 })),
   items: req(array(object({ position: req(nonNegativeInt), quantity: req(positiveInt) }), { min: 1, max: 100 })),
 });
+export const orderReturnReceive = object({
+  items: req(array(object({ position: req(nonNegativeInt), disposition: req(enumOf('AVAILABLE', 'INSPECTION')) }), { min: 1, max: 100 })),
+});
+export const orderReturnRefund = object({
+  method: req(enumOf('CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO', 'OTHER')),
+  from_cash: req(boolean), reference: opt(optionalText(200)),
+});
 
 export const policyCreate = object({ expected_revision: req(nonNegativeInt), reservation_minutes: req(int({ min: 15, max: 60 * 24 * 30 })),
   quote_validity_minutes: req(int({ min: 60, max: 60 * 24 * 90 })), seller_max_discount_bps: req(int({ min: 0, max: 5000 })) });

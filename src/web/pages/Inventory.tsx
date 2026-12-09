@@ -80,7 +80,7 @@ const UNIT_STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral']> =
   IN_STOCK: ['Disponível', 'ok'], RESERVED: ['Reservada', 'warn'], COMMITTED: ['Vendida (aguardando entrega)', 'info'],
   INSPECTION: ['Em inspeção', 'warn'], MAINTENANCE: ['Em manutenção', 'warn'],
 };
-const MOVE: Record<string, string> = { RECEIPT: 'Entrada', ADJUSTMENT_IN: 'Ajuste (+)', ADJUSTMENT_OUT: 'Baixa', RECOUNT_IN: 'Recontagem (+)', RECOUNT_OUT: 'Recontagem (−)' };
+const MOVE: Record<string, string> = { RECEIPT: 'Entrada', ADJUSTMENT_IN: 'Ajuste (+)', ADJUSTMENT_OUT: 'Baixa', RECOUNT_IN: 'Recontagem (+)', RECOUNT_OUT: 'Recontagem (−)', SALE_RETURN: 'Devolução de venda' };
 
 function usePhotoUrl(id: string | null) {
   const [photo, setPhoto] = useState<{ id: string; url: string } | null>(null);

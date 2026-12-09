@@ -129,6 +129,15 @@ const FIELD_LABELS: Record<string, string> = {
 };
 const REASONS: Record<string, string> = {
   return_quantity: 'Confira a quantidade disponível para devolução e atualize a venda.',
+  return_receipt_items: 'Defina o destino de todos os itens desta devolução.',
+  return_already_processed: 'Esta devolução já foi conferida ou cancelada.',
+  return_stock_changed: 'O estoque desse pedido mudou. Atualize a venda antes de continuar.',
+  return_not_received: 'Registre a entrada dos itens antes do reembolso.',
+  return_already_refunded: 'O reembolso desta devolução já foi registrado.',
+  return_requires_paid_order: 'Registre o reembolso apenas para vendas com pagamento integral confirmado no Ninebike.',
+  return_refund_balance: 'O valor da devolução excede o total recebido disponível para reembolso.',
+  return_cash_method: 'Use dinheiro para registrar uma saída da gaveta.',
+  entry_has_return_refund: 'Este lançamento está vinculado a um reembolso e precisa de conciliação antes de ser estornado.',
   order_has_return_request: 'Cancele a solicitação de devolução antes de cancelar o pedido.',
   inactive_order: 'Este pedido já está cancelado.',
 

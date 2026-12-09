@@ -107,6 +107,23 @@ test('venda completa com pedido, devolução e revisão fiscal', async ({ page, 
   await payment.getByRole('button', { name: 'Salvar recebimento' }).click();
   await expect(page.locator('.stat').filter({ hasText: 'Pagamento' })).toContainText('Pago · recebimento registrado');
 
+  await page.getByRole('button', { name: 'Nova solicitação' }).click();
+  await returnRequest.getByRole('spinbutton').fill('1');
+  await returnRequest.getByLabel('Motivo').fill('Recebimento no balcão');
+  await returnRequest.getByRole('button', { name: 'Registrar solicitação' }).click();
+  await page.getByRole('button', { name: 'Conferir itens' }).click();
+  const receive = page.getByRole('dialog', { name: 'Conferir devolução' });
+  await expect(receive.getByRole('button', { name: 'Registrar entrada' })).toBeDisabled();
+  await receive.getByRole('combobox').press('Space');
+  await page.getByRole('option', { name: 'Separar para inspeção' }).click();
+  await receive.getByRole('button', { name: 'Registrar entrada' }).click();
+  await expect(page.getByText('Itens recebidos', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Registrar reembolso' }).click();
+  const refund = page.getByRole('dialog', { name: 'Registrar reembolso' });
+  await refund.getByLabel('Referência do reembolso').fill('Protocolo fictício');
+  await refund.getByRole('button', { name: 'Confirmar registro' }).click();
+  await expect(page.getByText('Protocolo fictício', { exact: false })).toBeVisible();
+
   // O rascunho da venda pode ser aberto e revisado antes de aprovar.
   await page.getByRole('button', { name: 'Abrir rascunho' }).click();
   await expect(page.getByText('Emissão no sistema fiscal da loja')).toBeVisible();
