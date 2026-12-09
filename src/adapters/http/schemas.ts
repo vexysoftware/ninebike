@@ -87,13 +87,13 @@ const workshopOrderFields = {
   equipment: req(name), serial_number: opt(optionalText(120)), problem: req(string({ min: 1, max: 2000 })),
   intake_notes: opt(optionalText(5000)), technician: opt(optionalText(200)), received_on: req(date), due_on: opt(nullable(date)),
   discount_cents: req(moneyCents),
-  items: req(array(object({
-    kind: req(enumOf('PART', 'LABOR')), description: req(name),
-    quantity: req(int({ min: 1, max: 999 })), unit_price_cents: req(moneyCents),
-  }), { max: 100 })),
 };
-export const workshopOrderCreate = object({ ...workshopOrderFields, contact_id: req(uuid), state: req(enumOf('QUOTE', 'OPEN')) });
-export const workshopOrderUpdate = object({ ...workshopOrderFields, expected_version: req(positiveInt) });
+const workshopItems = (min: number) => req(array(object({
+    kind: req(enumOf('PART', 'LABOR')), description: req(name),
+    quantity: req(int({ min, max: 999 })), unit_price_cents: req(moneyCents),
+  }), { max: 100 }));
+export const workshopOrderCreate = object({ ...workshopOrderFields, items: workshopItems(1), contact_id: req(uuid), state: req(enumOf('QUOTE', 'OPEN')) });
+export const workshopOrderUpdate = object({ ...workshopOrderFields, items: workshopItems(0), expected_version: req(positiveInt) });
 const workshopOrderStatus = object({ expected_version: req(positiveInt), state: req(workshopState), reason: opt(optionalText(300)) });
 export function parseWorkshopOrderStatus(body: unknown) {
   const p = workshopOrderStatus(body, '');

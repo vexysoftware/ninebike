@@ -486,7 +486,7 @@ export function BirthdaysPage() {
             <tr key={`${b.contact_id}-${b.occurrence_date}`}>
               <td>{b.leap_exception ? <Status tone="warn">29/02 · ano não bissexto</Status> : formatDateOnly(b.occurrence_date)}</td>
               <td><Link className="row-link" to={`/app/contatos/${b.contact_id}`}>{b.name}</Link></td>
-              <td className="mono"><a href={waLink(b.mobile_phone)} target="_blank" rel="noreferrer">{formatPhone(b.mobile_phone)}</a></td>
+              <td className="mono">{b.mobile_phone ? <a href={waLink(b.mobile_phone)} target="_blank" rel="noreferrer">{formatPhone(b.mobile_phone)}</a> : '—'}</td>
               <td className="num">{b.age ?? '—'}</td><td>{b.owner_name}</td></tr>))}</tbody>
         </table></div>
       )}

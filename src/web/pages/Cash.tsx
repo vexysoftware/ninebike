@@ -17,7 +17,7 @@ type Product = { id: string; name: string; sku: string; type: string; sale_price
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
-const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && (product.counts.available ?? 0) > 0);
+const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && (product.counts.available ?? 0) > 0);
 
 export function QuickSalePage() {
   const nav = useNavigate();
@@ -124,11 +124,11 @@ export function QuickSalePage() {
           {productResults && (productResults.active.length > 0 || productResults.pending.length > 0) && <ul className="pdv-results">
             {[...productResults.active, ...productResults.pending].map((p) => {
               const pending = productResults.pending.includes(p);
-              const details = !p.sale_price_cents ? 'Sem preço' : formatCents(p.sale_price_cents);
+              const details = !p.sale_price_cents || p.sale_price_cents === '0' ? 'Sem preço de venda' : formatCents(p.sale_price_cents);
               const available = p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
               return <li key={p.id} className="pdv-result">
                 <Photo id={p.primary_photo_id ?? null} size={44} />
-                <div className="pdv-result-name"><strong>{p.name}</strong><span className="subtle">{pending ? available : `${details} · ${available}`}</span></div>
+                <div className="pdv-result-name"><strong>{p.name}</strong><span className="subtle">{details} · {available}</span></div>
                 {pending ? can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}><Icon name="box" />Conferir estoque</Link>
                   : <button className="btn btn-sm" aria-label={`Adicionar ${p.name}`} disabled={!canAddProduct(p)} onClick={() => addProduct(p)}><Icon name="plus" />Adicionar</button>}
               </li>;

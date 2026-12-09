@@ -66,6 +66,12 @@ Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e
 - **Produtos inativos:** 33 IDs, incluindo 16 variações. Nenhum duplica os 1.795 IDs da exportação ativa. Dos 33, 19 têm saldo de origem negativo e 10 não têm SKU. Uma variação compartilha o SKU indicado como referência do produto pai. O comando `python scripts/preview-olist-products.py <CSV inativo> --ativos <quatro CSVs ativos> --total-inativos 33 --total-ativos 1795` confere integridade e aponta vínculos que exigem revisão. Lote ainda não gravado.
 - **Pedidos:** a exportação atual contém 307 linhas de itens, de 266 pedidos em aberto entre 7 de novembro e 7 de dezembro de 2026. Levantar os outros períodos e estados antes de tratar o arquivo como histórico completo.
 
+### Estoque, oficina e aniversários
+
+- **Estoque:** em 09/12, os 1.795 cadastros estavam pendentes e não havia movimentos. A posição do depósito geral exportada em 07/12 tinha 26 saldos positivos, 459 zeros e 1.310 negativos. Um saldo positivo pertence ao agrupador de variações. Foram abertos em produção os 25 produtos simples com preço e quantidade positiva, 196 unidades disponíveis, sem reaproveitar o saldo do agrupador. Zeros e divergências aguardam uma posição atualizada. `scripts/import-olist-opening-stock.py` gera prévia com reversão e protege movimentos existentes.
+- **Oficina:** a exportação de 09/12 tem 44 linhas de 30 ordens. O arquivo informa cliente, situação, datas, peças, serviços e valores. Equipamento, série, problema e data de conclusão precisam de conferência na ficha ou em outra fonte. Três ordens têm ID de cliente ausente na carga de contatos. `scripts/import-olist-workshop.py` prepara a carga por ID e número de origem. Reexecutar o lote não duplica ordens. A carga não movimenta estoque, caixa ou fiscal.
+- **Aniversários:** no lote de 2.216 contatos, o campo de nascimento está preenchido em três cadastros de pessoa jurídica. O importador preenche o calendário com datas válidas de pessoa física e respeita datas já cadastradas no Ninebike.
+
 ## Percurso no navegador
 
 Visita de operação e inspeção sem salvar transações na conta real.
