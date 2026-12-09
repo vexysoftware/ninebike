@@ -503,3 +503,5 @@ export const cashClose = object({ counted_cents: req(moneyCents), note: opt(opti
 export const storeUpdate = object({ expected_version: req(positiveInt), trade_name: req(string({ min: 1, max: 80 })), document: opt(optionalText(30)),
   address_line: opt(optionalText(160)), city_line: opt(optionalText(120)), phone: opt(optionalText(40)), instagram: opt(optionalText(60)),
   receipt_footer: opt(optionalText(400)), paper_width_mm: req(int({ min: 58, max: 80 })) });
+
+export const profileUpdate = object({ name: req(string({ min: 1, max: 100 })), avatar: opt(nullable(string({ min: 1, max: 174764 }))) });

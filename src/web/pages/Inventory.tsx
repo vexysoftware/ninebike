@@ -1,3 +1,4 @@
+import { PhotoCrop } from '../components/PhotoCrop';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, fieldOf } from '../api';
@@ -90,7 +91,7 @@ function usePhotoUrl(id: string | null) {
   }, [id]);
   return photo && photo.id === id ? photo.url : null;
 }
-function Photo({ id, size = 40, type }: { id: string | null; size?: number; type?: Product['type'] }) {
+export function Photo({ id, size = 40, type }: { id: string | null; size?: number; type?: Product['type'] }) {
   const url = usePhotoUrl(id);
   return <span className="thumb" style={{ width: size, height: size }}>{url ? <img src={url} alt="" /> : <Icon name={type === 'ACCESSORY' ? 'box' : 'bike'} />}</span>;
 }
@@ -570,35 +571,34 @@ function UnitDialog({ unit, onClose }: { unit: Unit; onClose: (r?: boolean) => v
 
 function PhotoUpload({ productId, onDone }: { productId: string; onDone: () => void }) {
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File>();
   const reg = useCommand();
   const done = useCommand();
   const [unavailable, setUnavailable] = useState(false);
-  async function pick(file: File) {
-    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) return toast('Use JPG, PNG ou WebP.', 'error');
-    if (file.size > 8 * 1024 * 1024) return toast('Imagem acima de 8 MB.', 'error');
-    setBusy(true);
-    try {
-      const r = await reg.run<{ id: string; upload_url: string }>('POST', '/api/v1/attachments', { product_id: productId, content_type: file.type, size_bytes: file.size },
-        { onError: (e) => { if (e instanceof HttpError && e.code === 'CAPABILITY_UNAVAILABLE') setUnavailable(true); } });
-      if (!r) return;
-      const up = await fetch(r.upload_url, { method: 'PUT', headers: { 'content-type': file.type }, body: file });
-      if (!up.ok) return toast('Falha no envio da foto. O produto não foi alterado; tente de novo.', 'error');
-      const c = await done.run<{ state: string }>('POST', `/api/v1/attachments/${r.id}/complete`, undefined);
-      if (c?.state === 'READY') { toast('Foto adicionada.'); onDone(); } else if (c) toast('Arquivo recusado: não é uma imagem válida.', 'error');
-    } catch {
-      toast('Não foi possível enviar a foto. Tente novamente.', 'error');
-    } finally {
-      setBusy(false);
-    }
+
+  async function upload(photo: Blob) {
+    const r = await reg.run<{ id: string; upload_url: string }>('POST', '/api/v1/attachments',
+      { product_id: productId, content_type: 'image/webp', size_bytes: photo.size },
+      { onError: (e) => { if (e instanceof HttpError && e.code === 'CAPABILITY_UNAVAILABLE') setUnavailable(true); } });
+    if (!r) return false;
+    const up = await fetch(r.upload_url, { method: 'PUT', headers: { 'content-type': 'image/webp' }, body: photo });
+    if (!up.ok) return false;
+    const c = await done.run<{ state: string }>('POST', `/api/v1/attachments/${r.id}/complete?cover=1`, undefined);
+    if (c?.state !== 'READY') return false;
+    toast('Foto de capa atualizada.');
+    onDone();
+    return true;
   }
-  if (unavailable) return <p className="subtle" style={{ marginTop: 16 }}>Envio de fotos ainda não habilitado neste ambiente (Storage não configurado).</p>;
-  return (
-    <div style={{ marginTop: 16 }}>
-      <label className="btn btn-sm" aria-disabled={busy}>
-        <Icon name="plus" /> {busy ? 'Enviando…' : 'Adicionar foto'}
-        <input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void pick(f); }} />
-      </label>
-    </div>
-  );
+
+  return <div className="photo-upload">
+    {unavailable ? <p className="subtle">O armazenamento de fotos está indisponível neste ambiente.</p> :
+      <label className="btn"><Icon name="upload" /> Enviar foto de capa
+        <input type="file" accept="image/jpeg,image/png,image/webp" className="visually-hidden" onChange={(e) => {
+          const picked = e.target.files?.[0]; e.currentTarget.value = '';
+          if (picked && picked.size <= 20 * 1024 * 1024) setFile(picked);
+          else if (picked) toast('Escolha uma imagem de até 20 MB.', 'error');
+        }} />
+      </label>}
+    {file && <PhotoCrop file={file} size={960} onClose={() => setFile(undefined)} onSave={upload} />}
+  </div>;
 }
