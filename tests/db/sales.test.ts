@@ -106,7 +106,7 @@ describe('reserva e pedido', () => {
     expect(i.cost_snapshot_cents).toBeNull();
   });
 
-  it('Registro de vendas: vendedora vê só a carteira, sem custo; OWNER cancela e o estoque volta', async () => {
+  it('Registro de vendas: vendedora vê a loja e cancela pedido sem recebimento e o estoque volta', async () => {
     const p = await bike(1);
     const buyer = await contact(owner);
     const q = (await quote(owner, [{ product_id: p, quantity: 1 }], buyer)).body.data.id;
@@ -116,16 +116,15 @@ describe('reserva e pedido', () => {
     await call('POST', '/api/v1/reservations', { user: owner, body: { quote_id: q, quote_version: 1 } });
     const o = (await call('POST', '/api/v1/orders', { user: owner, body: { quote_id: q, quote_version: 1, allocations: [{ mode: 'BOLETO', principal_cents: '800000', due_date: today }] } })).body.data.id;
     expect((await buyerFilter(owner)).body.data.map((row: { id: string }) => row.id)).toEqual([buyer]);
-    expect((await buyerFilter(seller)).body.data).toEqual([]);
-    expect((await call('GET', `/api/v1/orders/${o}`, { user: seller })).status).toBe(404);
+    expect((await buyerFilter(seller)).body.data.map((row: { id: string }) => row.id)).toEqual([buyer]);
+    expect((await call('GET', `/api/v1/orders/${o}`, { user: seller })).status).toBe(200);
     const mine = await call('GET', '/api/v1/orders?limit=100', { user: seller });
-    expect(mine.body.data.every((x: any) => x.seller.id === seller.id)).toBe(true);
+    expect(mine.body.data).toContainEqual(expect.objectContaining({id:o}));
     expect(JSON.stringify(mine.body)).not.toContain('cost_snapshot');
     const det = await call('GET', `/api/v1/orders/${o}`, { user: owner });
     expect(det.body.data.items[0].cost_snapshot_cents).toBe('500000');
     expect((await call('POST', '/api/v1/orders/' + o + '/deliveries', { user: owner, body: {} })).status).toBe(503);
-    expect((await call('POST', `/api/v1/orders/${o}/cancellations`, { user: seller, body: { expected_version: 1, reason: 'x' } })).status).toBe(403);
-    expect((await call('POST', `/api/v1/orders/${o}/cancellations`, { user: owner, body: { expected_version: 1, reason: 'Cliente desistiu' } })).status).toBe(200);
+    expect((await call('POST', `/api/v1/orders/${o}/cancellations`, { user: seller, body: { expected_version: 1, reason: 'Cliente desistiu' } })).status).toBe(200);
     expect((await buyerFilter(owner)).body.data).toEqual([]);
     const [u] = await admin`select state from inventory.inventory_units where product_id = ${p}`;
     expect(u.state).toBe('IN_STOCK');

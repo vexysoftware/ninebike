@@ -14,7 +14,7 @@ const bike = async (price: string) => (await call('POST', '/api/v1/catalog/produ
 const contact = async () => (await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Balcão', mobile_phone: randomMobile() } })).body.data.id as string;
 
 describe('venda rápida + caixa', () => {
-  it('registra pagamento externo com caixa fechado, usa o valor do pedido na nota e permite estorno pelo dono', async () => {
+  it('registra pagamento externo com caixa fechado, usa o valor do pedido na nota e permite estorno pela equipe', async () => {
     const p = await bike('123456'); const c = await contact();
     expect((await call('POST', '/api/v1/cash/open', { user: seller, body: { opening_cents: '0' } })).status).toBe(200);
     expect((await call('POST', '/api/v1/cash/close', { user: seller, body: { counted_cents: '0' } })).status).toBe(200);
@@ -41,8 +41,7 @@ describe('venda rápida + caixa', () => {
     expect(doc.body.data).toMatchObject({ official_status: 'NOT_SENT', review_state: 'DRAFT', snapshot: { total_cents: '123000', items: [{ total_cents: '123000' }] } });
     expect((await call('GET', '/api/v1/cash', { user: seller })).body.data.entries).toEqual([]);
     const undo = `/api/v1/cash/entries/${list.body.data.entries[0].id}/reversal`;
-    expect((await call('POST', undo, { user: seller, body: { reason: 'Teste' } })).status).toBe(403);
-    expect((await call('POST', undo, { user: owner, body: { reason: 'Pagamento registrado na venda errada' } })).status).toBe(200);
+    expect((await call('POST', undo, { user: seller, body: { reason: 'Pagamento registrado na venda errada' } })).status).toBe(200);
     expect((await call('GET', path, { user: seller })).body.data.received_cents).toBe('0');
     expect((await call('POST', '/api/v1/cash/reopen', { user: owner, body: {} })).status).toBe(200);
   });
@@ -69,7 +68,6 @@ describe('venda rápida + caixa', () => {
     const close = await call('POST', '/api/v1/cash/close', { user: seller, body: { counted_cents: '39000' } });
     expect(close.body.data).toMatchObject({ expected_cash_cents: '40000', difference_cents: '-1000' });
     expect((await call('POST', '/api/v1/cash/entries', { user: seller, body: { direction: 'IN', kind: 'OTHER', method: 'CASH', amount_cents: '100', description: 'x' } })).status).toBe(409);
-    expect((await call('POST', '/api/v1/cash/reopen', { user: seller, body: {} })).status).toBe(403);
-    expect((await call('POST', '/api/v1/cash/reopen', { user: owner, body: {} })).status).toBe(200);
+    expect((await call('POST', '/api/v1/cash/reopen', { user: seller, body: {} })).status).toBe(200);
   });
 });

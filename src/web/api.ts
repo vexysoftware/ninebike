@@ -4,12 +4,32 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 const SUPABASE_URL = (import.meta.env.VITE_SUPABASE_URL ?? import.meta.env.NEXT_PUBLIC_SUPABASE_URL) as string | undefined;
 const SUPABASE_ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) as string | undefined;
 
+// O Supabase remove o fragmento depois de validar o link de convite.
+const authFragment = new URLSearchParams(window.location.hash.slice(1));
+let inviteAccessToken = authFragment.get('type') === 'invite' ? authFragment.get('access_token') : null;
+const PASSWORD_SETUP = 'nb-password-setup-user';
+
 /** Supabase Auth oficial com sessão em sessionStorage (por aba). Ausente em dev local → login de desenvolvimento. */
 export const supabase: SupabaseClient | null =
   SUPABASE_URL && SUPABASE_ANON
     ? createClient(SUPABASE_URL, SUPABASE_ANON, { auth: { storage: window.sessionStorage, persistSession: true, autoRefreshToken: true } })
     : null;
 export const devAuth = !supabase;
+
+export async function requiresPasswordSetup(userId: string): Promise<boolean> {
+  if (!supabase) return false;
+  if (inviteAccessToken) {
+    const { data } = await supabase.auth.getSession();
+    const invited = data.session?.user.id === userId && data.session.access_token === inviteAccessToken;
+    inviteAccessToken = null;
+    if (invited) sessionStorage.setItem(PASSWORD_SETUP, userId);
+  }
+  return sessionStorage.getItem(PASSWORD_SETUP) === userId;
+}
+
+export function finishPasswordSetup() {
+  sessionStorage.removeItem(PASSWORD_SETUP);
+}
 const DEV_TOKEN = 'nb-dev-token';
 
 export async function accessToken(): Promise<string | null> {

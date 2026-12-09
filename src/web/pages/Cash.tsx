@@ -179,8 +179,8 @@ type Day = { business_date: string; session: null | { opening_cents: string; ope
   entries: Entry[]; by_method: Array<{ method: string; in_cents: string; out_cents: string }>; expected_cash_now_cents?: string };
 
 export function CashPage() {
-  const { session: me } = useSession();
-  const isOwner = me?.profile === 'OWNER';
+  const { can } = useSession();
+  const canManageCash = can('finance.manage');
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
   const [day, setDay] = useState(today);
   const d = useLoad(() => api.get<Day>(`/api/v1/cash?date=${day}`), [day]);
@@ -195,11 +195,11 @@ export function CashPage() {
   return (
     <>
       <PageHead title="Caixa do dia">
-        {isOwner && <input type="date" className="input" style={{ width: 'auto' }} value={day} max={today} onChange={(e) => setDay(e.target.value)} aria-label="Data" />}
+        {canManageCash && <input type="date" className="input" style={{ width: 'auto' }} value={day} max={today} onChange={(e) => setDay(e.target.value)} aria-label="Data" />}
         {isToday && (!s ? <button className="btn btn-primary" onClick={() => setDlg('open')}>Abrir caixa</button>
           : !s.closed_at ? <><button className="btn" onClick={() => setDlg('entry')}>Sangria / suprimento</button><Link className="btn" to="/app/venda-rapida">Venda rápida</Link>
             <button className="btn btn-primary" onClick={() => setDlg('close')}>Fechar caixa</button></>
-          : isOwner && <button className="btn" onClick={async () => done(await cmd.run('POST', '/api/v1/cash/reopen', {}, { success: 'Caixa reaberto.' }))}>Reabrir</button>)}
+          : canManageCash && <button className="btn" onClick={async () => done(await cmd.run('POST', '/api/v1/cash/reopen', {}, { success: 'Caixa reaberto.' }))}>Reabrir</button>)}
       </PageHead>
       {d.loading ? <Loading /> : !s ? <Empty title={isToday ? 'Caixa ainda não aberto hoje. A primeira venda abre automaticamente com troco zero.' : 'Sem caixa neste dia.'} /> : (<>
         <div className="stats">

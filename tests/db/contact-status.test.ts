@@ -13,8 +13,7 @@ it('inativa e reativa um cliente, preservando a ficha, o vínculo e o histórico
   const write = (status: string, expected_version: number, user = manager) => call('POST', `${path}/status`, {
     user, body: { status, expected_version, reason: 'Conferência de cadastro' },
   });
-  expect((await write('inactive', 1, seller)).status).toBe(403);
-  expect((await write('inactive', 1)).body.data).toMatchObject({ id, version: 2, status: 'inactive' });
+  expect((await write('inactive', 1, seller)).body.data).toMatchObject({ id, version: 2, status: 'inactive' });
   expect((await write('active', 1)).status).toBe(409);
   const find = (status = '') => call('GET', `/api/v1/contacts?q=inativa%C3%A7%C3%A3o&role=CUSTOMER${status ? '&status=' + status : ''}`, { user: manager });
   expect((await find()).body.data).toHaveLength(0);

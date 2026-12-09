@@ -19,7 +19,7 @@ async function customer(mobile: string, user = seller) {
   expect(r.status).toBe(201);
   return r.body.data.id as string;
 }
-const visitsOf = async (contact: string) => (await call('GET', `/api/v1/contacts/${contact}/whatsapp`, { user: seller })).body.data;
+const visitsOf = async (contact: string) => (await call('GET', `/api/v1/contacts/${contact}/whatsapp`, { user: owner })).body.data;
 
 describe('visitas confirmadas pela Karen', () => {
   it('horário confirmado vira compromisso na agenda e na ficha; reenvio não duplica', async () => {
@@ -76,9 +76,10 @@ describe('visitas confirmadas pela Karen', () => {
     expect(w.visits[0].state).toBe('CANCELLED');
   });
 
-  it('vendedor não vê a ficha de cliente de outra carteira', async () => {
+  it('vendedor abre o contato da loja, com histórico da Karen restrito', async () => {
     const m = randomMobile(); const id = await customer(m, owner);
     const other = await makeUser('SELLER');
-    expect((await call('GET', `/api/v1/contacts/${id}/whatsapp`, { user: other })).status).toBe(404);
+    expect((await call('GET', `/api/v1/contacts/${id}`, { user: other })).status).toBe(200);
+    expect((await call('GET', `/api/v1/contacts/${id}/whatsapp`, { user: other })).status).toBe(403);
   });
 });

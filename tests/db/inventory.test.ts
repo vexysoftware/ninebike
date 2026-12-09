@@ -20,7 +20,6 @@ it('ficha técnica preserva zeros do GTIN, aceita edição parcial e mantém o s
   expect(byBarcode.body.data[0]).not.toHaveProperty('technical_details');
   const patch = (user: TestUser, technical_details: object, expected_version = version) =>
     call('PATCH', `/api/v1/catalog/products/${id}`, { user, body: { expected_version, technical_details } });
-  expect((await patch(seller, { gtin: null })).status).toBe(403);
   for (const details of [{ gtin: 12345678 }, { net_weight_kg: '-1' }, { package_length_cm: '1,2345' }, { minimum_stock: 4 }]) {
     expect((await patch(manager, details)).status).toBe(422);
   }
@@ -93,21 +92,18 @@ describe('cadastro com quantidade inicial', () => {
   });
 });
 
-describe('vendedora consulta sem custo e não altera estoque', () => {
-  it('projeção SELLER sem custo/fornecedor/movimentos; escrita negada', async () => {
+describe('vendedora opera catálogo e estoque', () => {
+  it('consulta custo e movimentos e registra entrada', async () => {
     const r = await create({ name: 'Oggi 7.2', initial_quantity: 1, sale_price_cents: '650000', acquisition_cost_cents: '400000' });
     const p = await get(r.body.data.id, seller);
-    expect(p).not.toHaveProperty('reference_cost_cents');
-    expect(p.units[0]).not.toHaveProperty('acquisition_cost_cents');
-    expect(p.movements).toBeNull();
+    expect(p).toHaveProperty('reference_cost_cents');
+    expect(p.units[0]).toHaveProperty('acquisition_cost_cents', '400000');
+    expect(p.movements.length).toBeGreaterThan(0);
     expect(p.sale_price_cents).toBe('650000');
-    expect(JSON.stringify(p)).not.toContain('400000');
-    const list = await call('GET', '/api/v1/catalog/products?q=Oggi', { user: seller });
-    expect(JSON.stringify(list.body)).not.toContain('400000');
-    const w = await call('POST', '/api/v1/inventory/receipts', { user: seller, body: { product_id: r.body.data.id, expected_inventory_version: 1, quantity: 1, reason: 'x' } });
-    expect(w.status).toBe(403);
-    const patch = await call('PATCH', `/api/v1/catalog/products/${r.body.data.id}`, { user: seller, body: { expected_version: 1, sale_price_cents: '1' } });
-    expect(patch.status).toBe(403);
+    const w = await call('POST', '/api/v1/inventory/receipts', { user: seller, body: { product_id: r.body.data.id, expected_inventory_version: p.inventory_version, quantity: 1, reason: 'Entrada QA' } });
+    expect(w.status).toBe(201);
+    const patch = await call('PATCH', `/api/v1/catalog/products/${r.body.data.id}`, { user: seller, body: { expected_version: p.version, sale_price_cents: '1' } });
+    expect(patch.status).toBe(200);
   });
 });
 

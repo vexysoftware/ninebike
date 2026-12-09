@@ -106,8 +106,9 @@ describe('preparo fiscal com aprovação humana', () => {
     expect(ord.fiscal_state).toBe('AUTHORIZED_EXTERNAL');
   });
 
-  it('vendedora não prepara nota de venda alheia', async () => {
+  it('vendedora abre o rascunho de venda da loja', async () => {
     const { order: o } = await order(owner);
-    expect((await call('POST', '/api/v1/fiscal-documents', { user: seller, body: { order_id: o } })).status).toBe(404);
+    const [doc] = await admin`select id from fiscal.fiscal_documents where order_id = ${o}`;
+    expect((await call('GET', `/api/v1/fiscal-documents/${doc.id}`, { user: seller })).status).toBe(200);
   });
 });

@@ -14,15 +14,14 @@ describe('ordens de serviço', () => {
       items: [{ kind: 'PART', description: 'Pastilhas', quantity: 2, unit_price_cents: '4000' },
         { kind: 'LABOR', description: 'Mão de obra', quantity: 1, unit_price_cents: '9000' }], discount_cents: '1000' };
     const body = { ...fields, contact_id: contact.body.data.id, state: 'QUOTE' };
-    expect((await call('POST', path, { user: outsider, body })).status).toBe(404);
     expect((await call('POST', path, { user: seller, body: { ...body, due_on: '2026-12-07' } })).status).toBe(422);
     expect((await call('POST', path, { user: seller, body: { ...body, discount_cents: '17001' } })).status).toBe(422);
-    const created = await call('POST', path, { user: seller, body, key });
+    const created = await call('POST', path, { user: outsider, body, key });
     expect(created.status, JSON.stringify(created.body)).toBe(201);
     const { id, number } = created.body.data;
-    expect((await call('POST', path, { user: seller, body, key })).body.data.id).toBe(id);
-    expect((await call('GET', `${path}/${id}`, { user: outsider })).status).toBe(404);
-    expect((await call('GET', `${path}?q=SERIE-OF&state=QUOTE`, { user: outsider })).body.data).toHaveLength(0);
+    expect((await call('POST', path, { user: outsider, body, key })).body.data.id).toBe(id);
+    expect((await call('GET', `${path}/${id}`, { user: outsider })).status).toBe(200);
+    expect((await call('GET', `${path}?q=SERIE-OF&state=QUOTE`, { user: seller })).body.data).toHaveLength(1);
     const page = await call('GET', `${path}?q=SERIE-OF&state=QUOTE`, { user: manager });
     expect(page.body.data).toContainEqual(expect.objectContaining({ id, number, customer_name: 'Cliente da oficina',
       parts_cents: '8000', labor_cents: '9000', total_cents: '16000' }));

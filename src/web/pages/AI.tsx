@@ -1,6 +1,7 @@
 // Visitas agendadas (IA ou loja) e painel de resultados/comissão da IA.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { useSession } from '../session';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
@@ -12,6 +13,8 @@ const VSTATE = { SCHEDULED: ['info', 'Agendada'], ATTENDED: ['ok', 'Compareceu']
 const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
 
 export function VisitsPage() {
+  const { can } = useSession();
+  const showSource = can('ai.manage');
   const [range, setRange] = useState<'today' | 'week' | 'past'>('week');
   const now = new Date();
   const q = range === 'today' ? `from=${ymd(now)}&to=${ymd(new Date(+now + 86400000))}`
@@ -30,13 +33,13 @@ export function VisitsPage() {
       </div>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma visita neste período." /> : (
         <section className="card"><div className="table-wrap" style={{ border: 0 }}><table className="table">
-          <thead><tr><th>Quando (Brasília)</th><th>Cliente</th><th>Interesse</th><th>Origem</th><th>Situação</th><th /></tr></thead>
+          <thead><tr><th>Quando (Brasília)</th><th>Cliente</th><th>Interesse</th>{showSource && <th>Origem</th>}<th>Situação</th><th /></tr></thead>
           <tbody>{list.data!.map((v) => (
             <tr key={v.id}>
               <td>{formatInstant(v.scheduled_at)}</td>
               <td><Link to={`/app/contatos/${v.contact_id}`}>{v.contact_name}</Link><div className="subtle">{v.seller_name}</div></td>
               <td className="wrap">{v.interest_product ?? '—'}{v.note && <div className="subtle">{v.note}</div>}</td>
-              <td>{v.source === 'whatsapp_ai' ? <Status tone="info">Karen</Status> : 'Loja'}</td>
+              {showSource && <td>{v.source === 'whatsapp_ai' ? <Status tone="info">Karen</Status> : 'Loja'}</td>}
               <td><Status tone={VSTATE[v.state][0]}>{VSTATE[v.state][1]}</Status></td>
               <td><div className="unit-row">
                 {v.state === 'SCHEDULED' && <>

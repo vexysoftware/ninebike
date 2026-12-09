@@ -349,7 +349,7 @@ export function OrderPage() {
           {session?.profile === 'OWNER' && <td className="num">{i.cost_snapshot_cents ? formatCents(i.cost_snapshot_cents) : 'não informado'}</td>}</tr>)}</tbody>
       </table></div>
       {d.delivery_state !== 'DELIVERED' && <p className="subtle">A confirmação de entrega no sistema depende da integração com o provedor de pagamento.</p>}
-      {session?.profile === 'OWNER' && d.commercial_state === 'CONFIRMED' && d.coverage_state === 'NONE' && BigInt(d.recorded_receipts_cents ?? '0') === 0n && (
+      {session?.permissions.includes('orders.cancel') && d.commercial_state === 'CONFIRMED' && d.coverage_state === 'NONE' && BigInt(d.recorded_receipts_cents ?? '0') === 0n && (
         <section className="card">
           <div className="card-head"><h2>Cancelar pedido</h2></div>
           <p className="muted">Sem pagamento registrado: as unidades voltam ao estoque e as condições são canceladas. O pedido permanece no registro.</p>

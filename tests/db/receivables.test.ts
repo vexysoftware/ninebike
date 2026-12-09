@@ -6,7 +6,7 @@ import { admin, call, makeApp, makeUser, randomMobile } from '../support/harness
 const base = '/api/v1/receivables';
 const schedule = { issued_on: '2026-12-01', due_on: '2027-01-31', installments: 3, frequency: 'MONTHLY', method: 'PIX' };
 
-it('registra parcelas avulsas, baixa parcial, estorno e cancelamento com separação de papéis', async () => {
+it('registra parcelas avulsas, baixa parcial, estorno e cancelamento com acesso compartilhado da equipe', async () => {
   const manager = await makeUser('MANAGER');
   const owner = await makeUser('OWNER');
   const seller = await makeUser('SELLER');
@@ -14,11 +14,10 @@ it('registra parcelas avulsas, baixa parcial, estorno e cancelamento com separa�
     body: { name: 'Cliente Recebíveis QA', mobile_phone: randomMobile() } });
   const input = { ...schedule, description: 'Cobrança QA', document_number: 'REC-QA-01', contact_id: contact.id, amount_cents: '10001' };
   const key = crypto.randomUUID();
-  expect((await call('GET', base, { user: seller })).status).toBe(403);
-  expect((await call('POST', base, { user: seller, body: input })).status).toBe(403);
-  const created = await call('POST', base, { user: manager, body: input, key });
+  expect((await call('GET', base, { user: seller })).status).toBe(200);
+  const created = await call('POST', base, { user: seller, body: input, key });
   expect(created.status, JSON.stringify(created.body)).toBe(201);
-  expect((await call('POST', base, { user: manager, body: input, key })).body.data.batch_id).toBe(created.body.data.batch_id);
+  expect((await call('POST', base, { user: seller, body: input, key })).body.data.batch_id).toBe(created.body.data.batch_id);
 
   const filter = `${base}?q=REC-QA-01&method=PIX&limit=2`;
   const listing = await call('GET', filter, { user: manager });
@@ -41,8 +40,7 @@ it('registra parcelas avulsas, baixa parcial, estorno e cancelamento com separa�
   expect((await call('GET', filter, { user: manager })).body.data[0]).toMatchObject({ received_cents: '2000', open_cents: '1335' });
   expect(await admin`select 1 from finance.cash_entries where id = ${entry} and session_id is null`).toHaveLength(1);
   const reverse = (user: typeof owner) => call('POST', `/api/v1/cash/entries/${entry}/reversal`, { user, body: { reason: 'Corrigido pela loja' } });
-  expect((await reverse(manager)).status).toBe(403);
-  expect((await reverse(owner)).status).toBe(200);
+  expect((await reverse(manager)).status).toBe(200);
   expect((await call('GET', filter, { user: manager })).body.data[0])
     .toMatchObject({ received_cents: '0', open_cents: '3335', version: 3, payments: [{ reversed_at: expect.any(String) }] });
   expect((await call('POST', `${base}/${second.id}/cancellations`, { user: owner, body: { reason: 'Lançamento duplicado', expected_version: 1 } })).status).toBe(200);

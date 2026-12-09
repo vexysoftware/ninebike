@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { api, describeError, HttpError, setDevToken, supabase } from '../api';
+import { api, describeError, finishPasswordSetup, HttpError, setDevToken, supabase } from '../api';
 import { isDevAuth, useSession } from '../session';
 import { Dialog, ErrorBox, Field, Loading, Status, useLoad } from '../components/ui';
 import { ThemeToggle } from '../components/Shell';
@@ -209,4 +209,47 @@ function DeviceConfirmation({ onDone, legacy }: { onDone?: () => void; legacy?: 
       <div><button className="btn" disabled={busy}>Confirmar código</button></div>
     </form>;
   }
+}
+
+export function ActivateAccount() {
+  const { session, reload, signOut } = useSession();
+  const [password, setPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    if (password !== confirmation) { setError('As senhas precisam ser iguais.'); return; }
+    if (!supabase || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { error: authError } = await supabase.auth.updateUser({ password });
+      if (authError) {
+        setError('Não foi possível salvar a senha. Tente outra senha ou solicite um novo convite.');
+        return;
+      }
+      finishPasswordSetup();
+      await reload();
+    } catch {
+      setError('Falha ao conectar. Tente salvar a senha novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <div className="login-wrap">
+    <form className="card login-card" onSubmit={submit}>
+      <h1>Ativar conta</h1>
+      <p className="muted">{session?.email}. Crie a senha para entrar no Ninebike.</p>
+      <Field label="Nova senha" help="Use pelo menos 8 caracteres.">{(props) =>
+        <input {...props} className="input" type="password" autoComplete="new-password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>
+      <Field label="Confirmar senha">{(props) =>
+        <input {...props} className="input" type="password" autoComplete="new-password" required minLength={8} value={confirmation} onChange={(e) => setConfirmation(e.target.value)} />}</Field>
+      {error && <p className="alert alert-danger" role="alert">{error}</p>}
+      <div className="form-actions"><button className="btn" type="button" onClick={() => void signOut()}>Sair</button>
+        <button className="btn btn-primary" disabled={busy}>{busy ? 'Salvando…' : 'Criar senha'}</button></div>
+    </form>
+  </div>;
 }

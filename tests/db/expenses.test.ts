@@ -11,9 +11,9 @@ beforeAll(async () => {
 });
 
 describe('despesas', () => {
-  it('vendedora não acessa financeiro', async () => {
-    expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(403);
-    expect((await call('GET', `/api/v1/reports/management-result?month=${month}`, { user: seller })).status).toBe(403);
+  it('vendedora consulta despesas e resultado', async () => {
+    expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(200);
+    expect((await call('GET', `/api/v1/reports/management-result?month=${month}`, { user: seller })).status).toBe(200);
   });
   it('parcelas dividem centavos sem perder nenhum e avançam competência/vencimento', async () => {
     const r = await call('POST', '/api/v1/expenses', { user: owner, body: { description: 'Reforma', category_id: cat, amount_cents: '100000', competence_month: month, due_date: '2031-03-10', installments: 3 } });

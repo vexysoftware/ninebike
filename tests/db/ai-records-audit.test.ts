@@ -17,7 +17,10 @@ describe('acessos aos registros da IA', () => {
     expect((await call('POST', '/api/v1/admin/agent-clients', { user: manager, body: { name: 'x', scopes: ['leads.write'] } })).status).toBe(403);
     expect((await call('GET', '/api/v1/admin/webhooks', { user: manager })).status).toBe(403);
     expect((await call('GET', '/api/v1/admin/audit-events?resource_type=whatsapp_signal', { user: manager })).status).toBe(403);
-    expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(403);
+    expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(200);
+    for (const route of ['/api/v1/ai-charges', '/api/v1/reports/ai', '/api/v1/whatsapp-signals', '/api/v1/admin/webhooks', '/api/v1/admin/agent-clients']) {
+      expect((await call('GET', route, { user: seller })).status).toBe(403);
+    }
   });
 });
 
