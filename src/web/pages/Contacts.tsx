@@ -47,7 +47,7 @@ const formatAddress = (a: Address | null | undefined) => a && [
 type DirectoryContact = Contact & { status: 'active' | 'inactive' | 'deleted' };
 
 const DIRECTORY_TYPES = [
-  ['', 'Todos'], ['CUSTOMER', 'Clientes'], ['SUPPLIER', 'Fornecedores'],
+  ['', 'Todos'], ['CUSTOMER', 'Clientes'], ['buyers', 'Compradores'], ['SUPPLIER', 'Fornecedores'],
   ['SALESPERSON', 'Vendedores'], ['CARRIER', 'Transportadoras'], ['OTHER', 'Outros'],
 ] as const;
 
@@ -66,7 +66,8 @@ export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean 
   const cursor = pages[pages.length - 1];
   if (query.name) params.set('q', query.name);
   if (query.city) params.set('city', query.city);
-  if (supplierOnly || role) params.set('role', supplierOnly ? 'SUPPLIER' : role);
+  if (role === 'buyers') params.set('buyers', 'true');
+  else if (supplierOnly || role) params.set('role', supplierOnly ? 'SUPPLIER' : role);
   if (sort) params.set('sort', sort);
   if (cursor) params.set('cursor', cursor);
   const url = '/api/v1/contacts?' + params.toString();
@@ -78,15 +79,16 @@ export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean 
 
   return (
     <>
-      <PageHead title={supplierOnly ? 'Fornecedores' : 'Contatos'} subtitle={supplierOnly ? undefined : 'Cadastros de clientes, fornecedores e outros contatos.'}>
+      <PageHead title={supplierOnly ? 'Fornecedores' : 'Contatos'} subtitle={supplierOnly ? undefined : 'Cadastros e histórico de relacionamento com a loja.'}>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> {supplierOnly ? 'Novo fornecedor' : 'Novo contato'}</button>
       </PageHead>
       <section className="contact-directory" aria-label="Lista de contatos">
-        {!supplierOnly && <div className="contact-types" role="group" aria-label="Tipo de contato">
+        {!supplierOnly && <div className="contact-types" role="group" aria-label="Filtrar contatos">
           {DIRECTORY_TYPES.filter(([type]) => type !== 'SUPPLIER' || session?.permissions.includes('suppliers.read')).map(([type, label]) => (
             <button key={type} type="button" className="btn" aria-pressed={role === type} onClick={() => { setRole(type); setPages([null]); }}>{label}</button>
           ))}
         </div>}
+        {role === 'buyers' && <p className="contact-filter-note subtle">Contatos com venda confirmada no Ninebike.</p>}
         <form className="toolbar contact-filters" role="search" onSubmit={(e) => {
           e.preventDefault(); setPages([null]); setQuery({ name: name.trim(), city: city.trim() });
         }}>
@@ -107,7 +109,7 @@ export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean 
           <button className="btn"><Icon name="search" /> Buscar</button>
         </form>
         {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !rows.length ? (
-          <Empty title={filtered ? 'Nenhum cadastro com esses filtros.' : supplierOnly ? 'Nenhum fornecedor ativo.' : 'Nenhum contato ativo.'}>
+          <Empty title={role === 'buyers' ? 'Nenhum comprador encontrado.' : filtered ? 'Nenhum cadastro com esses filtros.' : supplierOnly ? 'Nenhum fornecedor ativo.' : 'Nenhum contato ativo.'}>
             {filtered ? <button type="button" className="btn" onClick={() => {
               setName(''); setCity(''); setQuery({ name: '', city: '' }); setRole(''); setStatus('active'); setPages([null]);
             }}>Limpar filtros</button> : pages.length > 1 ? <button className="btn" onClick={() => setPages([null])}>Voltar à primeira página</button>

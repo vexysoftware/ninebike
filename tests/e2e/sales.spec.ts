@@ -111,6 +111,12 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   await expect(page.getByRole('row').filter({ hasText: lead })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 
+  await page.goto('/app/contatos');
+  await page.getByRole('button', { name: 'Compradores', exact: true }).click();
+  await page.getByRole('searchbox', { name: 'Buscar contato' }).fill(lead);
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await expect(page.getByRole('link', { name: lead, exact: true })).toBeVisible();
+
   await page.goto('/app');
   await page.getByRole('link', { name: 'Nova proposta' }).click();
   await page.getByRole('searchbox', { name: 'Buscar cliente por nome ou celular' }).fill(lead);

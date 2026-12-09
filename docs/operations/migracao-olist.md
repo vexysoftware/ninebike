@@ -2,7 +2,7 @@
 
 ## Retomada
 
-Atualizado em 8 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
+Atualizado em 9 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
 
 A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp` já continha o trabalho de `claude/ux-balcao` (`5cd02f8`) e `claude/ux-telas` (`3df63cd`). Ambos são ancestrais de `main`. Confira o destino da Vercel antes de publicar.
 
@@ -80,6 +80,12 @@ A troca de sistema depende de validar cada processo da loja com os campos preenc
 | Oficina | Produção, commit `5fbb51e`. A lista e o formulário abriram com sessão de proprietário e a migração foi confirmada em `/api/health`. No banco de testes foram verificados cálculo, visibilidade, transições, idempotência, auditoria e isolamento da venda e comissão. O teste de navegador abre o cadastro pela ficha, aprova, conclui e reabre a ordem em 375 px. | Conferir baixa de peças, recebimento, emissão, impressão, anexos e histórico com a operação da loja. A conclusão atualmente registra a etapa operacional. |
 | Fiscal | Rascunho vinculado à venda com aprovação manual. | Emissor validado em homologação para os documentos da loja, cancelamento, XML e histórico. |
 | Karen | Vendas IA reúne as intenções de compra e visita. Em produção, o resumo permanece somente para leitura. Os fluxos do n8n foram publicados com orientação de 3 a 5 frases e limite de 2.400 caracteres. Reparo e revisão ficam fora dos indicadores comerciais. | Revalidar atendimento fictício → visita ou intenção → contato único → venda presencial com recebimento → rascunho fiscal, incluindo a geração do novo resumo. |
+
+### Balcão e devoluções
+
+- Em produção no commit `71e9e4b`, o domínio confirmou 39 migrações e banco disponível. A Venda rápida e as propostas abrem sem configuração prévia. Em teste, as jornadas passaram por proposta, pedido, recebimento externo e revisão fiscal.
+- A aba **Compradores** no diretório usa o pedido confirmado ou encerrado visível para a pessoa autenticada. O papel cadastral de cliente e o histórico de negociação permanecem independentes. Pedidos cancelados ficam fora do filtro. Compras antigas no Olist entram na contagem após conciliação do histórico.
+- No Olist, a lista já tinha devoluções com referência tanto ao pedido quanto à nota. O fluxo oficial permite devolução parcial por quantidade, retorno ao depósito e vale-troca. A implementação precisa reservar cada quantidade devolvida por item do pedido, separar a conferência física do reembolso e manter vínculo com o documento fiscal de origem. Validar devolução repetida, item com série e produto avariado antes de liberar movimento de estoque. [Devoluções de vendas no Olist](https://ajuda.olist.com/pedidos/devolucoes-de-vendas?from_search=214134769&swifty_search_highlight=Devolu%C3%A7%C3%B5es+de+vendas)
 
 ### Contas a receber
 
