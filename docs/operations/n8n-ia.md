@@ -4,7 +4,7 @@ A IA que atende no WhatsApp usa estas rotas para consultar o sistema **na hora d
 
 ## 1. Gerar a chave
 
-1. Em **Configurações → Integrações**, o proprietário gera a chave e confirma a identidade com o PIN ou a biometria do aparelho. Quem já usa aplicativo autenticador também pode digitar o código.
+1. Em **Configurações → Integrações**, o proprietário gera a chave e confirma a ação com a senha do Ninebike.
 2. Copie a chave `nbk_…`, porque ela aparece uma única vez. O banco guarda apenas o hash.
 3. No n8n, crie uma credencial **Header Auth** com:
    - Nome do cabeçalho: `Authorization`
