@@ -1,5 +1,18 @@
 # Revisão inicial e pendências — 07/12/2026
 
+## Situação para a troca — 09/12/2026
+
+O [mapa do Olist](migracao-olist.md) reúne as evidências por módulo. O quadro de 07/12 abaixo fica como registro da revisão inicial.
+
+| Frente | Situação para o corte |
+| --- | --- |
+| Publicação | O Git contém os merges e a branch conectada recebe os envios. O domínio ainda apresenta `bf2312c`. O status do projeto da Vercel informa limite de builds. A publicação precisa ser confirmada em `/api/health` após a liberação. |
+| Catálogo e estoque | Produção tem 1.828 IDs de catálogo, 33 arquivados e 196 unidades de abertura conciliadas no lote de saldo positivo. Conferir posição atual, divergências, preços, custos e variações antes de confiar no saldo integral. |
+| Pedidos e financeiro | O histórico de pedidos e a repetição da carga do primeiro lote foram validados em QA. A exportação cobre 266 pedidos e permite conciliar 191 de 732 recebíveis. Faltam demais períodos e situações, saldos operacionais e conciliação bancária. |
+| Oficina e suprimentos | Produção tem 137 ordens importadas. Faltam três vínculos com contatos, conferir peças e o recebimento da oficina e verificar quais rotinas de compra, entrada e transferência têm uso na loja. |
+| Balcão e Karen | Venda rápida, recebimento e devolução têm testes em banco e navegador. A publicação da devolução e a confirmação ponta a ponta da Karen com a configuração vigente em homologação ainda precisam de evidência. |
+| Fiscal | O rascunho com aprovação manual está disponível. Falta homologar a transmissão com os dados e o ambiente do emitente e importar os documentos históricos. [Avaliação do Corvo](../fiscal/corvo-avaliacao.md) |
+
 ## Estado verificado
 
 | Item | Situação | Como foi verificado |

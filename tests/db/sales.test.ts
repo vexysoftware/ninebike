@@ -51,6 +51,26 @@ describe('proposta', () => {
   });
 });
 
+it('consulta o histórico importado por número e paginação, com acesso da operação e sem misturar vendas novas', async () => {
+  await admin`insert into integrations.olist_order_history
+    (external_id, order_number, ordered_on, status, customer_name, total_cents, items, source)
+    values ('1201','2447','2026-12-01','Em aberto','Cliente histórico',178000,
+      '[{"description":"Bike","quantity":"1","unit_price_cents":"178000"}]', '{"private": true}'),
+      ('1202','2448','2026-12-01','Cancelado','Cliente histórico',1000,'[]','{}')`;
+  const base = '/api/v1/order-history?q=Cliente%20hist%C3%B3rico&limit=1';
+  const first = await call('GET', base, { user: seller });
+  expect(first.status).toBe(200);
+  expect(first.body.data[0]).toMatchObject({ order_number: '2448', total_cents: '1000' });
+  expect(first.body.data[0]).not.toHaveProperty('source');
+  expect(first.body.page.has_more).toBe(true);
+  const second = await call('GET', base + '&cursor=' + encodeURIComponent(first.body.page.next_cursor), { user: owner });
+  expect(second.body.data[0]).toMatchObject({ order_number: '2447', total_cents: '178000', contact_id: null });
+  expect(second.body.page.has_more).toBe(false);
+  expect((await call('GET', '/api/v1/order-history?q=2448', { user: owner })).body.data).toHaveLength(1);
+  expect((await call('GET', '/api/v1/order-history')).status).toBe(401);
+  expect((await call('GET', '/api/v1/orders', { user: owner })).body.data.every((o: { external_id?: string }) => !o.external_id)).toBe(true);
+});
+
 describe('reserva e pedido', () => {
   it('disputa pela última bike: duas reservas simultâneas, só uma fica ativa', async () => {
     const p = await bike(1);

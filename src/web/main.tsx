@@ -20,6 +20,7 @@ import { CashPage, QuickSalePage } from './pages/Cash';
 import { ProfilePage } from './pages/Profile';
 import { ReceiptPage } from './pages/Receipt';
 import { OrderPage, QuoteEditorPage, QuotePage, SalesPage } from './pages/Sales';
+import { OrderHistoryPage } from './pages/OrderHistory';
 
 function RequireSession({ children, permission }: { children: ReactNode; permission?: string }) {
   const { session, loading, can, needsPassword } = useSession();
@@ -48,6 +49,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="contatos/:id" element={<ContactDetailPage />} />
               <Route path="aniversariantes" element={<BirthdaysPage />} />
               <Route path="vendas" element={<SalesPage />} />
+              <Route path="vendas/historico" element={<OrderHistoryPage />} />
               <Route path="vendas/:id" element={<OrderPage />} />
               <Route path="comissoes" element={<CommissionsPage />} />
               <Route path="notas" element={<FiscalListPage />} />

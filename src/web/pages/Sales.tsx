@@ -228,7 +228,6 @@ function paymentStatus(o: Order): { label: string; settled: boolean } {
 }
 
 export function SalesPage() {
-  const { session } = useSession();
   const [cursor, setCursor] = useState<string | null>(null);
   const [period, setPeriod] = useState({ from: '', to: '' });
   const qs = new URLSearchParams({ limit: '50', ...(cursor ? { cursor } : {}), ...(period.from ? { from: period.from } : {}), ...(period.to ? { to: period.to } : {}) });
@@ -253,7 +252,10 @@ export function SalesPage() {
   }
   return (
     <>
-      <PageHead title="Vendas"><Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link></PageHead>
+      <PageHead title="Vendas">
+        <Link className="btn" to="/app/vendas/historico">Histórico de pedidos</Link>
+        <Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link>
+      </PageHead>
       <div className="filters">
         <PeriodFilter allowAll value={period} onChange={(p) => { setCursor(null); setPeriod(p); }} />
       </div>

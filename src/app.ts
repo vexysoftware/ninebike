@@ -433,6 +433,15 @@ route('PATCH', '/api/v1/quotes/{id}', async (c) => command(c, 'quote.revise', 'q
 route('POST', '/api/v1/reservations', async (c) => command(c, 'reservation.create', 'reservation_create', [await body(c, S.reservationCreate)], 201));
 route('POST', '/api/v1/quotes/{id}/reservation-release', async (c) => command(c, 'reservation.release', 'reservation_release', [c.params.id]));
 route('POST', '/api/v1/orders', async (c) => command(c, 'order.confirm', 'order_confirm', [await body(c, S.orderCreate)], 201));
+route('GET', '/api/v1/order-history', async (c) => {
+  const filters = { q: c.url.searchParams.get('q')?.trim().slice(0, 120) || null };
+  const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
+  const r = await q<{ data: Array<{ ordered_on: string; external_id: string }>; has_more: boolean }>(
+    c, 'olist_order_history_list', [{ ...filters, limit: limitParam(c.url), before_date: cur?.[0] ?? null, before_id: cur?.[1] ?? null }]);
+  const last = r.data.at(-1);
+  const next = r.has_more && last ? await encodeCursor([last.ordered_on, last.external_id], filters) : null;
+  return json(c, 200, { data: r.data, page: { next_cursor: next, has_more: next !== null }, request_id: c.requestId });
+});
 route('GET', '/api/v1/orders', async (c) => {
   const st = c.url.searchParams.get('state');
   const from = c.url.searchParams.get('from'); const to = c.url.searchParams.get('to');
