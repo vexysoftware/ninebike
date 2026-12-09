@@ -67,27 +67,24 @@ def generate(inactive_files, active_files, expected_inactive, expected_active, a
 begin;
 set local lock_timeout = '5s';
 set local statement_timeout = '60s';
-create table if not exists integrations.olist_catalog_import (
-  external_id text primary key, source_file text not null, source_row int not null, source_sha256 text not null,
-  source_payload jsonb not null, product_id uuid unique references inventory.products(id) on delete restrict,
-  imported_at timestamptz not null default now()
-);
-alter table integrations.olist_catalog_import enable row level security;
-revoke all on integrations.olist_catalog_import from public, anon, authenticated, ninebike_api;
 lock table integrations.olist_catalog_import, inventory.products in share row exclusive mode;
-create temporary table olist_archived_input on commit drop as
-select * from jsonb_to_recordset($batch${payload}$batch$::jsonb) as f(
+do $$
+declare
+  batch jsonb := $batch${payload}$batch$::jsonb;
+  created_count int;
+  archived_count int;
+  movement_count int;
+begin
+  execute 'create temporary table olist_archived_input on commit drop as
+select * from jsonb_to_recordset($1) as f(
   external_id text, source_file text, source_row int, source_sha256 text, source_payload jsonb, name text, sku text,
   sale_price_cents bigint, reference_cost_cents bigint, brand text, category text, measurement_unit text,
   minimum_stock int, variant_description text
-);
-do $$
-begin
+)' using batch;
   if exists (
     select 1 from pg_temp.olist_archived_input b join integrations.olist_catalog_import i using(external_id)
     where i.product_id is null or i.source_payload is distinct from b.source_payload
   ) then raise exception 'ID do Olist já registrado com conteúdo ou vínculo diferente'; end if;
-end $$;
 with candidates as (
   select b.*, gen_random_uuid() as product_id,
     case when b.sku is not null and not exists (select 1 from inventory.products p where lower(p.sku)=lower(b.sku))
@@ -112,12 +109,20 @@ with candidates as (
   from linked having count(*)>0
   returning id
 )
-select count(*) as criados from linked;
-select count(*) as ids_de_origem, count(p.id) as produtos_vinculados,
+select count(*) into created_count from linked;
+select
        count(*) filter (where not p.active and p.archived_reason is not null) as arquivados,
        count(*) filter (where exists (select 1 from inventory.inventory_movements m where m.product_id=p.id)) as com_movimentos
+into archived_count, movement_count
 from pg_temp.olist_archived_input b join integrations.olist_catalog_import i using(external_id)
 join inventory.products p on p.id=i.product_id;
+if archived_count <> jsonb_array_length(batch) or movement_count <> 0 then
+  raise exception 'Contagem de produtos arquivados ou de movimentos divergente';
+end if;
+perform set_config('ninebike.archived_preview', jsonb_build_object('criados', created_count,
+  'arquivados', archived_count, 'com_movimentos', movement_count)::text, true);
+end $$;
+select current_setting('ninebike.archived_preview')::jsonb as resultado;
 {"commit" if apply else "rollback"};
 """
 
