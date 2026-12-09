@@ -15,7 +15,8 @@ type Customer = { id: string; name: string; mobile_phone: string | null };
 type Item = { kind: 'PART' | 'LABOR'; description: string; quantity: number; unit_price_cents: string };
 type Order = {
   id: string; number: number; contact_id: string; customer_name: string;
-  equipment: string; serial_number: string | null; problem: string; intake_notes: string | null;
+  olist_number: number | null;
+  equipment: string | null; serial_number: string | null; problem: string | null; intake_notes: string | null;
   technician: string | null; received_on: string; due_on: string | null; completed_at: string | null;
   state: State; cancellation_reason: string | null; items: Item[]; discount_cents: string;
   parts_cents: string; labor_cents: string; total_cents: string; version: number;
@@ -62,8 +63,8 @@ export function WorkshopPage() {
         <thead><tr><th scope="col">Ordem</th><th scope="col">Cliente</th><th scope="col">Equipamento</th><th scope="col">Entrada</th>
           <th scope="col">Previsão</th><th scope="col">Situação</th><th scope="col" className="num">Total</th></tr></thead>
         <tbody>{list.data.data.map((o) => <tr key={o.id}>
-          <td><Link className="row-link" to={`${PATH}/${o.id}`} aria-label={`Abrir ordem ${o.number}`}>#{o.number}</Link></td>
-          <td>{o.customer_name}</td><td>{o.equipment}{o.serial_number && <div className="subtle">Série {o.serial_number}</div>}</td>
+          <td><Link className="row-link" to={`${PATH}/${o.id}`} aria-label={`Abrir ordem ${o.olist_number ?? o.number}`}>#{o.olist_number ?? o.number}</Link></td>
+          <td>{o.customer_name}</td><td>{o.equipment ?? '—'}{o.serial_number && <div className="subtle">Série {o.serial_number}</div>}</td>
           <td>{formatDateOnly(o.received_on)}</td><td>{formatDateOnly(o.due_on)}</td><td><OrderStatus state={o.state} /></td>
           <td className="num">{formatCents(o.total_cents)}</td>
         </tr>)}</tbody>
@@ -98,7 +99,7 @@ export function WorkshopOrderPage() {
     }
   }
   return <>
-    <PageHead title={`Ordem de serviço #${o.number}`} subtitle={o.equipment}>
+    <PageHead title={`Ordem de serviço #${o.olist_number ?? o.number}`} subtitle={o.equipment ?? undefined}>
       <OrderStatus state={o.state} />
       {next && <><button className="btn" onClick={() => setEditing(true)}>Editar</button>
         <button className="btn btn-primary" disabled={cmd.busy} onClick={() => void change(next[0])}>{next[1]}</button></>}
@@ -114,7 +115,7 @@ export function WorkshopOrderPage() {
           <dt>Entrada</dt><dd>{formatDateOnly(o.received_on)}</dd>
           <dt>Previsão</dt><dd>{formatDateOnly(o.due_on)}</dd>
           {o.completed_at && <><dt>Conclusão</dt><dd>{formatInstant(o.completed_at)}</dd></>}
-          <dt>Problema</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{o.problem}</dd>
+          <dt>Problema</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{o.problem ?? '—'}</dd>
           {o.intake_notes && <><dt>Observações</dt><dd style={{ whiteSpace: 'pre-wrap' }}>{o.intake_notes}</dd></>}
           {o.cancellation_reason && <><dt>Cancelamento</dt><dd>{o.cancellation_reason}</dd></>}
         </dl>
@@ -163,7 +164,8 @@ function WorkshopForm({ order, initialCustomer, onClose, onSaved }: { order?: Or
   const addItem = (kind: Item['kind']) => setItems((list) => [...list, { key: crypto.randomUUID(), kind, description: '', quantity: '1', price: '' }]);
   const parsedItems = items.map((i) => ({ kind: i.kind, description: i.description.trim(), quantity: Number(i.quantity), unit_price_cents: parseMoneyInput(i.price) }));
   const discount = parseMoneyInput(form.discount);
-  const invalidItem = parsedItems.some((i) => !i.description || !Number.isInteger(i.quantity) || i.quantity < 1 || i.quantity > 999 || i.unit_price_cents == null);
+  const minimumQuantity = order?.olist_number ? 0 : 1;
+  const invalidItem = parsedItems.some((i, index) => !items[index].quantity.trim() || !i.description || !Number.isInteger(i.quantity) || i.quantity < minimumQuantity || i.quantity > 999 || i.unit_price_cents == null);
   const subtotal = parsedItems.reduce((sum, i) => sum + BigInt(i.unit_price_cents ?? '0') * BigInt(Number.isInteger(i.quantity) ? i.quantity : 0), 0n);
 
   async function save(e: FormEvent) {
@@ -211,7 +213,7 @@ function WorkshopForm({ order, initialCustomer, onClose, onSaved }: { order?: Or
           <legend>{item.kind === 'PART' ? 'Peça' : 'Serviço'} {index + 1}</legend>
           <div className="form-grid">
             <Field label="Descrição">{(p) => <input {...p} className="input" maxLength={200} required value={item.description} onChange={(e) => updateItem(item.key, { description: e.target.value })} />}</Field>
-            <Field label="Quantidade">{(p) => <input {...p} className="input" type="number" min={1} max={999} required value={item.quantity} onChange={(e) => updateItem(item.key, { quantity: e.target.value })} />}</Field>
+            <Field label="Quantidade">{(p) => <input {...p} className="input" type="number" min={minimumQuantity} max={999} required value={item.quantity} onChange={(e) => updateItem(item.key, { quantity: e.target.value })} />}</Field>
             <Field label="Valor unitário">{(p) => <input {...p} className="input" inputMode="decimal" required value={item.price} onChange={(e) => updateItem(item.key, { price: e.target.value })} />}</Field>
             <button type="button" className="btn btn-ghost" onClick={() => setItems((list) => list.filter((i) => i.key !== item.key))}>Remover item</button>
           </div>

@@ -61,7 +61,8 @@ try {
     if (owners.length !== 1) throw new Error('Indique um proprietário ativo em OLIST_IMPORT_OWNER_EMAIL.');
     const [owner] = owners;
     const created = await tx`insert into crm.contacts (
-      id, name, person_type, trade_name, mobile_e164, phone, cpf, cnpj, email, address, tax_details, note, owner_id, imported_at, migration_pending
+      id, name, person_type, trade_name, mobile_e164, phone, cpf, cnpj, email, address, tax_details, note, owner_id, imported_at, migration_pending,
+      birthday_day, birthday_month, birthday_year
     )
     select contact_id, btrim(fields->>'Nome'), person_type, nullif(btrim(fields->>'Fantasia'), ''), mobile,
            case when length(btrim(fields->>'Fone')) <= 30 then nullif(btrim(fields->>'Fone'), '') end,
@@ -85,8 +86,10 @@ try {
                  then lower(btrim(fields->>'E-mail para envio de notas fiscais')) end
            )), '{}'::jsonb),
            case when length(btrim(fields->>'Observações')) <= 5000 then nullif(btrim(fields->>'Observações'), '') end,
-           ${owner.id}::uuid, now(), coalesce(role = 'CUSTOMER' and mobile is null, false)
-      from olist_new`;
+           ${owner.id}::uuid, now(), coalesce(role = 'CUSTOMER' and mobile is null, false),
+           extract(day from born), extract(month from born), extract(year from born)
+      from olist_new
+      cross join lateral (select case when person_type = 'PF' then crm.olist_birthday(fields->>'Data nascimento') end as born) as birthday`;
     await tx`insert into crm.contact_roles (contact_id, role, active)
       select contact_id, role, coalesce(lower(btrim(fields->>'Situação')) = 'ativo', true)
         from olist_new where role is not null`;
