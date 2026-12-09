@@ -14,7 +14,7 @@ COLUMNS = (
     "Unidade", "Valor unitário", "Tipo", "Total item", "Desconto item", "Desconto serviço", "Desconto geral",
 )
 STATES = {"Em aberto": "OPEN", "Finalizada": "COMPLETED", "Cancelada": "CANCELLED",
-          "Em andamento": "IN_PROGRESS", "Em orçamento": "QUOTE"}
+          "Em andamento": "IN_PROGRESS", "Em orçamento": "QUOTE", "Orçada": "QUOTE"}
 
 
 def date(value):
@@ -22,9 +22,9 @@ def date(value):
 
 
 def decimal(value):
-    if not re.fullmatch(r"[0-9]+(?:,[0-9]{1,2})?", value):
+    if not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]{1,2})?", value):
         raise ValueError("Número de origem fora do formato esperado.")
-    return Decimal(value.replace(",", "."))
+    return Decimal(value.replace(".", "").replace(",", "."))
 
 
 def cents(value):
