@@ -64,14 +64,14 @@ A troca de sistema depende de validar cada processo da loja com os campos preenc
 
 | Processo | Evidência de aceite disponível | O que ainda impede o aceite |
 | --- | --- | --- |
-| Contatos | 2.216 registros e seus papéis conciliados em produção. A exportação separada contém duas pessoas vinculadas. Ambas têm correspondência única por documento e nome no lote principal. | Conciliar a carga das pessoas vinculadas com os contatos em produção. Obter endereços de cobrança e revisar 338 celulares. Conferir os campos complementares usados pela loja. |
+| Contatos | 2.216 registros e seus papéis conciliados em produção. As duas pessoas da exportação complementar foram vinculadas por documento e nome em produção após prévia. O painel permite cadastrar, editar e remover vínculos. | Obter endereços de cobrança e revisar 338 celulares. Conferir os campos complementares usados pela loja. |
 | Produtos e estoque | 1.795 IDs de origem vinculados em produção. | Carga dos 33 inativos, validação das variações e imagens, reconciliação do custo, preço, saldo, depósito e itens sem SKU. |
 | Balcão, pedidos e devoluções | Venda rápida e recebimento externo com testes de pedido e caixa. | Conferir fluxo real de troca, devolução, separação e expedição e migrar histórico sem movimentar saldos. |
 | Financeiro | Contas a Receber publicado em `6861335`. A lista e o formulário abriram no domínio oficial. Em teste, foram verificados cadastro avulso, agenda de parcelas do pedido, filtros, vencimento, baixa externa parcial e total, estorno, cancelamento avulso e permissões. | Conciliação bancária, taxas e antecipações, anexos, marcadores e histórico do Olist. Conferir também os tipos de lançamento parcelado usados na loja. |
 | Suprimentos | Catálogo, inventário e controle de unidades. | Conferir entrada fiscal, transferências e compras com registros da loja. A lista de ordens de compra estava vazia no filtro consultado. |
 | Oficina | Produção, commit `5fbb51e`. A lista e o formulário abriram com sessão de proprietário e a migração foi confirmada em `/api/health`. No banco de testes foram verificados cálculo, visibilidade, transições, idempotência, auditoria e isolamento da venda e comissão. O teste de navegador abre o cadastro pela ficha, aprova, conclui e reabre a ordem em 375 px. | Conferir baixa de peças, recebimento, emissão, impressão, anexos e histórico com a operação da loja. A conclusão atualmente registra a etapa operacional. |
 | Fiscal | Rascunho vinculado à venda com aprovação manual. | Emissor validado em homologação para os documentos da loja, cancelamento, XML e histórico. |
-| Karen | Reparo e revisão excluídos dos indicadores comerciais em produção. Visita comercial homologada sem envio ao WhatsApp. | Revalidar atendimento fictício → visita ou intenção → contato único → venda presencial com recebimento → rascunho fiscal. |
+| Karen | Vendas IA reúne as intenções de compra e visita. Em produção, o resumo permanece somente para leitura. Os fluxos do n8n foram publicados com orientação de 3 a 5 frases e limite de 2.400 caracteres. Reparo e revisão ficam fora dos indicadores comerciais. | Revalidar atendimento fictício → visita ou intenção → contato único → venda presencial com recebimento → rascunho fiscal, incluindo a geração do novo resumo. |
 
 ### Contas a receber
 
