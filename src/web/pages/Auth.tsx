@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
-import { api, describeError, finishPasswordSetup, HttpError, setDevToken, supabase, verifyCurrentPassword } from '../api';
+import { api, authLinkError, describeError, finishPasswordSetup, HttpError, setDevToken, supabase, verifyCurrentPassword } from '../api';
 import { isDevAuth, useSession } from '../session';
 import { Dialog, Field, useToast } from '../components/ui';
 import { ThemeToggle } from '../components/Shell';
@@ -11,7 +11,7 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'password' | 'mfa'>('password');
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(authLinkError);
   const [busy, setBusy] = useState(false);
   if (!loading && session) return <Navigate to="/app" replace />;
 

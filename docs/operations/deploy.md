@@ -15,6 +15,7 @@ Nada abaixo foi executado ainda: não há projeto Supabase, Hyperdrive ou domín
    `DATABASE_URL=<conexão administrativa> node scripts/bootstrap-owner.mjs dono@empresa.com.br "Nome"`.
    Os demais entram por **Configurações → Convidar pessoa**.
 6. O proprietário confirma ações sensíveis com a senha da sua conta. A confirmação vale cinco minutos na mesma sessão. Contas com aplicativo autenticador cadastrado continuam usando o segundo fator ao entrar.
+7. Em **Authentication → URL Configuration**, a produção usa `https://ninebike-two.vercel.app` como Site URL e autoriza exatamente `https://ninebike-two.vercel.app/app/entrar` e `https://ninebike-two.vercel.app/app`. Convites gerados antes da correção podem carregar o endereço anterior e exigem um novo link. A validade e o uso único são controlados pelo Supabase Auth.
 
 ## 2. Cloudflare Worker
 

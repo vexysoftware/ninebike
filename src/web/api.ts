@@ -6,6 +6,13 @@ const SUPABASE_ANON = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? import.meta.env
 
 // O Supabase remove o fragmento depois de validar o link de convite.
 const authFragment = new URLSearchParams(window.location.hash.slice(1));
+const authQuery = new URLSearchParams(window.location.search);
+const authLinkErrorCode = authFragment.get('error_code') ?? authQuery.get('error_code');
+export const authLinkError = authLinkErrorCode === 'otp_expired'
+  ? 'Este link de acesso venceu ou já foi usado. Entre com sua senha se já a criou ou peça um novo convite ao proprietário.'
+  : authLinkErrorCode || authFragment.has('error') || authQuery.has('error')
+    ? 'Não foi possível abrir este link de acesso. Peça um novo convite ao proprietário.'
+    : null;
 let inviteAccessToken = authFragment.get('type') === 'invite' ? authFragment.get('access_token') : null;
 const PASSWORD_SETUP = 'nb-password-setup-user';
 

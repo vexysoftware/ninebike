@@ -225,7 +225,7 @@ route('POST', '/api/v1/admin/invitations', async (c) => {
   const res = await command(c, 'admin.invitation.create', 'admin_create_invitation', [{ ...p, email }], 201);
   if (res.status === 201 && !res.headers.get('idempotent-replayed')) {
     try {
-      await c.deps.authAdmin.inviteUser(email, p.name, `${c.deps.appOrigin}/app`);
+      await c.deps.authAdmin.inviteUser(email, p.name, new URL('/app/entrar', c.deps.appOrigin).href);
     } catch {
       // Convite gravado; envio do e-mail falhou. A pessoa pode reenviar sem duplicar o convite.
       return json(c, 503, { code: 'DEPENDENCY_UNAVAILABLE', message: 'Convite registrado, mas o e-mail não foi enviado. Tente reenviar.',
