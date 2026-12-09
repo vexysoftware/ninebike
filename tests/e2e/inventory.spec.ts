@@ -68,7 +68,7 @@ test('dono convida vendedora e ela opera o catálogo compartilhado', async ({ pa
   await page.goto('/app/configuracoes');
   await page.getByRole('button', { name: 'Convidar pessoa' }).click();
   const inv = page.getByRole('dialog', { name: 'Convidar pessoa' });
-  await inv.getByLabel('Nome').fill('Vendedora E2E');
+  await inv.getByLabel('Nome', { exact: true }).fill('Vendedora E2E');
   await inv.getByLabel('E-mail').fill(sellerEmail);
   await inv.getByRole('button', { name: 'Enviar convite' }).click();
   await expect(page.getByRole('cell', { name: sellerEmail })).toBeVisible();
