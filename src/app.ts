@@ -276,6 +276,15 @@ route('GET', '/api/v1/contacts/birthdays', async (c) => {
 });
 route('GET', '/api/v1/contacts/{id}', async (c) => ok(c, await q(c, 'contact_get', [c.params.id])));
 route('GET', '/api/v1/contacts/{id}/whatsapp', async (c) => ok(c, await q(c, 'contact_whatsapp', [c.params.id])));
+route('GET', '/api/v1/contacts/{id}/associates', async (c) => ok(c, await q(c, 'contact_associate_list', [c.params.id])));
+route('POST', '/api/v1/contacts/{id}/associates', async (c) => command(c, 'contact.associate.create',
+  'contact_associate_create', [c.params.id, await body(c, S.contactAssociateCreate)], 201));
+route('PATCH', '/api/v1/contacts/{id}/associates/{associate}', async (c) => command(c, 'contact.associate.update',
+  'contact_associate_update', [c.params.id, c.params.associate, await body(c, S.contactAssociateUpdate)]));
+route('POST', '/api/v1/contacts/{id}/associates/{associate}/removal', async (c) => {
+  const { expected_version } = await body(c, S.contactAssociateRemove);
+  return command(c, 'contact.associate.remove', 'contact_associate_delete', [c.params.id, c.params.associate, expected_version]);
+});
 route('POST', '/api/v1/contacts', async (c) =>
   command(c, 'contact.create', 'contact_create', [await body(c, S.parseContactCreate)], 201));
 route('POST', '/api/v1/leads', async (c) =>

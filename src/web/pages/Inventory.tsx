@@ -144,7 +144,7 @@ export function InventoryPage() {
     ...(query ? { q: query } : {}), ...(type ? { type } : {}), ...(cursor ? { cursor } : {}) })}`), [query, type, status, cursor]);
   return (
     <>
-      <PageHead title="Catálogo e estoque" subtitle="Consulte produtos, preços e a disponibilidade na loja.">
+      <PageHead title="Catálogo e estoque">
         {can('catalog.manage') && <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> Novo produto</button>}
       </PageHead>
       <form className="catalog-toolbar" role="search" onSubmit={(e) => { e.preventDefault(); setQuery(q.trim()); setCursors([]); }}>

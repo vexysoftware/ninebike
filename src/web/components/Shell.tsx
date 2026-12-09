@@ -32,7 +32,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
   [/^\/app\/oficina\/./, 'Ordem de serviço', '/app/oficina'], [/^\/app\/oficina/, 'Ordens de serviço'],
   [/^\/app\/comissoes/, 'Comissões'], [/^\/app\/notas/, 'Notas fiscais'], [/^\/app\/fornecedores/, 'Fornecedores'],
-  [/^\/app\/ia/, 'Resultados do WhatsApp'], [/^\/app\/financeiro/, 'Financeiro'], [/^\/app\/configuracoes/, 'Configurações'],
+  [/^\/app\/ia/, 'Vendas IA'], [/^\/app\/financeiro/, 'Financeiro'], [/^\/app\/configuracoes/, 'Configurações'],
 ];
 const PARENT: Record<string, string> = { '/app/contatos': 'Clientes', '/app/estoque': 'Catálogo e estoque', '/app/vendas': 'Vendas', '/app/oficina': 'Ordens de serviço' };
 
@@ -75,8 +75,8 @@ export function Shell() {
       <aside id="sidebar" className="sidebar" aria-label="Navegação principal">
         <div className="sidebar-top">
           <div className="brand">
-            <img src="/favicon.svg" alt="" className="brand-mark" />
-            <span className="brand-text"><strong>Ninebike</strong><span>Loja · {session && PROFILE_LABEL[session.profile]}</span></span>
+            <img src="/favicon.svg" alt="" className="brand-mark" width="32" height="32" />
+            <span className="brand-text">Ninebike</span>
             <button ref={closeButton} className="btn btn-ghost icon-btn btn-sm menu-close" type="button" aria-label="Fechar menu" onClick={closeMenu}><Icon name="close" /></button>
           </div>
         </div>
@@ -94,7 +94,7 @@ export function Shell() {
             { to: '/app/visitas', icon: 'calendar', label: 'Visitas' },
             { to: '/app/oficina', icon: 'list', label: 'Ordens de serviço' },
             { to: '/app/aniversariantes', icon: 'cake', label: 'Aniversariantes' },
-            { to: '/app/ia', icon: 'chat', label: 'WhatsApp', show: isOwner },
+            { to: '/app/ia', icon: 'chat', label: 'Vendas IA', show: isOwner },
             { to: '/app/importar', icon: 'upload', label: 'Importar contatos', show: can('crm.manage') },
           ]} />
           <NavGroup id="nav-gestao" icon="chart" label="Gestão" current={inManagement} items={[

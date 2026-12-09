@@ -254,7 +254,7 @@ export function SalesPage() {
   }
   return (
     <>
-      <PageHead title="Vendas" subtitle="Pedidos confirmados, pagamento e nota de cada venda."><Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link></PageHead>
+      <PageHead title="Vendas"><Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link></PageHead>
       <div className="filters">
         <PeriodFilter allowAll value={period} onChange={(p) => { setCursor(null); setPeriod(p); }} />
       </div>

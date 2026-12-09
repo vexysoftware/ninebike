@@ -5,6 +5,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { useSession } from '../session';
 import { KarenCard } from './KarenCard';
+import { ContactAssociates } from './ContactAssociates';
 
 const ADDRESS_FIELDS = [
   ['postal_code', 'CEP', 9], ['street', 'Logradouro', 200], ['number', 'Número', 20],
@@ -249,6 +250,7 @@ export function ContactDetailPage() {
         </section>
       </div>
       <KarenCard contactId={d.id} />
+      <ContactAssociates key={d.id} contactId={d.id} supplier={d.roles.includes('SUPPLIER')} />
       {editing && <ContactEditDialog open contact={d} canEditFullContact={session?.profile === 'OWNER' || session?.profile === 'MANAGER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
     </>
   );
@@ -407,7 +409,7 @@ export function SuppliersPage() {
   }
   return (
     <>
-      <PageHead title="Fornecedores" subtitle="Mesmo cadastro de contatos, com papel de fornecedor. Não habilita pagamentos.">
+      <PageHead title="Fornecedores">
         <button className="btn btn-primary" onClick={() => setOpen(true)}><Icon name="plus" /> Novo fornecedor</button>
       </PageHead>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.data.length ? <Empty title="Nenhum fornecedor cadastrado." /> : (
@@ -448,7 +450,7 @@ export function BirthdaysPage() {
     `/api/v1/contacts/birthdays?from=${period.from}&to=${period.to}`), [period.from, period.to]);
   return (
     <>
-      <PageHead title="Aniversariantes" subtitle="Consulta da carteira. Nada é enviado automaticamente nesta etapa." />
+      <PageHead title="Aniversariantes" />
       <div className="toolbar">
         <div className="segmented" role="group" aria-label="Período">
           {(['day', 'month', 'range'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{{ day: 'Hoje', month: 'Este mês', range: 'Intervalo' }[m]}</button>)}

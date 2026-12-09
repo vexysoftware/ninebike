@@ -372,16 +372,22 @@ export const agentLead = object({ event_id: req(uuid), name: req(name), mobile_p
 export const whatsappLeadSignal = object({
   event_id: req(uuid), mobile_phone: req(string({ min: 8, max: 40 })),
   kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT')), occurred_at: req(instant),
-  note: req(string({ min: 1, max: 1000 })), name: opt(optionalText(200)),
+  note: req(string({ min: 1, max: 2400 })), name: opt(optionalText(200)),
   product_interest: opt(optionalText(200)), budget_cents: opt(moneyCents),
   expected_purchase_date: opt(date), scheduled_at: opt(instant),
 });
 export const whatsappSignalUpdate = object({
   expected_version: req(positiveInt), kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT', 'WORKSHOP')),
-  note: req(string({ min: 1, max: 1000 })), reason: req(string({ min: 1, max: 300 })),
+  reason: req(string({ min: 1, max: 300 })),
   name: req(optionalText(200)), product_interest: req(optionalText(200)), budget_cents: req(nullable(moneyCents)),
   expected_purchase_date: req(nullable(date)), scheduled_at: req(nullable(instant)),
 });
+const associateFields = { department: opt(optionalText(120)), email: opt(optionalText(320)),
+  phone: opt(optionalText(80)), extension: opt(optionalText(40)) };
+export const contactAssociateCreate = object({ name: req(string({ min: 1, max: 200 })), ...associateFields });
+export const contactAssociateUpdate = object({ expected_version: req(positiveInt),
+  name: opt(string({ min: 1, max: 200 })), ...associateFields });
+export const contactAssociateRemove = object({ expected_version: req(positiveInt) });
 export const staffCommissionRule = object({ expected_version: req(nonNegativeInt), default_bps: req(int({ min: 0, max: 3000 })),
   overrides: opt(array(object({ profile_id: req(uuid), bps: req(int({ min: 0, max: 3000 })) }), { max: 100 })),
   note: opt(optionalText(300)) });

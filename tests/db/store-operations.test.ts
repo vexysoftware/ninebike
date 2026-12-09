@@ -59,20 +59,23 @@ it('produtos importados aparecem no catálogo e só ficam ativos após abertura 
 
 it('cada proprietário responde por suas correções e a gerência não pode editar o registro do WhatsApp', async () => {
   const token = (await call('POST', '/api/v1/admin/agent-clients', { user: owner, body: { name: 'Karen teste', scopes: ['leads.write'] } })).body.data.token;
-  const event = { event_id: crypto.randomUUID(), mobile_phone: randomMobile(), kind: 'PURCHASE_INTENT', occurred_at: new Date().toISOString(), note: 'Vai comprar' };
+  const note = 'Quer testar uma bicicleta aro 29. Informou a faixa de preço e pretende ir à loja com a família. '.repeat(13).trim();
+  const event = { event_id: crypto.randomUUID(), mobile_phone: randomMobile(), kind: 'PURCHASE_INTENT', occurred_at: new Date().toISOString(), note };
   expect((await call('POST', '/agent/v1/lead-signals', { token, body: event })).status).toBe(201);
   expect((await call('GET', '/api/v1/whatsapp-signals', { user: manager })).status).toBe(403);
   const [signal] = await admin`select id from integrations.whatsapp_lead_signals where event_id = ${event.event_id}`;
   const path = `/api/v1/whatsapp-signals/${signal.id}`;
-  const body = { expected_version: 1, kind: 'VISIT_INTENT', note: 'Confirmou apenas a visita', reason: 'Conversa conferida', name: null,
+  const body = { expected_version: 1, kind: 'VISIT_INTENT', reason: 'Conversa conferida', name: null,
     product_interest: null, budget_cents: null, expected_purchase_date: null, scheduled_at: null };
   expect((await call('PATCH', path, { user: manager, body })).status).toBe(403);
   expect((await call('PATCH', path, { user: owner, body })).status).toBe(200);
   expect((await call('PATCH', path, { user: partner, body })).status).toBe(409);
-  expect((await call('PATCH', path, { user: partner, body: { ...body, expected_version: 2, note: 'Visita na loja do centro' } })).status).toBe(200);
+  expect((await call('PATCH', path, { user: partner, body: { ...body, expected_version: 2, note: 'Texto substituto' } })).status).toBe(422);
+  expect((await call('PATCH', path, { user: partner, body: { ...body, expected_version: 2, product_interest: 'Bicicleta aro 29' } })).status).toBe(200);
+  expect((await call('DELETE', path, { user: owner })).status).toBe(400);
   expect((await call('POST', '/agent/v1/lead-signals', { token, body: event })).status).toBe(200);
   const events = await call('GET', `/api/v1/admin/audit-events?resource_type=whatsapp_signal&resource_id=${signal.id}`, { user: owner });
   expect(events.body.data).toHaveLength(2);
-  expect(events.body.data[1]).toMatchObject({ actor_id: owner.id, occurred_at: expect.any(String), before_after: { before: { note: event.note }, after: { note: body.note } } });
-  expect(events.body.data[0]).toMatchObject({ actor_id: partner.id, occurred_at: expect.any(String), before_after: { before: { note: body.note }, after: { note: 'Visita na loja do centro' } } });
+  expect(events.body.data[1]).toMatchObject({ actor_id: owner.id, occurred_at: expect.any(String), before_after: { before: { note }, after: { note, kind: 'VISIT_INTENT' } } });
+  expect(events.body.data[0]).toMatchObject({ actor_id: partner.id, occurred_at: expect.any(String), before_after: { before: { note }, after: { note, product_interest: 'Bicicleta aro 29' } } });
 });
