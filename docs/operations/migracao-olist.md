@@ -27,6 +27,12 @@ No Table Editor, troque o seletor de schema de `public` para `crm`, `inventory`,
 - A tela **Authentication → Users** mostra os logins do Supabase. O perfil operacional fica em `identity.profiles` e o cargo em `identity.user_roles`. Em 08/12, produção tinha 2.216 contatos, três logins e um perfil com cargo registrado. A existência de um login por si só não concede acesso operacional.
 - A aplicação usa a role PostgreSQL `ninebike_api` para chamar as funções de `api`, que aplicam permissões e executam as operações nas tabelas. No schema `api` ficam as funções, sem tabelas de negócio.
 
+## Acesso da equipe
+
+O proprietário convida cada pessoa em **Configurações → Equipe e acesso → Convidar pessoa**, com nome, e-mail e cargo. O link enviado pelo Supabase abre a sessão individual e a tela de criação de senha. Depois, o login usa o mesmo e-mail. O acesso lê o banco compartilhado. Contatos, pedidos e produtos existentes ficam disponíveis conforme as permissões da loja, sem duplicar cadastros no primeiro login.
+
+Vendedor e gerente operam a loja inteira, incluindo cadastros, estoque, vendas, caixa, financeiro e oficina. O menu Vendas IA, os relatórios, resumos e integrações da Karen ficam com proprietários. A agenda da equipe mantém horário e presença das visitas. Gestão de perfis e aprovações fiscais mantêm os controles de proprietário. O cadastro de vendedor importado do Olist continua sendo um contato. Uma conta de acesso exige seu próprio convite.
+
 ## Campos exportados e mapeamento
 
 **Contatos (39 colunas).** Identidade: ID, código, nome/razão social, fantasia, tipo de pessoa, situação e tipos de contato. Documentos: CPF/CNPJ, IE/RG, isenção, contribuinte e regime tributário. Endereço: logradouro, número, complemento, bairro, CEP, cidade e UF. Comunicação: fone, fax, celular, e-mails, site e e-mail de NF. Informações complementares: nascimento, naturalidade, sexo, estado civil, profissão, dados de filiação, duas colunas de observações, lista de preço, vendedor e limite de crédito. Conferir endereço de cobrança e anexos por outra fonte. Campos de filiação e documentos permanecem restritos, inclusive no histórico bruto.

@@ -19,9 +19,10 @@ describe('sessão e autenticação', () => {
     const r = await call('GET', '/api/v1/session', { user: seller });
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('no-store');
-    expect(r.body.data).toMatchObject({ profile: 'SELLER', scope: 'ASSIGNED' });
+    expect(r.body.data).toMatchObject({ profile: 'SELLER', scope: 'STORE' });
     expect(r.body.data.permissions).not.toContain('users.manage');
-    expect(r.body.data.permissions).not.toContain('inventory.cost.read');
+    expect(r.body.data.permissions).toContain('inventory.cost.read');
+    expect(r.body.data.permissions).not.toContain('ai.manage');
   });
   it('usuário com JWT válido mas sem perfil (signup sem convite) é negado', async () => {
     const [u] = await admin`insert into auth.users (email) values ('sem-convite@teste.local') returning id`;
@@ -37,26 +38,26 @@ describe('sessão e autenticação', () => {
 });
 
 describe('teto do perfil SELLER', () => {
-  it('SELLER não administra usuários, convites, fornecedores, catálogo, estoque nem auditoria', async () => {
+  it('vendedor opera cadastros, catálogo e estoque com administração de acesso restrita', async () => {
     expect((await call('GET', '/api/v1/admin/users', { user: seller })).status).toBe(403);
     expect((await call('PATCH', `/api/v1/admin/users/${seller.id}/access`, { user: seller, body: { expected_version: 1, profile: 'OWNER' } })).status).toBe(403);
-    expect((await call('GET', '/api/v1/suppliers', { user: seller })).status).toBe(403);
-    expect((await call('POST', '/api/v1/suppliers', { user: seller, body: { name: 'F', person_type: 'PJ' } })).status).toBe(403);
-    expect((await call('POST', '/api/v1/catalog/products', { user: seller, body: { name: 'Bike', initial_quantity: 0 } })).status).toBe(403);
-    expect((await call('POST', '/api/v1/pipeline-stages', { user: seller, body: { name: 'X', position: 0, kind: 'OPEN' } })).status).toBe(403);
+    expect((await call('GET', '/api/v1/suppliers', { user: seller })).status).toBe(200);
+    expect((await call('POST', '/api/v1/suppliers', { user: seller, body: { name: 'F', person_type: 'PJ' } })).status).toBe(201);
+    expect((await call('POST', '/api/v1/catalog/products', { user: seller, body: { name: 'Bike', initial_quantity: 0 } })).status).toBe(201);
+    expect((await call('POST', '/api/v1/pipeline-stages', { user: seller, body: { name: 'X', position: 0, kind: 'OPEN' } })).status).toBe(201);
     expect((await call('GET', `/api/v1/admin/audit-events?resource_type=profile&resource_id=${seller.id}`, { user: seller })).status).toBe(403);
   });
   it('autoelevação negada: SELLER tentando virar OWNER não muda papel', async () => {
     const [r] = await admin`select role from identity.user_roles where user_id = ${seller.id}`;
     expect(r.role).toBe('SELLER');
   });
-  it('contato de outra carteira é invisível (404), não 403', async () => {
+  it('vendedor consulta e atualiza contato da carteira de outra pessoa', async () => {
     const c = await call('POST', '/api/v1/contacts', { user: seller2, body: { name: 'Cliente da Bia', mobile_phone: '11991112222' } });
     expect(c.status).toBe(201);
-    expect((await call('GET', `/api/v1/contacts/${c.body.data.id}`, { user: seller })).status).toBe(404);
-    expect((await call('PATCH', `/api/v1/contacts/${c.body.data.id}`, { user: seller, body: { expected_version: 1, notes: 'x' } })).status).toBe(404);
+    expect((await call('GET', `/api/v1/contacts/${c.body.data.id}`, { user: seller })).status).toBe(200);
+    expect((await call('PATCH', `/api/v1/contacts/${c.body.data.id}`, { user: seller, body: { expected_version: 1, notes: 'x' } })).status).toBe(200);
     const list = await call('GET', '/api/v1/contacts?q=Cliente%20da%20Bia', { user: seller });
-    expect(list.body.data).toHaveLength(0);
+    expect(list.body.data).toHaveLength(1);
     expect((await call('GET', `/api/v1/contacts/${c.body.data.id}`, { user: owner })).status).toBe(200);
   });
 });

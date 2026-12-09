@@ -23,15 +23,14 @@ it('gerente atende a loja inteira e opera o financeiro sem acesso a ações sens
     category_id: categories.body.data[0].id, amount_cents: '2000', competence_month: '2026-12-01', due_date: '2026-12-20' } });
   expect(expense.status).toBe(201);
   const expensePath = `/api/v1/expenses/${expense.body.data.ids[0]}`;
-  expect((await call('POST', `${expensePath}/cancellations`, { user: manager, body: { expected_version: 1, reason: 'Negado' } })).status).toBe(403);
   const payment = await call('POST', `${expensePath}/payments`, { user: manager, body: { expected_version: 1,
     amount_cents: '2000', paid_on: '2026-12-04', method: 'PIX' } });
   expect(payment.status).toBe(201);
-  expect((await call('POST', `/api/v1/expense-payments/${payment.body.data.payment_id}/reversals`, { user: manager, body: { reason: 'Negado' } })).status).toBe(403);
+  expect((await call('POST', `/api/v1/expense-payments/${payment.body.data.payment_id}/reversals`, { user: manager, body: { reason: 'Baixa de teste' } })).status).toBe(200);
   expect((await call('GET', '/api/v1/admin/users', { user: manager })).status).toBe(403);
   expect((await call('GET', '/api/v1/admin/agent-clients', { user: manager })).status).toBe(403);
   expect((await call('GET', '/api/v1/reports/whatsapp', { user: manager })).status).toBe(403);
-  expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(403);
+  expect((await call('GET', '/api/v1/expenses', { user: seller })).status).toBe(200);
   expect((await call('PATCH', `/api/v1/admin/users/${seller.id}/access`, { user: owner, body: { expected_version: 1, profile: 'MANAGER' } })).status).toBe(200);
   expect((await call('GET', '/api/v1/session', { user: seller })).body.data.profile).toBe('MANAGER');
 });

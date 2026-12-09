@@ -73,11 +73,11 @@ describe('mover cartões', () => {
     expect(n).toBe(before);
   });
 
-  it('SELLER não move cartão de outra carteira (404)', async () => {
+  it('vendedor move cartão da mesma loja', async () => {
     const other = await makeUser('SELLER');
     const id = await newOpp(other, 'Alheio');
     const novo = await stage(other, 'Novo'); const contato = await stage(other, 'Contato');
-    expect((await move(seller, id, contato, novo)).status).toBe(404);
+    expect((await move(seller, id, contato, novo)).status).toBe(200);
   });
 });
 

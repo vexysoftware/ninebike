@@ -66,7 +66,6 @@ export function Shell() {
     setOpen(false);
     menuButton.current?.focus();
   }
-  const isOwner = session?.profile === 'OWNER';
   const inService = /^\/app\/(visitas|oficina|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
   const inManagement = /^\/app\/(comissoes|notas|fornecedores|financeiro|configuracoes)(?:\/|$)/.test(loc.pathname);
   return (
@@ -94,7 +93,7 @@ export function Shell() {
             { to: '/app/visitas', icon: 'calendar', label: 'Visitas' },
             { to: '/app/oficina', icon: 'list', label: 'Ordens de serviço' },
             { to: '/app/aniversariantes', icon: 'cake', label: 'Aniversariantes' },
-            { to: '/app/ia', icon: 'chat', label: 'Vendas IA', show: isOwner },
+            { to: '/app/ia', icon: 'chat', label: 'Vendas IA', show: can('ai.manage') },
             { to: '/app/importar', icon: 'upload', label: 'Importar contatos', show: can('crm.manage') },
           ]} />
           <NavGroup id="nav-gestao" icon="chart" label="Gestão" current={inManagement} items={[

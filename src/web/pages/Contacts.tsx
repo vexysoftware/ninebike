@@ -259,9 +259,9 @@ export function ContactDetailPage() {
           )}
         </section>
       </div>
-      <KarenCard contactId={d.id} />
+      {session?.permissions.includes('ai.manage') && <KarenCard contactId={d.id} />}
       <ContactAssociates key={d.id} contactId={d.id} supplier={d.roles.includes('SUPPLIER')} />
-      {editing && <ContactEditDialog open contact={d} canEditFullContact={session?.profile === 'OWNER' || session?.profile === 'MANAGER'} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
+      {editing && <ContactEditDialog open contact={d} canEditFullContact={!!session?.permissions.includes('suppliers.write')} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); c.reload(); }} />}
       {changingStatus && <Dialog open title={statusLabel} onClose={() => setChangingStatus(false)}>
         <form className="form-grid" onSubmit={async (e) => {
           e.preventDefault();

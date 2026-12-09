@@ -34,8 +34,10 @@ describe('visitas pela IA', () => {
     expect(a.first_reason).toBe('VISIT');
     const list = await call('GET', '/api/v1/visits', { user: seller });
     const mine = list.body.data.find((x: any) => x.id === v.body.data.id);
-    expect(mine).toMatchObject({ state: 'SCHEDULED', source: 'whatsapp_ai' });
+    expect(mine).toMatchObject({ state: 'SCHEDULED', source: 'scheduled', note: null });
     expect((await call('POST', `/api/v1/visits/${mine.id}/state`, { user: seller, body: { expected_version: 1, state: 'ATTENDED' } })).status).toBe(200);
+    const own = await call('GET', `/api/v1/contacts/${v.body.data.contact_id}`, { user: seller });
+    expect(JSON.stringify(own.body)).not.toContain('Quer testar a aro 29');
     // IA não mexe em visita já concluída
     expect((await ag('PATCH', `/agent/v1/visits/${mine.id}`, { state: 'CANCELLED' })).status).toBe(409);
   });

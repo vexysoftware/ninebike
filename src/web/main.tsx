@@ -5,7 +5,7 @@ import './styles.css';
 import { SessionProvider, useSession } from './session';
 import { Shell } from './components/Shell';
 import { Loading, ToastProvider } from './components/ui';
-import { LoginPage } from './pages/Auth';
+import { ActivateAccount, LoginPage } from './pages/Auth';
 import { BirthdaysPage, ContactDetailPage, ContactsPage, SuppliersPage } from './pages/Contacts';
 import { PipelinePage } from './pages/Pipeline';
 import { InventoryPage, ProductDetailPage } from './pages/Inventory';
@@ -21,10 +21,11 @@ import { ReceiptPage } from './pages/Receipt';
 import { OrderPage, QuoteEditorPage, QuotePage, SalesPage } from './pages/Sales';
 
 function RequireSession({ children, permission }: { children: ReactNode; permission?: string }) {
-  const { session, loading, can } = useSession();
+  const { session, loading, can, needsPassword } = useSession();
   const loc = useLocation();
   if (loading) return <div className="login-wrap"><div style={{ width: 320 }}><Loading /></div></div>;
   if (!session) return <Navigate to="/app/entrar" replace state={{ from: loc.pathname }} />;
+  if (needsPassword) return <ActivateAccount />;
   if (permission && !can(permission)) return <Navigate to="/app" replace />;
   return <>{children}</>;
 }
@@ -61,7 +62,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="visitas" element={<VisitsPage />} />
               <Route path="oficina" element={<WorkshopPage />} />
               <Route path="oficina/:id" element={<WorkshopOrderPage />} />
-              <Route path="ia" element={<RequireSession permission="finance.manage"><AIResultsPage /></RequireSession>} />
+              <Route path="ia" element={<RequireSession permission="ai.manage"><AIResultsPage /></RequireSession>} />
               <Route path="financeiro" element={<RequireSession permission="finance.read"><FinancePage /></RequireSession>} />
               <Route path="configuracoes" element={<RequireSession permission="pipeline.manage"><SettingsPage /></RequireSession>} />
             </Route>
