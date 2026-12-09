@@ -252,8 +252,10 @@ async function listContacts(c: Ctx, role: 'SUPPLIER' | null) {
   const status = search.get('status') || null;
   const sort = search.get('sort') || null;
   const city = search.get('city')?.trim() || null;
+  const buyers = search.get('buyers');
+  if (buyers !== null && buyers !== 'true') throw new ApiError('BAD_REQUEST', { field: 'buyers' });
   const filters = { q: c.url.searchParams.get('q') ?? null, role: role ?? (c.url.searchParams.get('role') || null),
-    owner_id: uuidParam(c.url, 'owner_id') ?? null, ...(status && { status }), ...(sort && { sort }), ...(city && { city }) };
+    owner_id: uuidParam(c.url, 'owner_id') ?? null, ...(status && { status }), ...(sort && { sort }), ...(city && { city }), ...(buyers && { buyers: true }) };
   if (filters.role && !['CUSTOMER', 'SUPPLIER', 'SALESPERSON', 'CARRIER', 'OTHER'].includes(filters.role)) throw new ApiError('BAD_REQUEST', { field: 'role' });
   if (status && !['all', 'active', 'inactive', 'deleted', 'review'].includes(status)) throw new ApiError('BAD_REQUEST', { field: 'status' });
   if (sort && sort !== 'name') throw new ApiError('BAD_REQUEST', { field: 'sort' });

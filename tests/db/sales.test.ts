@@ -108,9 +108,15 @@ describe('reserva e pedido', () => {
 
   it('Registro de vendas: vendedora vê só a carteira, sem custo; OWNER cancela e o estoque volta', async () => {
     const p = await bike(1);
-    const q = (await quote(owner, [{ product_id: p, quantity: 1 }])).body.data.id;
+    const buyer = await contact(owner);
+    const q = (await quote(owner, [{ product_id: p, quantity: 1 }], buyer)).body.data.id;
+    const [buyerContact] = await admin`select name from crm.contacts where id = ${buyer}`;
+    const buyerFilter = (user: TestUser) => call('GET', '/api/v1/contacts?buyers=true&q=' + encodeURIComponent(buyerContact.name), { user });
+    expect((await buyerFilter(owner)).body.data).toEqual([]);
     await call('POST', '/api/v1/reservations', { user: owner, body: { quote_id: q, quote_version: 1 } });
     const o = (await call('POST', '/api/v1/orders', { user: owner, body: { quote_id: q, quote_version: 1, allocations: [{ mode: 'BOLETO', principal_cents: '800000', due_date: today }] } })).body.data.id;
+    expect((await buyerFilter(owner)).body.data.map((row: { id: string }) => row.id)).toEqual([buyer]);
+    expect((await buyerFilter(seller)).body.data).toEqual([]);
     expect((await call('GET', `/api/v1/orders/${o}`, { user: seller })).status).toBe(404);
     const mine = await call('GET', '/api/v1/orders?limit=100', { user: seller });
     expect(mine.body.data.every((x: any) => x.seller.id === seller.id)).toBe(true);
@@ -120,6 +126,7 @@ describe('reserva e pedido', () => {
     expect((await call('POST', '/api/v1/orders/' + o + '/deliveries', { user: owner, body: {} })).status).toBe(503);
     expect((await call('POST', `/api/v1/orders/${o}/cancellations`, { user: seller, body: { expected_version: 1, reason: 'x' } })).status).toBe(403);
     expect((await call('POST', `/api/v1/orders/${o}/cancellations`, { user: owner, body: { expected_version: 1, reason: 'Cliente desistiu' } })).status).toBe(200);
+    expect((await buyerFilter(owner)).body.data).toEqual([]);
     const [u] = await admin`select state from inventory.inventory_units where product_id = ${p}`;
     expect(u.state).toBe('IN_STOCK');
   });
