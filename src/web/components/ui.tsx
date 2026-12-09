@@ -1,3 +1,4 @@
+import { createPortal } from 'react-dom';
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 // ---------------------------------------------------------------- ícones (traço 1,6 numa grade de 24px, cantos arredondados)
@@ -85,19 +86,22 @@ export function Avatar({ name, size = 'md' }: { name: string | null | undefined;
 
 // ---------------------------------------------------------------- popover ancorado: posição fixa para não ser cortado por rolagem/diálogo
 function usePopoverPosition(open: boolean, anchor: React.RefObject<HTMLElement | null>, align: 'start' | 'end' = 'start') {
-  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; minWidth: number; maxHeight: number } | null>(null);
+  const [pos, setPos] = useState<{ top?: number; bottom?: number; left: number; width: number; maxHeight: number } | null>(null);
   useLayoutEffect(() => {
     if (!open) return;
     const place = () => {
-      const r = anchor.current?.getBoundingClientRect();
-      if (!r) return;
+      const trigger = anchor.current;
+      if (!trigger) return;
+      const r = trigger.getBoundingClientRect();
+      const body = trigger.closest('.dialog-body')?.getBoundingClientRect();
       const vh = window.innerHeight;
-      const below = vh - r.bottom - 12;
-      const above = r.top - 12;
+      const below = Math.min(vh, body?.bottom ?? vh) - r.bottom - 12;
+      const above = r.top - Math.max(0, body?.top ?? 0) - 12;
       const up = below < 220 && above > below;
-      const left = align === 'end' ? Math.max(8, r.right - Math.max(r.width, 200)) : Math.min(r.left, window.innerWidth - Math.max(r.width, 200) - 8);
-      setPos(up ? { bottom: vh - r.top + 6, left, minWidth: r.width, maxHeight: Math.min(320, above) }
-        : { top: r.bottom + 6, left, minWidth: r.width, maxHeight: Math.min(320, below) });
+      const width = Math.min(window.innerWidth - 16, Math.max(r.width, 200));
+      const left = Math.max(8, Math.min(align === 'end' ? r.right - width : r.left, window.innerWidth - width - 8));
+      setPos(up ? { bottom: vh - r.top + 6, left, width, maxHeight: Math.max(0, Math.min(320, above)) }
+        : { top: r.bottom + 6, left, width, maxHeight: Math.max(0, Math.min(320, below)) });
     };
     place();
     window.addEventListener('resize', place);
@@ -198,15 +202,16 @@ export function Select({ children, className, style, id, disabled, 'aria-label':
         <span className="select-value">{current?.label ?? ' '}</span>
         <Icon name="updown" />
       </button>
-      {open && pos && (
+      {open && pos && createPortal(
         <ul ref={list} id={listId} role="listbox" className="popover select-list" aria-labelledby={triggerId} tabIndex={-1}
-          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.minWidth, maxHeight: pos.maxHeight }}>
+          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width, maxHeight: pos.maxHeight, transformOrigin: pos.bottom === undefined ? 'top' : 'bottom' }}>
           {opts.map((o, i) => (
             <li key={`${o.value}-${i}`} id={`${listId}-${i}`} data-index={i} role="option" aria-selected={i === selected} aria-disabled={o.disabled || undefined}
               data-active={i === active || undefined} onPointerMove={() => !o.disabled && setActive(i)} onPointerDown={(e) => e.preventDefault()} onClick={() => choose(i)}>
               <span>{o.label}</span>{i === selected && <Icon name="check" />}
             </li>))}
-        </ul>)}
+        </ul>, trigger.current?.closest('dialog') ?? document.body,
+      )}
     </div>
   );
 }
@@ -294,15 +299,16 @@ export function Menu({ label, items, icon = 'more', text }: { label: string; ite
         onClick={() => { setActive(0); setOpen(!open); }} onKeyDown={(e) => { if (e.key === 'ArrowDown' && !open) { e.preventDefault(); setActive(0); setOpen(true); } }}>
         <Icon name={icon} />{text && <span>{text}</span>}
       </button>
-      {open && pos && (
+      {open && pos && createPortal(
         <div ref={list} id={auto} role="menu" aria-label={label} className="popover menu-list" onKeyDown={onKey}
-          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: Math.max(200, pos.minWidth) }}>
+          style={{ position: 'fixed', top: pos.top, bottom: pos.bottom, left: pos.left, width: pos.width, maxHeight: pos.maxHeight }}>
           {visible.map((it, i) => (
             <button key={it.label} type="button" role="menuitem" tabIndex={i === active ? 0 : -1} className={it.danger ? 'danger' : undefined}
               onPointerMove={() => setActive(i)} onClick={() => { setOpen(false); it.onSelect(); }}>
               {it.icon && <Icon name={it.icon} />}<span>{it.label}</span>
             </button>))}
-        </div>)}
+        </div>, trigger.current?.closest('dialog') ?? document.body,
+      )}
     </>
   );
 }
@@ -336,6 +342,7 @@ export function Dialog({ open, title, onClose, children, footer, wide }: {
     if (!open || !d) return;
     const opener = document.activeElement;
     d.showModal();
+    d.querySelector<HTMLElement>('[data-dialog-autofocus]')?.focus({ preventScroll: true });
     return () => {
       d.close();
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
@@ -406,6 +413,10 @@ export function ErrorBox({ error, onRetry }: { error: string; onRetry?: () => vo
 
 // ---------------------------------------------------------------- formatação sem ponto flutuante
 const intFmt = new Intl.NumberFormat('pt-BR');
+export function displaySku(value: string | null | undefined): string {
+  return value && !/^OLIST-/i.test(value) ? value : '';
+}
+
 export function formatCents(c: string | null | undefined): string {
   if (c === null || c === undefined) return '—';
   const v = BigInt(c);

@@ -21,7 +21,6 @@ export function QuickSalePage() {
   const nav = useNavigate();
   const cmd = useCommand();
   const { can } = useSession();
-  const policy = useLoad(() => api.get<{ revision: number } | null>('/api/v1/commercial-policy'), []);
   const [cq, setCq] = useState('');
   const [contact, setContact] = useState<Contact | null>(null);
   const [newC, setNewC] = useState<{ name: string; phone: string } | null>(null);
@@ -74,7 +73,7 @@ export function QuickSalePage() {
     if (r) { setContact({ id: r.id, name: newC.name, mobile_phone: newC.phone }); setNewC(null); }
   }
   async function finish() {
-    if (!contact || !policy.data || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy) return;
+    if (!contact || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy) return;
     const body = { contact_id: contact.id, items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, ...(toCents(l.discount) !== '0' ? { discount_cents: toCents(l.discount) } : {}) })),
       ...(toCents(freight) !== '0' ? { freight_cents: toCents(freight) } : {}),
       payments: paymentLines.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
@@ -85,13 +84,6 @@ export function QuickSalePage() {
   return (
     <>
       <PageHead title="Venda rápida" />
-      {policy.error ? <ErrorBox error={policy.error} onRetry={policy.reload} /> : !policy.loading && !policy.data && (
-        <div className="alert alert-warn" role="status">
-          <strong>Política comercial não configurada</strong>
-          {can('users.manage') ? <>Defina as regras antes de confirmar vendas. <Link to="/app/configuracoes?secao=loja">Configurar política comercial</Link></>
-            : 'Peça a um proprietário para configurar as regras da loja antes de confirmar vendas.'}
-        </div>
-      )}
       <div className="pdv-layout">
       <div className="pdv-cart">
         <section className="card pdv-client">
@@ -170,7 +162,7 @@ export function QuickSalePage() {
         }])}>Dividir pagamento</button>}
         {lines.length > 0 && !paymentLines.some((p) => p.received) && <p className="subtle">Depois de confirmar, registre no pedido o que já foi recebido fora do caixa.</p>}
         <div className="form-actions" style={{ marginTop: 16 }}>
-          <button className="btn btn-primary" disabled={!policy.data || !contact || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy} onClick={() => void finish()}>
+          <button className="btn btn-primary" disabled={!contact || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy} onClick={() => void finish()}>
             {cmd.busy ? 'Registrando…' : `Confirmar venda de ${formatCents(total.toString())}`}</button>
         </div>
         {cmd.error != null && <div className="alert alert-danger" role="alert" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
@@ -244,7 +236,7 @@ export function CashPage() {
       </>)}
       <Dialog open={dlg === 'open'} title="Abrir caixa" onClose={() => setDlg(null)} footer={<><button className="btn" onClick={() => setDlg(null)}>Cancelar</button>
         <button className="btn btn-primary" disabled={cmd.busy} onClick={async () => done(await cmd.run('POST', '/api/v1/cash/open', { opening_cents: toCents(f.amount) }, { success: 'Caixa aberto.' }))}>Abrir</button></>}>
-        <Field label="Troco inicial na gaveta (R$)">{(p) => <input {...p} className="input" inputMode="decimal" autoFocus value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="200,00" />}</Field>
+        <Field label="Troco inicial na gaveta (R$)">{(p) => <input {...p} className="input" inputMode="decimal" data-dialog-autofocus value={f.amount} onChange={(e) => setF({ ...f, amount: e.target.value })} placeholder="200,00" />}</Field>
       </Dialog>
       <Dialog open={dlg === 'entry'} title="Lançamento no caixa" onClose={() => setDlg(null)} footer={<><button className="btn" onClick={() => setDlg(null)}>Cancelar</button>
         <button className="btn btn-primary" disabled={cmd.busy || !f.description} onClick={async () => done(await cmd.run('POST', '/api/v1/cash/entries',

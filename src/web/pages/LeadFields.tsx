@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
-import { Field, formatCents, formatPhone, useLoad } from '../components/ui';
+import { Field, displaySku, formatCents, formatPhone, useLoad } from '../components/ui';
 
 export const LEAD_SOURCES: Record<string, string> = {
   manual: 'Cadastro manual', store: 'Loja', phone: 'Telefone', whatsapp_manual: 'WhatsApp da equipe',
@@ -22,7 +22,7 @@ export function LeadLookup({ kind, selected, onSelect }: {
     if (products) params.set('catalog_status', 'ALL'); else params.set('role', 'CUSTOMER');
     const path = products ? 'catalog/products' : 'contacts';
     const r = await api.page<{ id: string; name: string; sku?: string; sale_price_cents?: string | null; mobile_phone?: string | null }>(`/api/v1/${path}?${params}`);
-    return r.data.map((item) => ({ id: item.id, name: item.name, detail: products ? [item.sku, item.sale_price_cents && formatCents(item.sale_price_cents)].filter(Boolean).join(' · ') : formatPhone(item.mobile_phone ?? null) }));
+    return r.data.map((item) => ({ id: item.id, name: item.name, detail: products ? [displaySku(item.sku), item.sale_price_cents && formatCents(item.sale_price_cents)].filter(Boolean).join(' · ') : formatPhone(item.mobile_phone ?? null) }));
   }, [query, products, selected?.id]);
 
   if (selected) return <div className="unit-row"><span>{selected.name}</span>

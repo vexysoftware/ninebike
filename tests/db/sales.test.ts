@@ -20,7 +20,7 @@ async function quote(u: TestUser, items: object[], contactId?: string) {
 beforeAll(async () => {
   owner = await makeUser('OWNER'); seller = await makeUser('SELLER');
   const [{ n }] = await admin`select count(*)::int n from identity.commercial_policies`;
-  if (n === 0) expect((await call('POST', '/api/v1/admin/policy-versions', { user: owner, body: { expected_revision: 0, reservation_minutes: 120, quote_validity_minutes: 2880, seller_max_discount_bps: 500 } })).status).toBe(201);
+  if (n === 1) expect((await call('POST', '/api/v1/admin/policy-versions', { user: owner, body: { expected_revision: 1, reservation_minutes: 120, quote_validity_minutes: 2880, seller_max_discount_bps: 500 } })).status).toBe(201);
 });
 
 describe('proposta', () => {

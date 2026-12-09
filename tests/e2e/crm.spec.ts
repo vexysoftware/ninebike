@@ -101,7 +101,7 @@ test('proprietário edita e consulta o endereço na ficha do cliente', async ({ 
   await expect(page.getByText('Rua de Teste, 35 · São Paulo – SP', { exact: true })).toBeVisible();
 
   await page.goto('/app/contatos');
-  await expect(page.getByRole('heading', { name: 'Clientes e fornecedores' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Contatos' })).toBeVisible();
   await page.getByLabel('Buscar contato').fill(name);
   await page.getByLabel('Cidade').fill('São Paulo');
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
