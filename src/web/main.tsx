@@ -66,7 +66,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="oficina/:id" element={<WorkshopOrderPage />} />
               <Route path="ia" element={<RequireSession permission="ai.manage"><AIResultsPage /></RequireSession>} />
               <Route path="financeiro" element={<RequireSession permission="finance.read"><FinancePage /></RequireSession>} />
-              <Route path="configuracoes" element={<RequireSession permission="pipeline.manage"><SettingsPage /></RequireSession>} />
+              <Route path="configuracoes" element={<SettingsPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/app" replace />} />
           </Routes>

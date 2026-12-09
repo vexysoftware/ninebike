@@ -20,6 +20,7 @@ export type AppDeps = {
   authAdmin: AuthAdmin | null;
   appOrigin: string;
   devLogin?: (email: string) => Promise<{ access_token: string } | null>;
+  passwordSignIn?: (email: string, password: string) => Promise<{ access_token: string; refresh_token: string } | null>;
 };
 
 type Ctx = { req: Request; url: URL; params: Record<string, string>; requestId: string; deps: AppDeps };
@@ -230,11 +231,25 @@ route('GET', '/api/v1/followups', async (c) => {
 });
 route('GET', '/api/v1/dashboard', async (c) => ok(c, await q(c, 'dashboard')));
 
+route('POST', '/api/v1/auth/username', async (c) => {
+  const { username, password } = await body(c, S.usernameSignIn);
+  if (!c.deps.passwordSignIn) throw new ApiError('CAPABILITY_UNAVAILABLE');
+  const ip = c.req.headers.get('cf-connecting-ip') ?? 'unknown';
+  const hash = await sha256Hex(`login:${ip}`);
+  const rateKey = `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${hash.slice(13, 16)}-a${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+  const { email, limited } = await c.deps.db.query<{ email?: string; limited?: boolean }>('login_email', [username, rateKey]);
+  if (limited) throw new ApiError('RATE_LIMITED');
+  const session = await c.deps.passwordSignIn(email || 'invalid-login@example.invalid', password);
+  if (!email || !session) throw new ApiError('AUTH_REQUIRED');
+  return ok(c, session);
+});
+
 route('GET', '/api/v1/admin/users', async (c) => ok(c, await q(c, 'admin_list_users')));
 
 route('POST', '/api/v1/admin/invitations', async (c) => {
   const p = await body(c, S.invitationCreate);
   const email = normalizeEmail(p.email);
+  if (email.endsWith('@accounts.invalid')) throw fieldError('email', 'invalid_value');
   if (!c.deps.authAdmin) throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'auth_admin_not_configured' });
   const res = await command(c, 'admin.invitation.create', 'admin_create_invitation', [{ ...p, email }], 201);
   if (res.status === 201 && !res.headers.get('idempotent-replayed')) {
@@ -251,6 +266,34 @@ route('POST', '/api/v1/admin/invitations', async (c) => {
 
 route('PATCH', '/api/v1/admin/users/{id}/access', async (c) =>
   command(c, 'admin.access.update', 'admin_update_access', [c.params.id, await body(c, S.accessPatch)]));
+
+route('POST', '/api/v1/admin/seller-accounts', async (c) => {
+  const { name, username, password } = await body(c, S.staffPasswordAccount);
+  if (new TextEncoder().encode(password).length > 72) throw fieldError('password', 'too_long');
+  const admin = c.deps.authAdmin;
+  if (!admin?.createPasswordUser) throw new ApiError('CAPABILITY_UNAVAILABLE');
+  const email = `${username}@accounts.invalid`;
+  const reservation = await command(c, 'admin.seller.reserve', 'admin_create_invitation', [{ name, username, email, profile: 'SELLER' }], 201);
+  if (reservation.headers.get('idempotent-replayed')) {
+    const p = await principal(c);
+    const { users } = await c.deps.db.query<{ users: Array<{ email: string }> }>('admin_list_users', [p.userId]);
+    if (users.some((user) => user.email === email)) return reservation;
+  }
+  await admin.createPasswordUser(email, password);
+  return reservation;
+});
+
+route('PATCH', '/api/v1/admin/users/{id}/email', async (c) => {
+  const p = await principal(c);
+  const email = normalizeEmail((await body(c, S.staffEmail)).email);
+  if (email.endsWith('@accounts.invalid')) throw fieldError('email', 'invalid_value');
+  const { linked } = await c.deps.db.query<{ linked: boolean }>('staff_email_target',
+    [p.userId, c.params.id, email, await recentConfirmation(c, p)]);
+  const admin = c.deps.authAdmin;
+  if (!admin?.attachEmail) throw new ApiError('CAPABILITY_UNAVAILABLE');
+  if (!linked) await admin.attachEmail(c.params.id, email);
+  return ok(c, { id: c.params.id });
+});
 
 route('GET', '/api/v1/admin/audit-events', async (c) => {
   const type = c.url.searchParams.get('resource_type') ?? '';

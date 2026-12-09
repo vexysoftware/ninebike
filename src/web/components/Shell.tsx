@@ -67,7 +67,7 @@ export function Shell() {
     menuButton.current?.focus();
   }
   const inService = /^\/app\/(visitas|oficina|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
-  const inManagement = /^\/app\/(comissoes|notas|fornecedores|financeiro|configuracoes)(?:\/|$)/.test(loc.pathname);
+  const inManagement = /^\/app\/(comissoes|notas|fornecedores|financeiro)(?:\/|$)/.test(loc.pathname);
   return (
     <div className="shell" data-nav-open={open}>
       {open && <div className="scrim" onClick={closeMenu} />}
@@ -101,8 +101,8 @@ export function Shell() {
             { to: '/app/notas', icon: 'receipt', label: 'Notas fiscais' },
             { to: '/app/fornecedores', icon: 'truck', label: 'Fornecedores', show: can('suppliers.read') },
             { to: '/app/financeiro', icon: 'chart', label: 'Financeiro', show: can('finance.read') },
-            { to: '/app/configuracoes', icon: 'settings', label: 'Configurações', show: can('pipeline.manage') },
           ]} />
+          <NavLink to="/app/configuracoes"><Icon name="settings" /> Configurações</NavLink>
         </nav>
         <div className="sidebar-foot">
           <Link className="sidebar-profile" to="/app/perfil" aria-label="Editar meu perfil">

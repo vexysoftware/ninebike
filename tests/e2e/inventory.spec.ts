@@ -68,7 +68,7 @@ test('dono convida vendedora e ela opera o catálogo compartilhado', async ({ pa
   await page.goto('/app/configuracoes');
   await page.getByRole('button', { name: 'Convidar pessoa' }).click();
   const inv = page.getByRole('dialog', { name: 'Convidar pessoa' });
-  await inv.getByLabel('Nome').fill('Vendedora E2E');
+  await inv.getByLabel('Nome', { exact: true }).fill('Vendedora E2E');
   await inv.getByLabel('E-mail').fill(sellerEmail);
   await inv.getByRole('button', { name: 'Enviar convite' }).click();
   await expect(page.getByRole('cell', { name: sellerEmail })).toBeVisible();
@@ -93,6 +93,9 @@ test('dono convida vendedora e ela opera o catálogo compartilhado', async ({ pa
   await expect(seller.getByRole('heading', { name: 'Etapas das negociações' })).toBeVisible();
   await expect(seller.getByText('Integrações', { exact: true })).toHaveCount(0);
   await expect(seller.getByRole('button', { name: 'Convidar pessoa' })).toHaveCount(0);
+  await seller.getByRole('button', { name: 'Minha conta', exact: true }).click();
+  await expect(seller.getByRole('heading', { name: 'Minha conta' })).toBeVisible();
+  await expect(seller.getByRole('button', { name: 'Alterar senha' })).toBeVisible();
   await seller.goto('/app/ia');
   await expect(seller).toHaveURL(/\/app$/);
   await ctx.close();

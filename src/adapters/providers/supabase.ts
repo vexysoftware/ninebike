@@ -10,6 +10,8 @@ export interface FileStorage {
 
 export interface AuthAdmin {
   inviteUser(email: string, name: string, redirectTo: string): Promise<void>;
+  createPasswordUser?(email: string, password: string): Promise<void>;
+  attachEmail?(id: string, email: string): Promise<void>;
 }
 
 export class SupabaseStorage implements FileStorage {
@@ -47,6 +49,26 @@ export class SupabaseStorage implements FileStorage {
 
 export class SupabaseAuthAdmin implements AuthAdmin {
   constructor(private url: string, private serviceKey: string) {}
+  async createPasswordUser(email: string, password: string) {
+    await this.adminUser('POST', '', { email, password, email_confirm: true });
+  }
+  async attachEmail(id: string, email: string) {
+    await this.adminUser('PUT', `/${id}`, { email, email_confirm: true });
+  }
+  private async adminUser(method: string, suffix: string, details: Record<string, string | boolean>) {
+    const r = await fetch(`${this.url}/auth/v1/admin/users${suffix}`, {
+      method,
+      headers: { authorization: `Bearer ${this.serviceKey}`, apikey: this.serviceKey, 'content-type': 'application/json' },
+      body: JSON.stringify(details),
+    });
+    if (r.status === 409 || r.status === 422) {
+      const result = await r.json().catch(() => null) as { error_code?: string; code?: string } | null;
+      const code = result?.error_code ?? result?.code;
+      if (code === 'weak_password') throw new ApiError('VALIDATION_FAILED', { field: 'password', reason: 'weak_password' });
+      if (code === 'email_exists' || code === 'user_already_exists') throw new ApiError('VALIDATION_FAILED', { field: 'email', reason: 'duplicate' });
+    }
+    if (!r.ok) throw new ApiError('DEPENDENCY_UNAVAILABLE', { service: 'auth', status: r.status });
+  }
   async inviteUser(email: string, name: string, redirectTo: string) {
     const r = await fetch(`${this.url}/auth/v1/invite?redirect_to=${encodeURIComponent(redirectTo)}`, {
       method: 'POST',

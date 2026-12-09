@@ -4,7 +4,7 @@ import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
-import { DeviceConfirmationCard, MfaPrompt } from './Auth';
+import { DeviceConfirmationCard, MfaPrompt, PasswordSettings } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
 import { AgentKeysCard, WebhooksCard } from './Commissions';
 import { FollowupsCard } from './SalesKit';
@@ -151,12 +151,19 @@ export function SettingsPage() {
   const { session, can } = useSession();
   const manageAccess = can('users.manage');
   const [params, setParams] = useSearchParams();
-  const sections = [['equipe', 'Equipe e acesso'], ['loja', 'Operação da loja'], ['integracoes', 'Integrações']] as const;
-  const section = manageAccess ? sections.find(([id]) => id === params.get('secao'))?.[0] ?? 'equipe' : 'loja';
+  const sections = [
+    ...(manageAccess ? [['equipe', 'Equipe e acesso']] as const : []),
+    ...(can('pipeline.manage') ? [['loja', 'Operação da loja']] as const : []),
+    ...(manageAccess ? [['integracoes', 'Integrações']] as const : []),
+    ['conta', 'Minha conta'] as const,
+  ];
+  const section = sections.find(([id]) => id === params.get('secao'))?.[0] ?? sections[0][0];
   const users = useLoad(() => manageAccess ? api.get<Users>('/api/v1/admin/users') : Promise.resolve(null), [manageAccess]);
-  const stages = useLoad(() => api.get<StageRow[]>('/api/v1/pipeline-stages?limit=1'), []);
+  const stages = useLoad(() => section === 'loja' ? api.get<StageRow[]>('/api/v1/pipeline-stages?limit=1') : Promise.resolve(null), [section]);
   const settings = useLoad(() => manageAccess ? api.get<{ default_lead_owner_id: string | null; version: number }>('/api/v1/crm/settings') : Promise.resolve(null), [manageAccess]);
   const [invite, setInvite] = useState(false);
+  const [createSeller, setCreateSeller] = useState(false);
+  const [emailUser, setEmailUser] = useState<Users['users'][number] | null>(null);
   const [mfaRetry, setMfaRetry] = useState<null | (() => Promise<unknown>)>(null);
   const [newStage, setNewStage] = useState('');
   const [stageAction, setStageAction] = useState<{ stage: StageRow; kind: 'rename' | 'archive' } | null>(null);
@@ -204,19 +211,26 @@ export function SettingsPage() {
   return (
     <>
       <PageHead title="Configurações" />
-      {manageAccess && <div className="settings-nav">
+      {sections.length > 1 && <div className="settings-nav">
         <Segmented label="Seções de configurações" value={section} onChange={(id) => setParams({ secao: id }, { replace: true })} options={sections} />
       </div>}
+      {section === 'conta' && <PasswordSettings />}
       {section === 'equipe' && <>
       <section className="card">
-        <div className="card-head"><h2>Equipe</h2><button className="btn btn-primary" onClick={() => setInvite(true)}><Icon name="plus" /> Convidar pessoa</button></div>
+        <div className="card-head"><h2>Equipe</h2><div className="unit-row">
+          <button className="btn" onClick={() => setCreateSeller(true)}>Criar vendedora sem e-mail</button>
+          <button className="btn btn-primary" onClick={() => setInvite(true)}><Icon name="plus" /> Convidar pessoa</button>
+        </div></div>
         {users.loading ? <Loading /> : users.error ? <ErrorBox error={users.error} onRetry={users.reload} /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="table">
             <thead><tr><th>Nome</th><th>E-mail</th><th>Perfil</th><th>Situação</th><th /></tr></thead>
             <tbody>
               {users.data!.users.map((u) => (
                 <tr key={u.id}>
-                  <td>{u.name}{u.id === session?.user_id && <span className="subtle"> (você)</span>}</td><td>{u.email}</td>
+                  <td>{u.name}{u.id === session?.user_id && <span className="subtle"> (você)</span>}</td>
+                  <td>{u.email?.endsWith('@accounts.invalid')
+                    ? <button className="btn btn-sm" onClick={() => setEmailUser(u)} disabled={!u.active || u.profile !== 'SELLER'}>Vincular e-mail</button>
+                    : u.email ?? '—'}</td>
                   <td><Select className="input" aria-label={`Perfil de ${u.name}`} value={u.profile} disabled={cmd.busy} onChange={(e) => {
                     void sensitive(mfaAware('PATCH', `/api/v1/admin/users/${u.id}/access`, { expected_version: u.version, profile: e.target.value }, 'Perfil alterado.', users.reload));
                   }}><ProfileOptions /></Select></td>
@@ -287,6 +301,8 @@ export function SettingsPage() {
       <WebhooksCard />
       </>}
       <InviteDialog open={invite} onClose={() => setInvite(false)} onDone={() => { setInvite(false); users.reload(); }} sensitive={sensitive} />
+      {createSeller && <StaffAccountDialog onClose={() => setCreateSeller(false)} onSaved={users.reload} sensitive={sensitive} />}
+      {emailUser && <StaffAccountDialog member={emailUser} onClose={() => setEmailUser(null)} onSaved={users.reload} sensitive={sensitive} />}
       <MfaPrompt open={!!mfaRetry} onCancel={() => setMfaRetry(null)} onDone={async () => { const fn = mfaRetry!; setMfaRetry(null); await sensitive(fn); }} />
       {cmd.error instanceof HttpError && cmd.error.code !== 'MFA_RECENCY_REQUIRED' && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
     </>
@@ -297,8 +313,43 @@ function ProfileOptions() {
   return <>{Object.entries(PROFILE_LABEL).map(([role, label]) => <option key={role} value={role}>{label}</option>)}</>;
 }
 
+function StaffAccountDialog({ member, onClose, onSaved, sensitive }: {
+  member?: Users['users'][number]; onClose: () => void; onSaved: () => void;
+  sensitive: (fn: () => Promise<unknown>) => Promise<void>;
+}) {
+  const cmd = useCommand();
+  const title = member ? 'Vincular e-mail' : 'Criar vendedora sem e-mail';
+  return <Dialog open title={title} onClose={onClose}>
+    <form className="personal-profile-form" onSubmit={(e) => {
+      e.preventDefault();
+      const values = Object.fromEntries(new FormData(e.currentTarget));
+      void sensitive(async () => {
+        let mfa = false;
+        const result = await cmd.run(member ? 'PATCH' : 'POST',
+          member ? `/api/v1/admin/users/${member.id}/email` : '/api/v1/admin/seller-accounts', values,
+          { quiet: true, success: member ? 'E-mail vinculado.' : 'Acesso de vendedora criado.',
+            onError: (error) => { mfa = error instanceof HttpError && error.code === 'MFA_RECENCY_REQUIRED'; } });
+        if (result) { onSaved(); onClose(); }
+        return mfa ? 'MFA' : result;
+      });
+    }}>
+      {member ? <>
+        <p>{member.name}</p>
+        <Field label="E-mail confirmado pela vendedora">{(p) => <input {...p} className="input" name="email" type="email" required />}</Field>
+      </> : <>
+        <Field label="Nome">{(p) => <input {...p} className="input" name="name" maxLength={100} required />}</Field>
+        <Field label="Nome de usuário">{(p) => <input {...p} className="input" name="username" minLength={3} maxLength={32} autoCapitalize="none" required />}</Field>
+        <Field label="Senha inicial" help="Use pelo menos 12 caracteres.">{(p) => <input {...p} className="input" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />}</Field>
+      </>}
+      {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') && <p className="alert alert-danger" role="alert">{describeError(cmd.error)}</p>}
+      <div className="form-actions"><button type="button" className="btn" disabled={cmd.busy} onClick={onClose}>Cancelar</button>
+        <button className="btn btn-primary" disabled={cmd.busy}>{member ? 'Vincular' : 'Criar acesso'}</button></div>
+    </form>
+  </Dialog>;
+}
+
 function InviteDialog({ open, onClose, onDone, sensitive }: { open: boolean; onClose: () => void; onDone: () => void; sensitive: (fn: () => Promise<unknown>) => Promise<void> }) {
-  const [f, setF] = useState({ name: '', email: '', profile: 'SELLER' });
+  const [f, setF] = useState({ name: '', email: '', username: '', profile: 'SELLER' });
   const cmd = useCommand();
   return (
     <Dialog open={open} title="Convidar pessoa" onClose={onClose}>
@@ -306,14 +357,16 @@ function InviteDialog({ open, onClose, onDone, sensitive }: { open: boolean; onC
         e.preventDefault();
         void sensitive(async () => {
           let mfa = false;
-          const r = await cmd.run('POST', '/api/v1/admin/invitations', f, { quiet: true, success: 'Convite enviado por e-mail.', onError: (er) => { mfa = er instanceof HttpError && er.code === 'MFA_RECENCY_REQUIRED'; } });
-          if (r) { setF({ name: '', email: '', profile: 'SELLER' }); onDone(); }
+          const { username, ...invite } = f;
+          const r = await cmd.run('POST', '/api/v1/admin/invitations', { ...invite, ...(username.trim() && { username: username.trim() }) }, { quiet: true, success: 'Convite enviado por e-mail.', onError: (er) => { mfa = er instanceof HttpError && er.code === 'MFA_RECENCY_REQUIRED'; } });
+          if (r) { setF({ name: '', email: '', username: '', profile: 'SELLER' }); onDone(); }
           return mfa ? 'MFA' : r;
         });
       }}>
 
         <Field label="Nome">{(p) => <input {...p} required className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
         <Field label="E-mail">{(p) => <input {...p} required className="input" type="email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />}</Field>
+        <Field label="Nome de usuário" optional help="De 3 a 32 caracteres. Use letras, números, ponto, hífen ou sublinhado.">{(p) => <input {...p} className="input" autoCapitalize="none" spellCheck={false} minLength={3} maxLength={32} value={f.username} onChange={(e) => setF({ ...f, username: e.target.value })} />}</Field>
         <Field label="Perfil">{(p) => <Select {...p} className="input" value={f.profile} onChange={(e) => setF({ ...f, profile: e.target.value })}><ProfileOptions /></Select>}</Field>
         {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <div className="form-actions"><button type="button" className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy}>Enviar convite</button></div>

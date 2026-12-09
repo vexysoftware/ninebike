@@ -16,6 +16,19 @@ export const supabase: SupabaseClient | null =
     : null;
 export const devAuth = !supabase;
 
+export async function verifyCurrentPassword(email: string, password: string): Promise<boolean> {
+  if (!SUPABASE_URL || !SUPABASE_ANON) return false;
+  const response = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON, 'content-type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+    signal: AbortSignal.timeout(8000),
+  });
+  // Confirma a senha sem substituir a sessão (e sem perder um segundo fator já verificado).
+  const { access_token, user } = await response.json() as { access_token?: string; user?: { email?: string } };
+  return response.ok && !!access_token && user?.email?.toLowerCase() === email.toLowerCase();
+}
+
 export async function requiresPasswordSetup(userId: string): Promise<boolean> {
   if (!supabase) return false;
   if (inviteAccessToken) {
@@ -106,7 +119,7 @@ export const newKey = () => crypto.randomUUID();
 
 const FIELD_LABELS: Record<string, string> = {
   received_on: 'Data do recebimento', amount_cents: 'Valor recebido',
-  name: 'Nome', mobile_phone: 'Celular', cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', birthday: 'Aniversário',
+  name: 'Nome', mobile_phone: 'Celular', cpf: 'CPF', cnpj: 'CNPJ', email: 'E-mail', username: 'Nome de usuário', birthday: 'Aniversário',
   person_type: 'Tipo de pessoa', loss_reason: 'Motivo da perda', serial_number: 'Número de série', sku: 'SKU',
   sale_price_cents: 'Preço', unit_ids: 'Unidades', observed_unit_ids: 'Unidades contadas', initial_units: 'Séries',
   'technical_details.gtin': 'Código de barras', 'technical_details.description': 'Descrição complementar',

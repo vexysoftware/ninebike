@@ -294,7 +294,15 @@ export const attachmentCreate = object({
 });
 
 const staffRole = enumOf('SELLER', 'MANAGER', 'OWNER');
-export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })), name: req(name), profile: req(staffRole) });
+const loginUsername: Parser<string> = (value, path) => {
+  const username = string({ min: 3, max: 32 })(value, path).toLowerCase();
+  if (!/^[a-z0-9._-]+$/.test(username)) throw fieldError(path, 'invalid_value');
+  return username;
+};
+export const usernameSignIn = object({ username: req(loginUsername), password: req(string({ min: 1, max: 1024, trim: false })) });
+export const staffPasswordAccount = object({ name: req(name), username: req(loginUsername), password: req(string({ min: 12, max: 72, trim: false })) });
+export const staffEmail = object({ email: req(string({ min: 3, max: 254 })) });
+export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })), name: req(name), profile: req(staffRole), username: opt(loginUsername) });
 export const accessPatch = object({ expected_version: req(positiveInt), active: opt(boolean), profile: opt(staffRole) });
 
 // ---------------------------------------------------------------- T04/T05 propostas, reservas, pedidos

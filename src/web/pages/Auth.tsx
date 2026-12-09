@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Navigate } from 'react-router-dom';
 import type { PublicKeyCredentialCreationOptionsJSON, PublicKeyCredentialRequestOptionsJSON } from '@simplewebauthn/browser';
-import { api, describeError, finishPasswordSetup, HttpError, setDevToken, supabase } from '../api';
+import { api, describeError, finishPasswordSetup, HttpError, setDevToken, supabase, verifyCurrentPassword } from '../api';
 import { isDevAuth, useSession } from '../session';
-import { Dialog, ErrorBox, Field, Loading, Status, useLoad } from '../components/ui';
+import { Dialog, ErrorBox, Field, Loading, Status, useLoad, useToast } from '../components/ui';
 import { ThemeToggle } from '../components/Shell';
 
 export function LoginPage() {
   const { session, loading, reload } = useSession();
-  const [email, setEmail] = useState('');
+  const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
   const [step, setStep] = useState<'password' | 'mfa'>('password');
@@ -22,11 +22,19 @@ export function LoginPage() {
     setError(null);
     try {
       if (isDevAuth) {
-        const r = await api.publicPost<{ access_token: string }>('/api/v1/dev/login', { email });
+        const r = await api.publicPost<{ access_token: string }>('/api/v1/dev/login', { email: identifier.trim() });
         setDevToken(r.access_token);
       } else if (step === 'password') {
-        const { error: err } = await supabase!.auth.signInWithPassword({ email, password });
-        if (err) throw new Error('E-mail ou senha incorretos.');
+        const login = identifier.trim();
+        const { error: err } = login.includes('@')
+          ? await supabase!.auth.signInWithPassword({ email: login, password })
+          : await supabase!.auth.setSession(await api.publicPost<{ access_token: string; refresh_token: string }>(
+            '/api/v1/auth/username', { username: login, password },
+          ).catch((err: unknown) => {
+            if (err instanceof HttpError && (err.status === 401 || err.status === 422)) throw new Error('Usuário ou senha incorretos.');
+            throw err;
+          }));
+        if (err) throw new Error('Usuário ou senha incorretos.');
         const { data } = await supabase!.auth.mfa.getAuthenticatorAssuranceLevel();
         if (data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
           setStep('mfa');
@@ -71,7 +79,7 @@ export function LoginPage() {
         )}
         {step === 'password' ? (
           <>
-            <Field label="E-mail">{(p) => <input {...p} className="input" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />}</Field>
+            <Field label={isDevAuth ? 'E-mail' : 'E-mail ou nome de usuário'}>{(p) => <input {...p} className="input" type={isDevAuth ? 'email' : 'text'} autoComplete="username" autoCapitalize="none" spellCheck={false} value={identifier} onChange={(e) => setIdentifier(e.target.value)} maxLength={254} required />}</Field>
             {!isDevAuth && (
               <Field label="Senha">{(p) => <input {...p} className="input" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />}</Field>
             )}
@@ -209,6 +217,80 @@ function DeviceConfirmation({ onDone, legacy }: { onDone?: () => void; legacy?: 
       <div><button className="btn" disabled={busy}>Confirmar código</button></div>
     </form>;
   }
+}
+
+export function PasswordSettings() {
+  const { session, signOut } = useSession();
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [nonceRequired, setNonceRequired] = useState(false);
+  const toast = useToast();
+
+  async function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!supabase || !session || busy) return;
+    const form = new FormData(e.currentTarget);
+    const current = String(form.get('current') ?? '');
+    const password = String(form.get('password') ?? '');
+    const confirmation = String(form.get('confirmation') ?? '');
+    if (password !== confirmation) { setError('As senhas precisam ser iguais.'); return; }
+    if (password === current) { setError('Escolha uma senha diferente da atual.'); return; }
+    setBusy(true);
+    setError('');
+    try {
+      const email = session.email ?? (await supabase.auth.getUser()).data.user?.email;
+      if (!email || !await verifyCurrentPassword(email, current)) {
+        setError('Não foi possível confirmar a senha atual.');
+        return;
+      }
+      const nonce = String(form.get('nonce') ?? '').trim();
+      // O cliente instalado encaminha os atributos ao Auth, inclusive current_password.
+      const attributes = { password, current_password: current, ...(nonce && { nonce }) };
+      const { error: authError } = await supabase.auth.updateUser(attributes);
+      if (authError?.code === 'reauthentication_needed') {
+        if (!session.email) { setError('Entre novamente com a senha atual ou peça ao proprietário para vincular seu e-mail.'); return; }
+        const result = await supabase.auth.reauthenticate();
+        if (result.error) throw result.error;
+        setNonceRequired(true);
+        return;
+      }
+      if (authError) {
+        setError(authError.code === 'current_password_mismatch' || authError.code === 'invalid_credentials'
+          ? 'Confira sua senha atual.' : authError.code === 'weak_password' ? 'Escolha uma senha mais forte.'
+            : 'Não foi possível alterar a senha. Confira os dados e tente novamente.');
+        return;
+      }
+      toast('Senha atualizada. Entre novamente com a nova senha.');
+      await signOut();
+    } catch {
+      setError('Não foi possível alterar a senha. Tente novamente.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="card personal-profile">
+    <div className="card-head"><h2>Minha conta</h2></div>
+    <dl className="kv">
+      <dt>E-mail</dt><dd>{session?.email ?? 'Ainda não vinculado'}</dd>
+      {session?.username && <><dt>Nome de usuário</dt><dd>{session.username}</dd></>}
+    </dl>
+    <div className="form-actions">
+      <button className="btn" disabled={!supabase} onClick={() => { setOpen(true); setError(''); setNonceRequired(false); }}>Alterar senha</button>
+    </div>
+    {open && <Dialog open title="Alterar senha" onClose={() => { if (!busy) setOpen(false); }}>
+      <form className="personal-profile-form" onSubmit={save}>
+        <Field label="Senha atual">{(p) => <input {...p} className="input" name="current" type="password" autoComplete="current-password" required />}</Field>
+        <Field label="Nova senha" help="Use pelo menos 8 caracteres.">{(p) => <input {...p} className="input" name="password" type="password" autoComplete="new-password" required minLength={8} />}</Field>
+        <Field label="Confirmar nova senha">{(p) => <input {...p} className="input" name="confirmation" type="password" autoComplete="new-password" required minLength={8} />}</Field>
+        {nonceRequired && <Field label="Código enviado por e-mail">{(p) => <input {...p} className="input" name="nonce" autoComplete="one-time-code" inputMode="numeric" required />}</Field>}
+        {error && <p className="alert alert-danger" role="alert">{error}</p>}
+        <div className="form-actions"><button type="button" className="btn" disabled={busy} onClick={() => setOpen(false)}>Cancelar</button>
+          <button className="btn btn-primary" disabled={busy}>{busy ? 'Alterando…' : 'Salvar nova senha'}</button></div>
+      </form>
+    </Dialog>}
+  </section>;
 }
 
 export function ActivateAccount() {
