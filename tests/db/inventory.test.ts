@@ -1,6 +1,6 @@
 // EST/LOJ: catálogo, unidades, movimentos e permissões no PostgreSQL real.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { admin, call, makeUser, type TestUser } from '../support/harness';
+import { admin, call, makeApp, makeUser, type TestUser } from '../support/harness';
 
 let owner: TestUser, seller: TestUser;
 beforeAll(async () => { owner = await makeUser('OWNER'); seller = await makeUser('SELLER'); });
@@ -165,6 +165,29 @@ describe('entradas, ajustes e recontagem', () => {
 });
 
 describe('fotos', () => {
+  it('finaliza WebP, atualiza a capa e mantém a foto anterior', async () => {
+    const id = (await create({ name: 'Modelo com capa', initial_quantity: 0 })).body.data.id;
+    const bytes = Buffer.from('UklGRh4AAABXRUJQVlA4IBEAAAAwAQCdASoBAAEAAUAmJaQAA3AAAP7/3N2QA=', 'base64');
+    const app = makeApp({ storage: {
+      createSignedUpload: async () => ({ upload_url: 'https://storage.example.org/signed', token: 'qa' }),
+      download: async () => bytes,
+      remove: async () => {},
+      createSignedRead: async () => 'https://storage.example.org/read',
+    } });
+    const register = () => call('POST', '/api/v1/attachments', { handler: app, user: owner,
+      body: { product_id: id, content_type: 'image/webp', size_bytes: bytes.length } });
+    const complete = (photo: string) => call('POST', '/api/v1/attachments/' + photo + '/complete?cover=1', { handler: app, user: owner });
+    const first = (await register()).body.data.id;
+    expect((await complete(first)).body.data.state).toBe('READY');
+    const next = (await register()).body.data.id;
+    expect((await complete(next)).body.data.state).toBe('READY');
+    expect((await get(id)).primary_photo_id).toBe(next);
+    expect((await get(id)).photos.map((x: { id: string }) => x.id)).toEqual(expect.arrayContaining([first, next]));
+    await complete(first);
+    expect((await get(id)).primary_photo_id).toBe(next);
+  });
+
+
   it('sem Storage configurado → capacidade indisponível (nunca sucesso fictício)', async () => {
     const r = await create({ name: 'Com foto', initial_quantity: 0 });
     const a = await call('POST', '/api/v1/attachments', { user: owner, body: { product_id: r.body.data.id, content_type: 'image/png', size_bytes: 100 } });

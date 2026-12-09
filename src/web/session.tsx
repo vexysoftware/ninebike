@@ -3,7 +3,7 @@ import { api, devAuth, setDevToken, setOnAuthLost, supabase, requiresPasswordSet
 
 export const PROFILE_LABEL = { OWNER: 'Proprietário', MANAGER: 'Gerente', SELLER: 'Vendedor' } as const;
 export type Session = {
-  user_id: string; name: string; email: string | null; profile: keyof typeof PROFILE_LABEL; scope: 'STORE' | 'ASSIGNED';
+  user_id: string; name: string; avatar?: string | null; email: string | null; profile: keyof typeof PROFILE_LABEL; scope: 'STORE' | 'ASSIGNED';
   permissions: string[]; mfa_recent: boolean;
 };
 type Ctx = { session: Session | null; loading: boolean; needsPassword: boolean; reload: () => Promise<void>; signOut: () => Promise<void>; can: (p: string) => boolean };

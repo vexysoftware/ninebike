@@ -1,9 +1,11 @@
+import { BusinessDate } from '../components/BusinessDate';
+import { Photo } from './Inventory';
 // Venda rápida de balcão, caixa do dia e recebimentos do pedido.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
+import { Icon, Dialog, Empty, ErrorBox, Field, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 
 export const METHODS: Record<string, string> = { CASH: 'Dinheiro', PIX: 'Pix', DEBIT: 'Débito', CREDIT: 'Crédito', TRANSFER: 'Transferência', BOLETO: 'Boleto', OTHER: 'Outro' };
@@ -11,7 +13,7 @@ const KINDS: Record<string, string> = { SALE: 'Venda', RECEIPT: 'Recebimento', S
 const toCents = (s: string) => parseMoneyInput(s) ?? '0';
 const sum = (xs: string[]) => xs.reduce((a, b) => a + BigInt(b || '0'), 0n);
 
-type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; counts: { available: number | null } };
+type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; primary_photo_id?: string | null; counts: { available: number | null } };
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
@@ -119,13 +121,19 @@ export function QuickSalePage() {
           }} type="search" autoFocus placeholder="Nome, SKU ou código de barras" />}</Field>
           {productQuery.length >= 2 && (products.loading ? <Loading rows={1} /> : products.error && <ErrorBox error={products.error} onRetry={products.reload} />)}
           {productResults && !productResults.active.length && !productResults.pending.length && <Empty title="Nenhum produto encontrado." />}
-          {productResults?.pending.map((p) => <div className="unit-row" key={p.id}>
-            <div style={{ flex: 1 }}><strong>{p.name}</strong><div className="subtle">Estoque a conferir</div></div>
-            {can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}>Conferir estoque</Link>}
-          </div>)}
-          {productResults && productResults.active.length > 0 && <ul className="lead-options">{productResults.active.map((p) => (
-            <li key={p.id}><button className="btn" disabled={!canAddProduct(p)} onClick={() => addProduct(p)}>
-              <span>{p.name}</span> <small>{!p.sale_price_cents ? 'Sem preço' : `${formatCents(p.sale_price_cents)} · ${p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disp.`}`}</small></button></li>))}</ul>}
+          {productResults && (productResults.active.length > 0 || productResults.pending.length > 0) && <ul className="pdv-results">
+            {[...productResults.active, ...productResults.pending].map((p) => {
+              const pending = productResults.pending.includes(p);
+              const details = !p.sale_price_cents ? 'Sem preço' : formatCents(p.sale_price_cents);
+              const available = p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
+              return <li key={p.id} className="pdv-result">
+                <Photo id={p.primary_photo_id ?? null} size={44} />
+                <div className="pdv-result-name"><strong>{p.name}</strong><span className="subtle">{pending ? available : `${details} · ${available}`}</span></div>
+                {pending ? can('inventory.manage') && <Link className="btn btn-sm" to={`/app/estoque/${p.id}`} aria-label={`Conferir estoque de ${p.name}`}><Icon name="box" />Conferir estoque</Link>
+                  : <button className="btn btn-sm" aria-label={`Adicionar ${p.name}`} disabled={!canAddProduct(p)} onClick={() => addProduct(p)}><Icon name="plus" />Adicionar</button>}
+              </li>;
+            })}
+          </ul>}
         </section>
       <section className="card">
         <div className="card-head"><h2>Itens</h2><Status tone="neutral">{lines.length} {lines.length === 1 ? 'produto' : 'produtos'}</Status></div>
@@ -195,10 +203,10 @@ export function CashPage() {
   return (
     <>
       <PageHead title="Caixa do dia">
-        {canManageCash && <input type="date" className="input" style={{ width: 'auto' }} value={day} max={today} onChange={(e) => setDay(e.target.value)} aria-label="Data" />}
-        {isToday && (!s ? <button className="btn btn-primary" onClick={() => setDlg('open')}>Abrir caixa</button>
-          : !s.closed_at ? <><button className="btn" onClick={() => setDlg('entry')}>Sangria / suprimento</button><Link className="btn" to="/app/venda-rapida">Venda rápida</Link>
-            <button className="btn btn-primary" onClick={() => setDlg('close')}>Fechar caixa</button></>
+        {canManageCash && <BusinessDate value={day} today={today} onChange={setDay} />}
+        {isToday && (!s ? <button className="btn btn-primary" onClick={() => setDlg('open')}><Icon name="wallet" />Abrir caixa</button>
+          : !s.closed_at ? <><button className="btn" onClick={() => setDlg('entry')}><Icon name="money" />Sangria / suprimento</button><Link className="btn" to="/app/venda-rapida"><Icon name="bolt" />Venda rápida</Link>
+            <button className="btn btn-primary" onClick={() => setDlg('close')}><Icon name="checkCircle" />Fechar caixa</button></>
           : canManageCash && <button className="btn" onClick={async () => done(await cmd.run('POST', '/api/v1/cash/reopen', {}, { success: 'Caixa reaberto.' }))}>Reabrir</button>)}
       </PageHead>
       {d.loading ? <Loading /> : !s ? <Empty title={isToday ? 'Caixa ainda não aberto hoje. A primeira venda abre automaticamente com troco zero.' : 'Sem caixa neste dia.'} /> : (<>

@@ -27,6 +27,12 @@ No Table Editor, troque o seletor de schema de `public` para `crm`, `inventory`,
 - A tela **Authentication → Users** mostra os logins do Supabase. O perfil operacional fica em `identity.profiles` e o cargo em `identity.user_roles`. Em 08/12, produção tinha 2.216 contatos, três logins e um perfil com cargo registrado. A existência de um login por si só não concede acesso operacional.
 - A aplicação usa a role PostgreSQL `ninebike_api` para chamar as funções de `api`, que aplicam permissões e executam as operações nas tabelas. No schema `api` ficam as funções, sem tabelas de negócio.
 
+## Frentes assumidas em 9 de dezembro
+
+Este chat passou a assumir também catálogo e fiscal. O roteiro com as entregas e verificações fica no [plano de implementação](../superpowers/plans/2026-12-09-visual-perfil-fiscal.md). A revisão fiscal do Corvo está em [Fiscal](../fiscal/corvo-avaliacao.md).
+
+Para as fotos, os CSVs ativos têm 150 candidatos pelo nome (bicicleta, bike, scooter ou patinete). As 36 fotos principais foram convertidas para WebP, carregadas e verificadas pelo catálogo e pelo Storage de produção em 09/12. As 114 outras linhas candidatas vieram sem foto principal. A carga valida conjuntamente SKU e descrição, e preserva capas que já existam. Para repetir a prévia, execute `python scripts/import-olist-vehicle-photos.py --out <pasta-fora-do-Git> <quatro CSVs ativos>`. O relatório identifica as linhas sem foto e o resultado da carga.
+
 ## Acesso da equipe
 
 O proprietário convida cada pessoa em **Configurações → Equipe e acesso → Convidar pessoa**, com nome, e-mail e cargo. O link enviado pelo Supabase abre a sessão individual e a tela de criação de senha. Depois, o login usa o mesmo e-mail. O acesso lê o banco compartilhado. Contatos, pedidos e produtos existentes ficam disponíveis conforme as permissões da loja, sem duplicar cadastros no primeiro login.

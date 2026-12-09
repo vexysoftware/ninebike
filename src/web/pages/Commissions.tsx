@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, PeriodFilter, Status, formatCents, formatInstant, monthPeriod, useLoad, Select, type Period } from '../components/ui';
+import { Icon, Empty, ErrorBox, Field, Loading, PeriodFilter, Status, formatCents, formatInstant, monthPeriod, useLoad, Select, type Period } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
 
@@ -148,19 +148,19 @@ export function AgentKeysCard() {
             <button className="btn btn-sm" onClick={() => setToken(null)}>Já copiei</button></div>
           <div className="subtle" style={{ marginTop: 8 }}>No n8n: cabeçalho <code>Authorization: Bearer {'<chave>'}</code>, URL base <code>{window.location.origin}/agent/v1</code></div>
         </div>)}
-      <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void generate(); }}>
+      <form className="integration-form" onSubmit={(e) => { e.preventDefault(); void generate(); }}>
         <Field label="Nome da integração">{(p) => <input {...p} className="input" value={name} onChange={(e) => setName(e.target.value)} required />}</Field>
-        <fieldset style={{ border: 0, padding: 0 }}><legend className="subtle">Permissões</legend>
-          {SCOPES.map(([k, label]) => (
-            <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={scopes.includes(k)}
-              onChange={(e) => setScopes(e.target.checked ? [...scopes, k] : scopes.filter((s) => s !== k))} /> {label}</label>))}
-        </fieldset>
         <Field label="IPs permitidos" optional help="IP fixo do servidor do n8n. Vazio = qualquer IP">{(p) => <input {...p} className="input" value={ips} onChange={(e) => setIps(e.target.value)} placeholder="203.0.113.7" />}</Field>
         <Field label="Validade">{(p) => (
           <Select {...p} className="input" value={days} onChange={(e) => setDays(e.target.value)}>
             <option value="90">90 dias</option><option value="180">6 meses</option><option value="365">1 ano</option><option value="">Sem validade</option>
           </Select>)}</Field>
-        <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy || scopes.length === 0}>Gerar chave</button></div>
+        <fieldset className="integration-choices"><legend>Permissões</legend>
+          {SCOPES.map(([k, label]) => (
+            <label className="integration-choice" key={k}><input type="checkbox" checked={scopes.includes(k)}
+              onChange={(e) => setScopes(e.target.checked ? [...scopes, k] : scopes.filter((s) => s !== k))} /> {label}</label>))}
+        </fieldset>
+        <div className="form-actions integration-actions"><button className="btn btn-primary" disabled={cmd.busy || scopes.length === 0}><Icon name="shield" />{cmd.busy ? 'Gerando…' : 'Gerar chave'}</button></div>
       </form>
       <MfaPrompt open={challenge} onCancel={() => setChallenge(false)} onDone={() => { setChallenge(false); void generate(); }} />
       {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') &&
@@ -190,7 +190,7 @@ export function WebhooksCard() {
   return (
     <section className="card">
       <div className="card-head"><h2>Automações (webhooks)</h2></div>
-      <p className="subtle" style={{ marginBottom: 12 }}>Avisa o n8n quando algo acontece. Ex.: venda confirmada → mensagem de boas-vindas; lead novo → alerta no grupo.</p>
+      <p className="subtle" style={{ marginBottom: 12 }}>Envie ao n8n os eventos selecionados da operação.</p>
       {secret && (
         <div className="alert" role="status" style={{ marginBottom: 12 }}>
           <strong>Segredo de assinatura (mostrado uma vez):</strong>
@@ -198,19 +198,19 @@ export function WebhooksCard() {
             <button className="btn btn-sm" onClick={() => void navigator.clipboard?.writeText(secret)}>Copiar</button>
             <button className="btn btn-sm" onClick={() => setSecret(null)}>Já copiei</button></div>
         </div>)}
-      <form className="form-grid" onSubmit={async (e) => {
+      <form className="integration-form" onSubmit={async (e) => {
         e.preventDefault();
         const r = await cmd.run<{ secret: string }>('POST', '/api/v1/admin/webhooks', f, { success: 'Webhook criado.' });
         if (r?.secret) { setSecret(r.secret); setF({ ...f, url: '' }); list.reload(); }
       }}>
         <Field label="Nome">{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required />}</Field>
         <Field label="URL do webhook (https)">{(p) => <input {...p} className="input" type="url" value={f.url} onChange={(e) => setF({ ...f, url: e.target.value })} placeholder="https://n8n.suaempresa.com/webhook/..." required />}</Field>
-        <fieldset style={{ border: 0, padding: 0 }}><legend className="subtle">Eventos</legend>
+        <fieldset className="integration-choices"><legend>Eventos</legend>
           {EVENTS.map(([k, label]) => (
-            <label key={k} style={{ display: 'flex', gap: 8, alignItems: 'center' }}><input type="checkbox" checked={f.events.includes(k)}
+            <label className="integration-choice" key={k}><input type="checkbox" checked={f.events.includes(k)}
               onChange={(e) => setF({ ...f, events: e.target.checked ? [...f.events, k] : f.events.filter((x) => x !== k) })} /> {label}</label>))}
         </fieldset>
-        <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy || !f.events.length}>Adicionar</button></div>
+        <div className="form-actions integration-actions"><button className="btn btn-primary" disabled={cmd.busy || !f.events.length}><Icon name="plus" />{cmd.busy ? 'Salvando…' : 'Adicionar webhook'}</button></div>
       </form>
       {list.data && list.data.length > 0 && (
         <div className="table-wrap" style={{ border: 0, marginTop: 16 }}><table className="table">

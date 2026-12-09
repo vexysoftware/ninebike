@@ -26,7 +26,7 @@ function NavGroup({ id, icon, label, items, current }: { id: string; icon: strin
 }
 
 const TITLES: Array<[RegExp, string, string?]> = [
-  [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Ficha de contato', '/app/contatos'], [/^\/app\/contatos/, 'Contatos'],
+  [/^\/app\/perfil/, 'Meu perfil'], [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Ficha de contato', '/app/contatos'], [/^\/app\/contatos/, 'Contatos'],
   [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
   [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
@@ -105,8 +105,10 @@ export function Shell() {
           ]} />
         </nav>
         <div className="sidebar-foot">
-          <Avatar name={session?.name} />
-          <div className="profile-text"><strong title={session?.name}>{session?.name}</strong><span>{session?.email ?? (session && PROFILE_LABEL[session.profile])}</span></div>
+          <Link className="sidebar-profile" to="/app/perfil" aria-label="Editar meu perfil">
+            {session?.avatar ? <img alt="" className="avatar avatar-md" src={'data:image/webp;base64,' + session.avatar} /> : <Avatar name={session?.name} />}
+            <div className="profile-text"><strong title={session?.name}>{session?.name}</strong><span>{session && PROFILE_LABEL[session.profile]}</span></div>
+          </Link>
           <button className="btn btn-ghost icon-btn btn-sm" type="button" aria-label="Sair da conta" title="Sair da conta" onClick={() => void signOut()}>
             <Icon name="logout" />
           </button>

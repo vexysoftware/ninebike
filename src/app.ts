@@ -166,6 +166,18 @@ route('GET', '/api/v1/session', async (c) => {
   return ok(c, { ...session, mfa_recent: await recentConfirmation(c, await principal(c)) });
 });
 
+route('PATCH', '/api/v1/profile', async (c) => {
+  const p = await body(c, S.profileUpdate);
+  if (!p.name.trim()) throw fieldError('name', 'required');
+  if (p.avatar) {
+    let bytes: Uint8Array;
+    try { bytes = Uint8Array.from(atob(p.avatar), (ch) => ch.charCodeAt(0)); }
+    catch { throw fieldError('avatar', 'invalid_image'); }
+    if (bytes.length > 131072 || sniffImage(bytes) !== 'image/webp') throw fieldError('avatar', 'invalid_image');
+  }
+  return command(c, 'profile.update', 'profile_update', [p]);
+});
+
 const deviceMode = (raw: unknown) => {
   const mode = (raw as { mode?: unknown } | null)?.mode;
   if (mode !== 'register' && mode !== 'confirm') throw fieldError('mode', 'invalid_value');
@@ -481,8 +493,9 @@ route('POST', '/api/v1/attachments/{id}/complete', async (c) => {
     const bytes = await storage.download(f.bucket, f.object_path);
     if (!bytes) throw new ApiError('VALIDATION_FAILED', { reason: 'object_not_uploaded' });
     const kind = sniffImage(bytes);
-    const accepted = kind !== null && kind === f.declared_content_type && bytes.length <= 8 * 1024 * 1024;
-    verdict = { accepted, content_type: kind, size_bytes: bytes.length, sha256: await sha256Hex(bytes) };
+    const make_cover = c.url.searchParams.get('cover') === '1';
+    const accepted = kind !== null && kind === f.declared_content_type && (!make_cover || kind === 'image/webp') && bytes.length <= 8 * 1024 * 1024;
+    verdict = { accepted, make_cover, content_type: kind, size_bytes: bytes.length, sha256: await sha256Hex(bytes) };
     if (!accepted) await storage.remove(f.bucket, f.object_path);
   }
   const r = await command(c, 'attachment.complete', 'file_complete', [c.params.id, verdict]);
