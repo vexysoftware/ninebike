@@ -312,6 +312,11 @@ const allocation: Parser<Record<string, unknown>> = (v, path) => {
 };
 export const orderCreate = object({ quote_id: req(uuid), quote_version: req(positiveInt), allocations: req(array(allocation, { min: 1, max: 6 })) });
 export const orderCancel = object({ expected_version: req(positiveInt), reason: req(string({ min: 1, max: 300 })) });
+export const orderReturnCreate = object({
+  reason: req(string({ min: 1, max: 300 })),
+  items: req(array(object({ position: req(nonNegativeInt), quantity: req(positiveInt) }), { min: 1, max: 100 })),
+});
+
 export const policyCreate = object({ expected_revision: req(nonNegativeInt), reservation_minutes: req(int({ min: 15, max: 60 * 24 * 30 })),
   quote_validity_minutes: req(int({ min: 60, max: 60 * 24 * 90 })), seller_max_discount_bps: req(int({ min: 0, max: 5000 })) });
 

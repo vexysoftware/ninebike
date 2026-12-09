@@ -56,7 +56,8 @@ test('venda rápida segue direto ao balcão e explica estoque a conferir', async
   await expect(confirmSale).toBeEnabled();
 });
 
-test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({ page, request }) => {
+test('venda completa com pedido, devolução e revisão fiscal', async ({ page, request }) => {
+  test.setTimeout(45000);
   const token = (await (await request.post('/api/v1/dev/login', { data: { email: 'dono@ninebike.local' } })).json()).data.access_token;
   const h = { authorization: `Bearer ${token}` };
   const bike = `Venda E2E ${uniq()}`;
@@ -86,6 +87,18 @@ test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({
   await expect(page.locator('.stat').filter({ hasText: 'Pagamento' })).toContainText('Aguardando pagamento');
   await expect(page.locator('.stat').filter({ hasText: 'Nota fiscal' })).toContainText('Rascunho');
   await expect(page.getByRole('link', { name: 'Ver negociação' })).toBeVisible();
+  await page.getByRole('button', { name: 'Nova solicitação' }).click();
+  const returnRequest = page.getByRole('dialog', { name: 'Solicitar devolução' });
+  await returnRequest.getByRole('spinbutton').fill('1');
+  await returnRequest.getByLabel('Motivo').fill('Conferir troca no balcão');
+  await returnRequest.getByRole('button', { name: 'Registrar solicitação' }).click();
+  await expect(page.getByText('Em conferência', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Cancelar solicitação' }).click();
+  const cancelReturn = page.getByRole('dialog', { name: 'Cancelar solicitação' });
+  await cancelReturn.getByLabel('Motivo').fill('Cliente ficou com o item');
+  await cancelReturn.getByRole('button', { name: 'Confirmar cancelamento' }).click();
+  await expect(page.getByText('Motivo do cancelamento: Cliente ficou com o item')).toBeVisible();
+
   await page.getByRole('button', { name: 'Registrar recebimento' }).click();
   const payment = page.getByRole('dialog', { name: 'Registrar recebimento' });
   await expect(payment.getByLabel('Onde recebeu?')).toContainText('Fora do caixa');
