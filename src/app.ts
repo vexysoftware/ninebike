@@ -453,6 +453,10 @@ route('POST', '/api/v1/orders/{id}/returns', async (c) =>
   command(c, 'return.create', 'order_return_create', [c.params.id, await body(c, S.orderReturnCreate)], 201));
 route('POST', '/api/v1/orders/{id}/returns/{returnId}/cancellations', async (c) =>
   command(c, 'return.cancel', 'order_return_cancel', [c.params.id, c.params.returnId, await body(c, S.reasonOnly)]));
+route('POST', '/api/v1/orders/{id}/returns/{returnId}/receipt', async (c) =>
+  command(c, 'return.receive', 'order_return_receive', [c.params.id, c.params.returnId, await body(c, S.orderReturnReceive)]));
+route('POST', '/api/v1/orders/{id}/returns/{returnId}/refund', async (c) =>
+  command(c, 'return.refund', 'order_return_refund', [c.params.id, c.params.returnId, await body(c, S.orderReturnRefund)]));
 
 // Entrega e cobrança dependem do recebimento oficial (PSP, T07) — indisponíveis, sem sucesso fictício.
 route('POST', '/api/v1/orders/{id}/deliveries', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'payment_provider_pending' }); });
