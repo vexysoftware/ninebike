@@ -7,6 +7,8 @@ test('menu rola sem mover a página e mantém o perfil à vista', async ({ page 
   const nav = page.locator('.sidebar nav');
   const signOut = page.getByRole('button', { name: 'Sair da conta' });
   await nav.getByText('Atendimento', { exact: true }).click();
+  await expect(nav.getByRole('link', { name: 'Configurações' })).toBeVisible();
+  await expect(nav.locator('#nav-gestao').getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await nav.getByText('Gestão', { exact: true }).click();
   await expect(signOut).toBeInViewport();
   const initialScroll = await page.evaluate(() => window.scrollY);

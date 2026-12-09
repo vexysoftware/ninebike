@@ -3,12 +3,14 @@ import type { AppDeps } from './app.js';
 import { Db, createSql, type Sql } from './adapters/persistence/db.js';
 import { SupabaseAuthAdmin, SupabaseStorage } from './adapters/providers/supabase.js';
 import { makeDevLogin } from './dev/dev-login.js';
+import { ApiError } from './adapters/http/errors.js';
 
 export type RuntimeEnv = {
   ENVIRONMENT: 'local' | 'test' | 'staging' | 'production';
   DEPLOY_ID?: string;
   APP_ORIGIN: string;
   SUPABASE_URL?: string;
+  SUPABASE_PUBLIC_KEY?: string;
   SUPABASE_JWT_ISSUER?: string;
   SUPABASE_JWT_SECRET?: string;
   SUPABASE_SERVICE_ROLE_KEY?: string;
@@ -23,6 +25,8 @@ export function buildDeps(env: RuntimeEnv, conn: string): { deps: AppDeps; close
   const local = env.ENVIRONMENT === 'local';
   const adminSql = local && env.DEV_ADMIN_DATABASE_URL ? createSql(env.DEV_ADMIN_DATABASE_URL) : null;
   const issuer = env.SUPABASE_JWT_ISSUER ?? (env.SUPABASE_URL ? `${env.SUPABASE_URL}/auth/v1` : 'ninebike-local');
+  const publicKey = env.SUPABASE_PUBLIC_KEY;
+  const authOrigin = env.SUPABASE_URL;
   const deps: AppDeps = {
     db: new Db(sql),
     environment: env.ENVIRONMENT,
@@ -36,6 +40,20 @@ export function buildDeps(env: RuntimeEnv, conn: string): { deps: AppDeps; close
     },
     storage: env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY ? new SupabaseStorage(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY) : null,
     storageBucket: env.STORAGE_BUCKET ?? 'ninebike-private',
+    passwordSignIn: authOrigin && publicKey ? async (email, password) => {
+      const response = await fetch(`${authOrigin}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: { apikey: publicKey, 'content-type': 'application/json' },
+        body: JSON.stringify({ email, password }),
+        signal: AbortSignal.timeout(8000),
+      }).catch(() => { throw new ApiError('DEPENDENCY_UNAVAILABLE'); });
+      if (response.status === 429) throw new ApiError('RATE_LIMITED');
+      if (response.status >= 500) throw new ApiError('DEPENDENCY_UNAVAILABLE');
+      if (!response.ok) return null;
+      const { access_token, refresh_token } = await response.json() as { access_token?: string; refresh_token?: string };
+      if (!access_token || !refresh_token) throw new ApiError('DEPENDENCY_UNAVAILABLE');
+      return { access_token, refresh_token };
+    } : undefined,
     authAdmin: env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY
       ? new SupabaseAuthAdmin(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY)
       : local && adminSql

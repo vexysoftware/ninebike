@@ -3,7 +3,7 @@ import { api, devAuth, setDevToken, setOnAuthLost, supabase, requiresPasswordSet
 
 export const PROFILE_LABEL = { OWNER: 'Proprietário', MANAGER: 'Gerente', SELLER: 'Vendedor' } as const;
 export type Session = {
-  user_id: string; name: string; avatar?: string | null; email: string | null; profile: keyof typeof PROFILE_LABEL; scope: 'STORE' | 'ASSIGNED';
+  user_id: string; name: string; avatar?: string | null; email: string | null; username?: string | null; profile: keyof typeof PROFILE_LABEL; scope: 'STORE' | 'ASSIGNED';
   permissions: string[]; mfa_recent: boolean;
 };
 type Ctx = { session: Session | null; loading: boolean; needsPassword: boolean; reload: () => Promise<void>; signOut: () => Promise<void>; can: (p: string) => boolean };
@@ -15,6 +15,14 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [loading, setLoading] = useState(true);
   const reload = useCallback(async () => {
     try {
+      if (supabase) {
+        const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+        if (error) throw error;
+        if (data?.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
+          setSession(null);
+          return;
+        }
+      }
       const profile = await api.get<Session>('/api/v1/session');
       setNeedsPassword(await requiresPasswordSetup(profile.user_id));
       setSession(profile);
@@ -32,8 +40,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     setOnAuthLost(() => setSession(null));
     void reload();
-    const sub = supabase?.auth.onAuthStateChange(() => void reload());
-    return () => sub?.data.subscription.unsubscribe();
+    let pending: number | undefined;
+    const sub = supabase?.auth.onAuthStateChange(() => {
+      window.clearTimeout(pending);
+      pending = window.setTimeout(() => void reload(), 0);
+    });
+    return () => { window.clearTimeout(pending); sub?.data.subscription.unsubscribe(); };
   }, [reload]);
   const can = useCallback((p: string) => !!session?.permissions.includes(p), [session]);
   return <SessionContext.Provider value={{ session, loading, needsPassword, reload, signOut, can }}>{children}</SessionContext.Provider>;
