@@ -44,7 +44,7 @@ const formatAddress = (a: Address | null | undefined) => a && [
   [a.city, a.state].filter(Boolean).join(' – '), a.postal_code,
 ].filter(Boolean).join(' · ');
 
-type DirectoryContact = Contact & { status: 'active' | 'inactive' | 'deleted'; registration_code: string | null };
+type DirectoryContact = Contact & { status: 'active' | 'inactive' | 'deleted' };
 
 const DIRECTORY_TYPES = [
   ['', 'Todos'], ['CUSTOMER', 'Clientes'], ['SUPPLIER', 'Fornecedores'],
@@ -78,7 +78,7 @@ export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean 
 
   return (
     <>
-      <PageHead title={supplierOnly ? 'Fornecedores' : 'Clientes e fornecedores'}>
+      <PageHead title={supplierOnly ? 'Fornecedores' : 'Contatos'} subtitle={supplierOnly ? undefined : 'Cadastros de clientes, fornecedores e outros contatos.'}>
         <button className="btn btn-primary" onClick={() => setCreating(true)}><Icon name="plus" /> {supplierOnly ? 'Novo fornecedor' : 'Novo contato'}</button>
       </PageHead>
       <section className="contact-directory" aria-label="Lista de contatos">
@@ -123,9 +123,7 @@ export function ContactsPage({ supplierOnly = false }: { supplierOnly?: boolean 
                   {rows.map((c) => (
                     <tr key={c.id}>
                       <td><Link className="row-link" to={'/app/contatos/' + c.id}>{c.name}</Link>
-                        {(c.trade_name || c.registration_code) && <div className="subtle">
-                          {[c.trade_name, c.registration_code && 'Cód. ' + c.registration_code].filter(Boolean).join(' · ')}
-                        </div>}
+                        {c.trade_name && <div className="subtle">{c.trade_name}</div>}
                       </td>
                       <td className="mono">{c.cnpj ?? maskCpf(c.cpf)}</td>
                       <td>{[c.address?.city, c.address?.state].filter(Boolean).join(' – ') || '—'}</td>

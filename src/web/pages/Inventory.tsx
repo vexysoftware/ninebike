@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInput, formatCents, formatInstant, parseMoneyInput, useLoad, useToast, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInput, displaySku, formatCents, formatInstant, parseMoneyInput, useLoad, useToast, Select } from '../components/ui';
 import { useSession } from '../session';
 import { OfferCard } from './SalesKit';
 
@@ -114,7 +114,7 @@ function ProductCard({ p }: { p: Product }) {
       <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={p.type === 'ACCESSORY' ? 'box' : 'bike'} /><span>{p.category ?? typeLabel(p.type) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
       <div className="body">
         <Link className="name" to={`/app/estoque/${p.id}`}>{p.name}</Link>
-        <span className="meta">{[typeLabel(p.type), p.brand, p.color].filter(Boolean).join(' · ') || p.sku}</span>
+        <span className="meta">{[typeLabel(p.type), p.brand, p.color].filter(Boolean).join(' · ') || displaySku(p.sku)}</span>
         <div className="foot">
           <span className="price">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</span>
           <span className="stock-pill" data-level={level}>{text}</span>
@@ -178,7 +178,7 @@ export function InventoryPage() {
               <tr key={p.id}>
                 <td><div className="cell-flex"><Photo id={p.primary_photo_id} type={p.type} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
                   <div className="subtle">{[typeLabel(p.type), p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
-                <td className="mono subtle">{p.sku}</td>
+                <td className="mono subtle">{displaySku(p.sku) || "—"}</td>
                 <td className="num">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</td>
                 <td><div className="unit-row"><span className="stock-pill" data-level={level}>{text}</span><ProductStatus p={p} /></div></td>
               </tr>);
@@ -278,7 +278,7 @@ export function ProductDetailPage() {
   const close = (reload = true) => { setDlg(null); if (reload) p.reload(); };
   return (
     <>
-      <PageHead title={d.name} subtitle={[d.sku, typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
+      <PageHead title={d.name} subtitle={[displaySku(d.sku), typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
         {editable && <button className="btn" onClick={() => setDlg('edit')}><Icon name="edit" /> Editar produto</button>}
         {(editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
@@ -503,7 +503,7 @@ function OpeningDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
 
 function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean) => void }) {
   const { can } = useSession();
-  const [f, setF] = useState({ name: p.name, price: centsToInput(p.sale_price_cents), cost: centsToInput(p.reference_cost_cents), brand: p.brand ?? '', category: p.category ?? '', size: p.size ?? '', color: p.color ?? '', location: p.location ?? '', sku: p.sku });
+  const [f, setF] = useState({ name: p.name, price: centsToInput(p.sale_price_cents), cost: centsToInput(p.reference_cost_cents), brand: p.brand ?? '', category: p.category ?? '', size: p.size ?? '', color: p.color ?? '', location: p.location ?? '', sku: displaySku(p.sku) });
   const [err, setErr] = useState<string | null>(null);
   const [details, setDetails] = useState<TechnicalDraft>({});
   const cmd = useCommand();
@@ -514,7 +514,7 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
       setErr(null);
       const body: Record<string, unknown> = { expected_version: p.version };
       if (f.name !== p.name) body.name = f.name;
-      if (f.sku !== p.sku) body.sku = f.sku;
+      if (f.sku !== displaySku(p.sku)) body.sku = f.sku;
       if (price !== p.sale_price_cents) body.sale_price_cents = price;
       if (can('inventory.cost.read') && cost !== (p.reference_cost_cents ?? null)) body.reference_cost_cents = cost;
       for (const k of ['brand', 'category', 'size', 'color', 'location'] as const) if (f[k] !== (p[k] ?? '')) body[k] = f[k].trim() || null;
@@ -526,7 +526,7 @@ function EditProductDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boo
       {err && <div className="alert alert-danger">{err}</div>}
       <Field label="Nome">{(x) => <input {...x} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
       <div className="form-grid">
-        <Field label="SKU">{(x) => <input {...x} className="input mono" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />}</Field>
+        <Field label="SKU">{(x) => <input {...x} className="input mono" placeholder="Código a definir" value={f.sku} onChange={(e) => setF({ ...f, sku: e.target.value })} />}</Field>
         <Field label="Preço de venda" optional>{(x) => <input {...x} className="input" inputMode="decimal" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}</Field>
         {can('inventory.cost.read') && <Field label="Custo de referência" optional help="Não altera custo de entradas já registradas.">{(x) => <input {...x} className="input" inputMode="decimal" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />}</Field>}
         {(['brand', 'category', 'size', 'color', 'location'] as const).map((k) => <Field key={k} label={{ brand: 'Marca', category: 'Categoria', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>{(x) => <input {...x} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>)}

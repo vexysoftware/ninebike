@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { HttpError, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, formatCents, formatInstant, useLoad, Select } from '../components/ui';
+import { Empty, ErrorBox, Field, Loading, Status, displaySku, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { MfaPrompt } from './Auth';
 import { ReceiptsCard } from './Cash';
@@ -140,7 +140,7 @@ export function FiscalDocumentPage() {
         <div className="table-wrap" style={{ border: 0 }}><table className="table">
           <thead><tr><th>Item</th><th>NCM</th><th>CFOP</th><th className="num">Qtd.</th><th className="num">Total</th></tr></thead>
           <tbody>{s.items.map((i) => (
-            <tr key={i.position}><td>{i.description}<div className="subtle">{i.sku}{i.serial_number ? ` · série ${i.serial_number}` : ''}</div></td>
+            <tr key={i.position}><td>{i.description}<div className="subtle">{displaySku(i.sku)}{i.serial_number ? ` · série ${i.serial_number}` : ''}</div></td>
               <td><input aria-label={`NCM do item ${i.position + 1}`} className="input mono" style={{ width: 130 }} value={items[i.position]?.ncm ?? ''} disabled={!editable}
                 onChange={(e) => setItems({ ...items, [i.position]: { ...items[i.position], ncm: e.target.value } })} /></td>
               <td><input aria-label={`CFOP do item ${i.position + 1}`} className="input mono" style={{ width: 90 }} value={items[i.position]?.cfop ?? ''} disabled={!editable}

@@ -2,10 +2,8 @@
 import { expect, test } from '@playwright/test';
 import { login, mobile, uniq } from './helpers';
 
-test('venda rápida explica política ausente e estoque a conferir', async ({ page }) => {
-  let configured = false;
+test('venda rápida segue direto ao balcão e explica estoque a conferir', async ({ page }) => {
   const paging = { has_more: false, next_cursor: null };
-  await page.route('**/api/v1/commercial-policy', route => route.fulfill({ json: { data: configured ? { revision: 1 } : null } }));
   await page.route('**/api/v1/contacts?**', route => route.fulfill({ json: { data: [{ id: 'cliente-teste', name: 'Cliente de teste' }], page: paging } }));
   await page.route('**/api/v1/catalog/products?**', route => {
     const params = new URL(route.request().url()).searchParams;
@@ -19,8 +17,6 @@ test('venda rápida explica política ausente e estoque a conferir', async ({ pa
   });
   await login(page, 'dono@ninebike.local');
   await page.goto('/app/venda-rapida');
-  await expect(page.getByText('Política comercial não configurada')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Configurar política comercial' })).toHaveAttribute('href', '/app/configuracoes?secao=loja');
   const fillSale = async () => {
     await page.getByLabel('Buscar por nome ou celular').fill('Cliente de teste');
     await page.getByRole('button', { name: 'Cliente de teste' }).click();
@@ -28,12 +24,9 @@ test('venda rápida explica política ausente e estoque a conferir', async ({ pa
     await page.getByRole('button', { name: /Bike liberada/ }).click();
     await expect(page.getByLabel('Valor (R$)')).toHaveValue('2.490,00');
   };
-  await fillSale();
   const confirmSale = page.getByRole('button', { name: /Confirmar venda/ });
   await expect(confirmSale).toBeDisabled();
 
-  configured = true;
-  await page.reload();
   await page.getByLabel('Buscar produto').fill('Bike importada');
   await expect(page.getByText('Estoque a conferir')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Conferir estoque de Bike importada' })).toHaveAttribute('href', '/app/estoque/bike-importada');
@@ -66,9 +59,6 @@ test('venda rápida explica política ausente e estoque a conferir', async ({ pa
 test('venda completa até pedido confirmado (sem cobrança fictícia)', async ({ page, request }) => {
   const token = (await (await request.post('/api/v1/dev/login', { data: { email: 'dono@ninebike.local' } })).json()).data.access_token;
   const h = { authorization: `Bearer ${token}` };
-  const pol = await (await request.get('/api/v1/commercial-policy', { headers: h })).json();
-  if (!pol.data) await request.post('/api/v1/admin/policy-versions', { headers: { ...h, 'idempotency-key': crypto.randomUUID() },
-    data: { expected_revision: 0, reservation_minutes: 2880, quote_validity_minutes: 10080, seller_max_discount_bps: 500 } });
   const bike = `Venda E2E ${uniq()}`;
   await request.post('/api/v1/catalog/products', { headers: { ...h, 'idempotency-key': crypto.randomUUID() }, data: { name: bike, initial_quantity: 1, sale_price_cents: '990000' } });
 

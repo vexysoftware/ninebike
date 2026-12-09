@@ -123,7 +123,7 @@ function ExpenseDialog({ cats, onClose, onDone }: { cats: Category[]; onClose: (
   return (
     <Dialog open title="Nova despesa" onClose={onClose} footer={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn btn-primary" form="exp" disabled={cmd.busy}>Lançar</button></>}>
       <form id="exp" className="form-grid" onSubmit={submit}>
-        <Field label="Descrição">{(p) => <input {...p} className="input" required value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Aluguel da loja" />}</Field>
+        <Field label="Descrição">{(p) => <input {...p} className="input" required data-dialog-autofocus value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Aluguel da loja" />}</Field>
         <Field label="Categoria">{(p) => <Select {...p} className="input" value={f.category_id} onChange={(e) => setF({ ...f, category_id: e.target.value })}>
           {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>}</Field>
         <Field label="Valor total (R$)" error={err ?? undefined}>{(p) => <input {...p} className="input" inputMode="decimal" required value={f.amount} onChange={(e) => { setErr(null); setF({ ...f, amount: e.target.value }); }} placeholder="3.500,00" />}</Field>

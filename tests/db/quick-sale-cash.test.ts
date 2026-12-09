@@ -6,7 +6,7 @@ let owner: TestUser, seller: TestUser;
 beforeAll(async () => {
   owner = await makeUser('OWNER'); seller = await makeUser('SELLER');
   const [{ n }] = await admin`select count(*)::int n from identity.commercial_policies`;
-  if (n === 0) await call('POST', '/api/v1/admin/policy-versions', { user: owner, body: { expected_revision: 0, reservation_minutes: 120, quote_validity_minutes: 2880, seller_max_discount_bps: 500 } });
+  if (n === 1) await call('POST', '/api/v1/admin/policy-versions', { user: owner, body: { expected_revision: 1, reservation_minutes: 120, quote_validity_minutes: 2880, seller_max_discount_bps: 500 } });
   await admin`delete from finance.cash_entries where session_id in (select id from finance.cash_sessions where business_date = (now() at time zone 'America/Sao_Paulo')::date)`;
   await admin`delete from finance.cash_sessions where business_date = (now() at time zone 'America/Sao_Paulo')::date`;
 });

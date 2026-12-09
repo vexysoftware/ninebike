@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError, accessToken, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, displaySku, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
 
@@ -30,7 +30,6 @@ export function QuoteEditorPage() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const existing = useLoad(() => (id ? api.get<Quote>(`/api/v1/quotes/${id}`) : Promise.resolve(null)), [id]);
-  const policy = useLoad(() => api.get<{ revision: number } | null>('/api/v1/commercial-policy'), []);
   const [lines, setLines] = useState<Line[]>([]);
   const [freight, setFreight] = useState('');
   const [q, setQ] = useState('');
@@ -49,11 +48,10 @@ export function QuoteEditorPage() {
       setFreight(centsToInput(existing.data.freight_cents === '0' ? null : existing.data.freight_cents));
     }
   }, [existing.data]);
-  if (existing.loading || policy.loading) return <Loading rows={4} />;
-  if (existing.error || policy.error) return <><PageHead title={id ? 'Revisar proposta' : 'Nova proposta'} />
-    <ErrorBox error={existing.error ?? policy.error ?? 'Falha ao carregar a proposta.'} onRetry={existing.error ? existing.reload : policy.reload} />
+  if (existing.loading) return <Loading rows={4} />;
+  if (existing.error) return <><PageHead title={id ? 'Revisar proposta' : 'Nova proposta'} />
+    <ErrorBox error={existing.error} onRetry={existing.reload} />
   </>;
-  if (!policy.data) return <><PageHead title="Nova proposta" /><div className="alert alert-warn"><strong>Política comercial não configurada</strong>O proprietário precisa definir prazo de reserva, validade de proposta e limite de desconto em Configurações antes de vender.</div></>;
   if (!contactId) return <><PageHead title="Nova proposta" />
     <section className="card">
       <Field label="Buscar cliente por nome ou celular">{(p) => <input {...p} className="input" type="search"
@@ -116,7 +114,7 @@ export function QuoteEditorPage() {
           <button className="btn"><Icon name="search" /> Buscar</button>
         </form>
         {results.length > 0 && <ul className="timeline" style={{ marginTop: 12 }}>{results.map((p) => (
-          <li key={p.id}><span className="dot" /><div className="unit-row"><span style={{ flex: 1 }}>{p.name} <span className="subtle">{p.sku} · {formatCents(p.sale_price_cents)} · disponível {p.counts.available ?? '—'}</span></span>
+          <li key={p.id}><span className="dot" /><div className="unit-row"><span style={{ flex: 1 }}>{p.name} <span className="subtle">{displaySku(p.sku) && displaySku(p.sku) + ' · '}{formatCents(p.sale_price_cents)} · disponível {p.counts.available ?? '—'}</span></span>
             <button className="btn btn-sm" disabled={!p.sale_price_cents} onClick={() => { setLines([...lines, { product_id: p.id, name: p.name, price: p.sale_price_cents, quantity: '1', discount: '' }]); setResults([]); setQ(''); }}>
               {p.sale_price_cents ? 'Adicionar' : 'Sem preço'}</button></div></li>))}</ul>}
         <div className="form-grid" style={{ marginTop: 16, maxWidth: 260 }}>

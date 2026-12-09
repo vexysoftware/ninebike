@@ -26,7 +26,7 @@ function NavGroup({ id, icon, label, items, current }: { id: string; icon: strin
 }
 
 const TITLES: Array<[RegExp, string, string?]> = [
-  [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Cliente', '/app/contatos'], [/^\/app\/contatos/, 'Clientes'],
+  [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Ficha de contato', '/app/contatos'], [/^\/app\/contatos/, 'Contatos'],
   [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
   [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
@@ -34,7 +34,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/comissoes/, 'Comissões'], [/^\/app\/notas/, 'Notas fiscais'], [/^\/app\/fornecedores/, 'Fornecedores'],
   [/^\/app\/ia/, 'Vendas IA'], [/^\/app\/financeiro/, 'Financeiro'], [/^\/app\/configuracoes/, 'Configurações'],
 ];
-const PARENT: Record<string, string> = { '/app/contatos': 'Clientes', '/app/estoque': 'Catálogo e estoque', '/app/vendas': 'Vendas', '/app/oficina': 'Ordens de serviço' };
+const PARENT: Record<string, string> = { '/app/contatos': 'Contatos', '/app/estoque': 'Catálogo e estoque', '/app/vendas': 'Vendas', '/app/oficina': 'Ordens de serviço' };
 
 function Crumbs({ path }: { path: string }) {
   const hit = TITLES.find(([re]) => re.test(path));
@@ -85,7 +85,7 @@ export function Shell() {
           <div className="nav-section">Balcão</div>
           <NavLink to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</NavLink>
           <NavLink to="/app/pipeline"><Icon name="kanban" /> Negociações</NavLink>
-          <NavLink to="/app/contatos"><Icon name="users" /> Clientes</NavLink>
+          <NavLink to="/app/contatos"><Icon name="users" /> Contatos</NavLink>
           <NavLink to="/app/estoque"><Icon name="box" /> Catálogo e estoque</NavLink>
           <NavLink to="/app/vendas"><Icon name="cart" /> Vendas</NavLink>
           <NavLink to="/app/caixa"><Icon name="wallet" /> Caixa do dia</NavLink>

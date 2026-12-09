@@ -159,6 +159,7 @@ export function SettingsPage() {
   const [invite, setInvite] = useState(false);
   const [mfaRetry, setMfaRetry] = useState<null | (() => Promise<unknown>)>(null);
   const [newStage, setNewStage] = useState('');
+  const [stageAction, setStageAction] = useState<{ stage: StageRow; kind: 'rename' | 'archive' } | null>(null);
   const cmd = useCommand();
 
   // Ato sensível: se a API pedir MFA recente, pede o TOTP e repete a mesma intenção (mesma chave).
@@ -181,12 +182,18 @@ export function SettingsPage() {
     await cmd.run('POST', '/api/v1/pipeline-stages/reorder', { stages: list.map((s) => ({ id: s.id, expected_version: s.version })) }, { success: 'Ordem das etapas salva.' });
     stages.reload();
   }
-  async function renameStage(s: StageRow) {
-    const name = window.prompt('Novo nome da etapa', s.name)?.trim();
-    if (name && name !== s.name && (await cmd.run('PATCH', `/api/v1/pipeline-stages/${s.id}`, { expected_version: s.version, name }, { success: 'Etapa renomeada.' }))) stages.reload();
-  }
-  async function archiveStage(s: StageRow) {
-    if (window.confirm(`Arquivar a etapa “${s.name}”? O histórico é preservado.`) && (await cmd.run('POST', `/api/v1/pipeline-stages/${s.id}/archive`, { expected_version: s.version }, { success: 'Etapa arquivada.' }))) stages.reload();
+  async function saveStageAction(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (!stageAction) return;
+    const { stage, kind } = stageAction;
+    const name = String(new FormData(e.currentTarget).get('name') ?? '').trim();
+    const path = `/api/v1/pipeline-stages/${stage.id}`;
+    const version = { expected_version: stage.version };
+    if (kind === 'rename' && (!name || name === stage.name)) return;
+    const result = kind === 'rename'
+      ? await cmd.run('PATCH', path, { ...version, name }, { success: 'Etapa renomeada.' })
+      : await cmd.run('POST', path + '/archive', version, { success: 'Etapa arquivada.' });
+    if (result) { setStageAction(null); stages.reload(); }
   }
   async function addStage(e: FormEvent) {
     e.preventDefault();
@@ -197,7 +204,7 @@ export function SettingsPage() {
   return (
     <>
       <PageHead title="Configurações" />
-      {manageAccess && <div className="filters">
+      {manageAccess && <div className="settings-nav">
         <Segmented label="Seções de configurações" value={section} onChange={(id) => setParams({ secao: id }, { replace: true })} options={sections} />
       </div>}
       {section === 'equipe' && <>
@@ -228,28 +235,30 @@ export function SettingsPage() {
       <DeviceConfirmationCard legacy={supabase ? <MfaEnrollCard /> : null} />
       </>}
       {section === 'loja' && <>
-      <div className="grid-2">
+      <div className="grid-2 settings-operation">
         <section className="card">
           <div className="card-head"><h2>Etapas das negociações</h2></div>
           {stages.loading ? <Loading /> : stages.error ? <ErrorBox error={stages.error} onRetry={stages.reload} /> : (
-            <ol style={{ listStyle: 'none', padding: 0, margin: 0, display: 'grid', gap: 8 }}>
+            <ol className="settings-stages">
               {stages.data?.map((s, i) => (
-                <li key={s.id} className="unit-row" style={{ borderBottom: '1px solid var(--line)', paddingBottom: 8 }}>
-                  <span style={{ flex: 1 }}>{s.name} <span className="subtle">· {s.kind === 'OPEN' ? 'Em aberto' : s.kind === 'WON' ? 'Ganho' : 'Perdido'} · {s.total}</span></span>
+                <li key={s.id}>
+                  <div className="settings-stage-name"><strong>{s.name}</strong><span className="subtle"> {s.kind === 'OPEN' ? 'Em aberto' : s.kind === 'WON' ? 'Ganho' : 'Perdido'} · {s.total}</span></div>
+                  <div className="settings-stage-actions">
                   <button className="btn btn-ghost btn-sm icon-btn" aria-label={`Subir ${s.name}`} disabled={i === 0 || cmd.busy} onClick={() => void moveStage(i, -1)}><Icon name="arrowUp" /></button>
                   <button className="btn btn-ghost btn-sm icon-btn" aria-label={`Descer ${s.name}`} disabled={i === stages.data!.length - 1 || cmd.busy} onClick={() => void moveStage(i, 1)}><Icon name="arrowDown" /></button>
-                  <button className="btn btn-sm" onClick={() => void renameStage(s)}>Renomear</button>
-                  <button className="btn btn-sm" disabled={s.total > 0} title={s.total > 0 ? 'Mova as oportunidades antes' : undefined} onClick={() => void archiveStage(s)}>Arquivar</button>
+                  <button className="btn btn-sm" onClick={() => { cmd.reset(); setStageAction({ stage: s, kind: 'rename' }); }}>Renomear</button>
+                  <button className="btn btn-sm" disabled={s.total > 0} title={s.total > 0 ? 'Mova as oportunidades antes' : undefined} onClick={() => { cmd.reset(); setStageAction({ stage: s, kind: 'archive' }); }}>Arquivar</button>
+                  </div>
                 </li>))}
             </ol>
           )}
-          <form onSubmit={addStage} className="toolbar" style={{ marginTop: 16 }}>
+          <form onSubmit={addStage} className="toolbar settings-stage-add">
             <div className="field search"><label htmlFor="ns">Nova etapa em aberto</label><input id="ns" className="input" value={newStage} onChange={(e) => setNewStage(e.target.value)} /></div>
-            <button className="btn">Adicionar</button>
+            <button className="btn" disabled={cmd.busy || !newStage.trim()}>Adicionar</button>
           </form>
         </section>
         {manageAccess && <section className="card">
-          <div className="card-head"><h2>Entrada de novos clientes</h2></div>
+          <div className="card-head"><h2>Distribuição de novos leads</h2></div>
 
           {settings.data && users.data && (
             <Field label="Responsável pelos novos leads">{(p) => (
@@ -262,8 +271,17 @@ export function SettingsPage() {
           )}
         </section>}
       </div>
-      {manageAccess && <><StoreCard /><PolicyCard /><FiscalSettingsCard /></>}
+      {manageAccess && <><StoreCard /><FiscalSettingsCard /></>}
       </>}
+      {stageAction && <Dialog open title={stageAction.kind === 'rename' ? 'Renomear etapa' : 'Arquivar etapa'} onClose={() => setStageAction(null)}
+        footer={<><button type="button" className="btn" onClick={() => setStageAction(null)}>Cancelar</button>
+          <button form="edit-stage" className="btn btn-primary" disabled={cmd.busy}>{stageAction.kind === 'rename' ? 'Salvar nome' : 'Arquivar etapa'}</button></>}>
+        <form id="edit-stage" onSubmit={saveStageAction}>
+          {stageAction.kind === 'rename' ? <Field label="Nome da etapa">{(props) =>
+            <input {...props} name="name" className="input" required defaultValue={stageAction.stage.name} data-dialog-autofocus />}</Field>
+            : <p>Arquivar “{stageAction.stage.name}”? O histórico da etapa será preservado.</p>}
+        </form>
+      </Dialog>}
       {section === 'integracoes' && <>
       <AgentKeysCard />
       <WebhooksCard />
@@ -332,31 +350,5 @@ function MfaEnrollCard() {
       </div>}
       {msg && <p style={{ marginTop: 8 }}>{msg}</p>}
     </details>
-  );
-}
-
-function PolicyCard() {
-  const pol = useLoad(() => api.get<{ revision: number; reservation_minutes: number; quote_validity_minutes: number; seller_max_discount_bps: number } | null>('/api/v1/commercial-policy'), []);
-  const [f, setF] = useState({ resH: '', valD: '', disc: '' });
-  const cmd = useCommand();
-  const p = pol.data;
-  return (
-    <section className="card">
-      <div className="card-head"><h2>Política comercial</h2>{p ? <Status tone="ok">Revisão {p.revision}</Status> : <Status tone="warn">Não configurada</Status>}</div>
-
-      {p && <p style={{ marginBottom: 12 }}>Reserva {p.reservation_minutes / 60} h · validade da proposta {p.quote_validity_minutes / 1440} dia(s) · desconto da vendedora até {p.seller_max_discount_bps / 100}%</p>}
-      <form className="form-grid" onSubmit={async (e) => {
-        e.preventDefault();
-        const body = { expected_revision: p?.revision ?? 0, reservation_minutes: Math.round(Number(f.resH.replace(',', '.')) * 60),
-          quote_validity_minutes: Math.round(Number(f.valD.replace(',', '.')) * 1440), seller_max_discount_bps: Math.round(Number(f.disc.replace(',', '.')) * 100) };
-        if (await cmd.run('POST', '/api/v1/admin/policy-versions', body, { success: 'Política salva.' })) pol.reload();
-      }}>
-        <Field label="Prazo da reserva (horas)">{(x) => <input {...x} className="input" inputMode="decimal" value={f.resH} onChange={(e) => setF({ ...f, resH: e.target.value })} placeholder="48" />}</Field>
-        <Field label="Validade da proposta (dias)">{(x) => <input {...x} className="input" inputMode="decimal" value={f.valD} onChange={(e) => setF({ ...f, valD: e.target.value })} placeholder="7" />}</Field>
-        <Field label="Desconto máximo da vendedora (%)">{(x) => <input {...x} className="input" inputMode="decimal" value={f.disc} onChange={(e) => setF({ ...f, disc: e.target.value })} placeholder="5" />}</Field>
-        <div className="form-actions" style={{ alignSelf: 'end' }}><button className="btn btn-primary" disabled={cmd.busy}>Salvar nova revisão</button></div>
-      </form>
-      {cmd.error != null && <div className="alert alert-danger" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
-    </section>
   );
 }
