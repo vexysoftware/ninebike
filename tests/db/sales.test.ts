@@ -106,6 +106,36 @@ describe('reserva e pedido', () => {
     expect(i.cost_snapshot_cents).toBeNull();
   });
 
+  it('registra devolução parcial de forma idempotente e sem movimentar estoque ou caixa', async () => {
+    const product = await bike(2, '800000');
+    const q = (await quote(owner, [{ product_id: product, quantity: 2 }])).body.data.id;
+    await call('POST', '/api/v1/reservations', { user: owner, body: { quote_id: q, quote_version: 1 } });
+    const sale = await call('POST', '/api/v1/orders', { user: owner, body: {
+      quote_id: q, quote_version: 1, allocations: [{ mode: 'PIX', principal_cents: '1600000', due_date: today }],
+    } });
+    const path = `/api/v1/orders/${sale.body.data.id}/returns`;
+    const position = sale.body.data.items?.[0]?.position ?? 0;
+    const key = crypto.randomUUID();
+    const body = { reason: 'Cliente solicitou troca no balcão', items: [{ position, quantity: 1 }] };
+    const create = (opts = {}) => call('POST', path, { user: seller, body, ...opts });
+    const [first, second] = await Promise.all([create(), create()]);
+    expect([first.status, second.status].sort()).toEqual([201, 422]);
+    const id = (first.status === 201 ? first : second).body.data.id;
+    const list = await call('GET', path, { user: seller });
+    expect(list.body.data).toMatchObject([{ id, items: [{ position, quantity: 1 }] }]);
+    expect((await call('POST', `/api/v1/orders/${sale.body.data.id}/cancellations`, { user: seller, body: {
+      expected_version: 1, reason: 'Teste',
+    } })).body.details.reason).toBe('order_has_return_request');
+    expect((await call('POST', `${path}/${id}/cancellations`, { user: seller, body: { reason: 'Cliente ficou com o item' } })).status).toBe(200);
+    const reopened = await create({ key });
+    expect(reopened.status).toBe(201);
+    expect((await create({ key })).body.data).toEqual(reopened.body.data);
+    expect(await admin`select state from inventory.inventory_units where product_id = ${product}`).toEqual([
+      expect.objectContaining({ state: 'COMMITTED' }), expect.objectContaining({ state: 'COMMITTED' }),
+    ]);
+    expect(await admin`select 1 from finance.cash_entries where order_id = ${sale.body.data.id}`).toHaveLength(0);
+  });
+
   it('Registro de vendas: vendedora vê a loja e cancela pedido sem recebimento e o estoque volta', async () => {
     const p = await bike(1);
     const buyer = await contact(owner);

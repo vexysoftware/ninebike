@@ -115,6 +115,10 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  return_quantity: 'Confira a quantidade disponível para devolução e atualize a venda.',
+  order_has_return_request: 'Cancele a solicitação de devolução antes de cancelar o pedido.',
+  inactive_order: 'Este pedido já está cancelado.',
+
   inactive_contact: 'Reative o cadastro antes de iniciar um novo atendimento ou venda.',
   receive_by_installment: 'Registre a baixa da parcela em Contas a receber.',
   order_unavailable_for_schedule: 'Este pedido já tem parcelas, tem recebimentos ou está encerrado.',

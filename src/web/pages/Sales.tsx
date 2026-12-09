@@ -5,6 +5,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, displaySku, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
+import { ReturnsCard } from './Returns';
 
 type QuoteItem = { id: string; product_id: string; unit_id: string | null; unit_code: string | null; quantity: number; unit_price_cents: string; discount_cents: string; description: string; line_total_cents: string };
 type Quote = {
@@ -348,6 +349,7 @@ export function OrderPage() {
           <td className="num">{i.quantity}</td><td className="num">{formatCents(i.line_total_cents)}</td>
           {session?.profile === 'OWNER' && <td className="num">{i.cost_snapshot_cents ? formatCents(i.cost_snapshot_cents) : 'não informado'}</td>}</tr>)}</tbody>
       </table></div>
+      <ReturnsCard orderId={d.id} items={d.items ?? []} canRequest={d.commercial_state !== 'CANCELLED'} />
       {d.delivery_state !== 'DELIVERED' && <p className="subtle">A confirmação de entrega no sistema depende da integração com o provedor de pagamento.</p>}
       {session?.permissions.includes('orders.cancel') && d.commercial_state === 'CONFIRMED' && d.coverage_state === 'NONE' && BigInt(d.recorded_receipts_cents ?? '0') === 0n && (
         <section className="card">

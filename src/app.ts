@@ -422,6 +422,12 @@ route('GET', '/api/v1/orders', async (c) => {
 });
 route('GET', '/api/v1/orders/{id}', async (c) => ok(c, await q(c, 'order_get', [c.params.id])));
 route('POST', '/api/v1/orders/{id}/cancellations', async (c) => command(c, 'order.cancel', 'order_cancel', [c.params.id, await body(c, S.orderCancel)]));
+route('GET', '/api/v1/orders/{id}/returns', async (c) => ok(c, await q(c, 'order_return_list', [c.params.id])));
+route('POST', '/api/v1/orders/{id}/returns', async (c) =>
+  command(c, 'return.create', 'order_return_create', [c.params.id, await body(c, S.orderReturnCreate)], 201));
+route('POST', '/api/v1/orders/{id}/returns/{returnId}/cancellations', async (c) =>
+  command(c, 'return.cancel', 'order_return_cancel', [c.params.id, c.params.returnId, await body(c, S.reasonOnly)]));
+
 // Entrega e cobrança dependem do recebimento oficial (PSP, T07) — indisponíveis, sem sucesso fictício.
 route('POST', '/api/v1/orders/{id}/deliveries', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'payment_provider_pending' }); });
 route('POST', '/api/v1/payments', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'payment_provider_pending' }); });
