@@ -218,8 +218,8 @@ export function SettingsPage() {
       {section === 'equipe' && <>
       <section className="card">
         <div className="card-head"><h2>Equipe</h2><div className="unit-row">
-          <button className="btn" onClick={() => setCreateSeller(true)}>Criar vendedora sem e-mail</button>
-          <button className="btn btn-primary" onClick={() => setInvite(true)}><Icon name="plus" /> Convidar pessoa</button>
+          <button className="btn" onClick={() => setInvite(true)}>Convidar pessoa</button>
+          <button className="btn btn-primary" onClick={() => setCreateSeller(true)}><Icon name="plus" /> Criar conta</button>
         </div></div>
         {users.loading ? <Loading /> : users.error ? <ErrorBox error={users.error} onRetry={users.reload} /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="table">
@@ -318,16 +318,17 @@ function StaffAccountDialog({ member, onClose, onSaved, sensitive }: {
   sensitive: (fn: () => Promise<unknown>) => Promise<void>;
 }) {
   const cmd = useCommand();
-  const title = member ? 'Vincular e-mail' : 'Criar vendedora sem e-mail';
+  const title = member ? 'Vincular e-mail' : 'Criar conta';
   return <Dialog open title={title} onClose={onClose}>
     <form className="personal-profile-form" onSubmit={(e) => {
       e.preventDefault();
       const values = Object.fromEntries(new FormData(e.currentTarget));
+      if (!String(values.email ?? '').trim()) delete values.email;
       void sensitive(async () => {
         let mfa = false;
         const result = await cmd.run(member ? 'PATCH' : 'POST',
           member ? `/api/v1/admin/users/${member.id}/email` : '/api/v1/admin/seller-accounts', values,
-          { quiet: true, success: member ? 'E-mail vinculado.' : 'Acesso de vendedora criado.',
+          { quiet: true, success: member ? 'E-mail vinculado.' : 'Conta criada.',
             onError: (error) => { mfa = error instanceof HttpError && error.code === 'MFA_RECENCY_REQUIRED'; } });
         if (result) { onSaved(); onClose(); }
         return mfa ? 'MFA' : result;
@@ -339,6 +340,8 @@ function StaffAccountDialog({ member, onClose, onSaved, sensitive }: {
       </> : <>
         <Field label="Nome">{(p) => <input {...p} className="input" name="name" maxLength={100} required />}</Field>
         <Field label="Nome de usuário">{(p) => <input {...p} className="input" name="username" minLength={3} maxLength={32} autoCapitalize="none" required />}</Field>
+        <Field label="E-mail confirmado" optional>{(p) => <input {...p} className="input" name="email" type="email" maxLength={254} />}</Field>
+        <Field label="Perfil">{(p) => <Select {...p} className="input" name="profile" defaultValue="SELLER"><ProfileOptions /></Select>}</Field>
         <Field label="Senha inicial" help="Use pelo menos 12 caracteres.">{(p) => <input {...p} className="input" name="password" type="password" autoComplete="new-password" minLength={12} maxLength={72} required />}</Field>
       </>}
       {cmd.error != null && !(cmd.error instanceof HttpError && cmd.error.code === 'MFA_RECENCY_REQUIRED') && <p className="alert alert-danger" role="alert">{describeError(cmd.error)}</p>}

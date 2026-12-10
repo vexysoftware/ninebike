@@ -59,4 +59,13 @@ it('cria a vendedora por usuário e vincula o e-mail ao mesmo perfil', async () 
   expect(attachEmail).toHaveBeenCalledTimes(1);
   const [profile] = await admin`select username, email from identity.profiles where id = ${id}`;
   expect(profile).toMatchObject({ username, email });
+  const managerName = 'qa-' + crypto.randomUUID().slice(0, 8);
+  const managerEmail = managerName + '@example.test';
+  const managerPayload = { name: 'Gerente QA', username: managerName, email: managerEmail, profile: 'MANAGER', password: 'senha teste segura' };
+  createPasswordUser.mockRejectedValueOnce(new Error('Interrupção simulada no provedor'));
+  expect((await call('POST', path, { user: owner, body: managerPayload, handler })).status).toBe(500);
+  expect((await call('POST', path, { user: owner, body: managerPayload, handler })).status).toBe(201);
+  const [manager] = await admin`select p.email, r.role from identity.profiles p
+    join identity.user_roles r on r.user_id=p.id where p.username=${managerName}`;
+  expect(manager).toMatchObject({ email: managerEmail, role: 'MANAGER' });
 });

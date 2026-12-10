@@ -13,6 +13,7 @@ from zipfile import BadZipFile, ZipFile
 HEAD = ("ID", "Número do pedido", "Data", "Situação", "ID contato", "Nome do contato")
 ITEM = ("Descrição", "Quantidade", "Valor unitário", "Desconto item", "Desconto do pedido rateado",
         "Frete pedido rateado", "Despesas pedido rateado")
+ORDER_ADJUSTMENTS = ("Desconto do pedido (% ou valor)", "Frete pedido", "Despesas pedido")
 NUMBER = re.compile(r"(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)(?:,[0-9]+)?")
 
 
@@ -34,7 +35,7 @@ def cents(value):
 def rows(stream, path):
     reader = csv.DictReader(stream, strict=True)
     columns = reader.fieldnames or []
-    if len(columns) != len(set(columns)) or not set(HEAD + ITEM).issubset(columns):
+    if len(columns) != len(set(columns)) or not set(HEAD + ITEM + ORDER_ADJUSTMENTS).issubset(columns):
         raise ValueError(f"{path.name}: colunas incompatíveis com a exportação.")
     for row in reader:
         if None in row or None in row.values():
@@ -58,7 +59,7 @@ def export_rows(path):
 
 def read_orders(files):
     orders = {}
-    for path in files:
+    for source_index, path in enumerate(files):
         for row in export_rows(path):
             oid, number, day, status, contact, customer = [row[key] for key in HEAD]
             if not re.fullmatch(r"[0-9]+", oid) or not re.fullmatch(r"[0-9]+", number) or not status or not customer:
@@ -67,19 +68,22 @@ def read_orders(files):
                 raise ValueError(f"{path.name}: ID de contato inválido.")
             header = dict(external_id=oid, order_number=number, ordered_on=datetime.strptime(day, "%d/%m/%Y").date().isoformat(),
                           status=status, external_contact_id=contact if contact and int(contact) else None, customer_name=customer)
-            order = orders.setdefault(oid, dict(header=header, items=[], total_cents=0, source=[]))
+            order = orders.setdefault(oid, dict(header=header, items=[], total_cents=0, source=[], source_index=source_index))
             if order["header"] != header:
                 raise ValueError(f"{path.name}: mesmo pedido com cabeçalhos divergentes.")
-            if any(row == line for line in order["source"]):
-                raise ValueError(f"{path.name}: linhas idênticas para um pedido. Confira a sobreposição dos lotes.")
+            if order["source_index"] != source_index:
+                raise ValueError(f"{path.name}: pedido repetido em dois arquivos de entrada.")
             desc, qty, price, line_discount, shared_discount, freight, expense = [row[key] for key in ITEM]
             quantity = amount(qty)
             unit_price = amount(price)
             if not desc or quantity <= 0:
                 raise ValueError(f"{path.name}: item sem descrição ou quantidade válida.")
-            total = quantity * unit_price - amount(line_discount) - amount(shared_discount) + amount(freight) + amount(expense)
+            line_adjustments = (line_discount, shared_discount, freight, expense)
+            if any(amount(value) for value in line_adjustments) or any(amount(row[column]) for column in ORDER_ADJUSTMENTS):
+                order["total_cents"] = None
             order["items"].append(dict(description=desc, quantity=qty, unit_price_cents=str(cents(unit_price))))
-            order["total_cents"] += cents(total)
+            if order["total_cents"] is not None:
+                order["total_cents"] += cents(quantity * unit_price)
             order["source"].append(row)
     return [dict(**o["header"], items=o["items"], source=o["source"], total_cents=o["total_cents"]) for o in orders.values()]
 
@@ -99,6 +103,7 @@ declare
   added int;
   linked int;
   gross numeric;
+  missing_totals int;
 begin
   if exists (
     select 1 from jsonb_array_elements(batch) b
@@ -111,7 +116,7 @@ begin
   from jsonb_populate_recordset(null::integrations.olist_order_history, batch)
   on conflict (external_id) do nothing;
   get diagnostics added = row_count;
-  select count(c.contact_id), sum(h.total_cents) into linked,gross
+  select count(c.contact_id), sum(h.total_cents), count(*) filter (where h.total_cents is null) into linked,gross,missing_totals
     from integrations.olist_order_history h join jsonb_array_elements(batch) b on h.external_id=b->>'external_id'
     left join integrations.olist_contact_import c on c.external_id=h.external_contact_id;
   if added > 0 then
@@ -119,7 +124,7 @@ begin
     values ('SYSTEM','order.olist_imported','order_history','ALLOW',jsonb_build_object('created',added));
   end if;
   perform set_config('ninebike.olist_order_result',jsonb_build_object('pedidos',jsonb_array_length(batch),
-    'criados',added,'vinculados_a_contatos',linked,'total_centavos',gross)::text,true);
+    'criados',added,'vinculados_a_contatos',linked,'total_centavos_sem_desconto',gross,'totais_a_conferir',missing_totals)::text,true);
 end $$;
 select current_setting('ninebike.olist_order_result')::jsonb as resultado;
 {"commit" if apply else "rollback"};

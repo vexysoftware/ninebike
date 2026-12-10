@@ -90,7 +90,7 @@ export function LoginPage() {
         )}
         {error && <div className="alert alert-danger" role="alert">{error}</div>}
         <button className="btn btn-primary" disabled={busy}>{busy ? 'Entrando…' : step === 'mfa' ? 'Confirmar código' : 'Entrar'}</button>
-        <p className="subtle">O acesso é por convite. Peça ao proprietário da loja.</p>
+        <p className="subtle">Peça ao proprietário da loja para criar seu acesso.</p>
       </form>
     </div>
   );

@@ -239,12 +239,14 @@ route('PATCH', '/api/v1/admin/users/{id}/access', async (c) =>
   command(c, 'admin.access.update', 'admin_update_access', [c.params.id, await body(c, S.accessPatch)]));
 
 route('POST', '/api/v1/admin/seller-accounts', async (c) => {
-  const { name, username, password } = await body(c, S.staffPasswordAccount);
+  const { name, username, password, profile = 'SELLER', email: rawEmail } = await body(c, S.staffPasswordAccount);
   if (new TextEncoder().encode(password).length > 72) throw fieldError('password', 'too_long');
   const admin = c.deps.authAdmin;
   if (!admin?.createPasswordUser) throw new ApiError('CAPABILITY_UNAVAILABLE');
-  const email = `${username}@accounts.invalid`;
-  const reservation = await command(c, 'admin.seller.reserve', 'admin_create_invitation', [{ name, username, email, profile: 'SELLER' }], 201);
+  const email = rawEmail ? normalizeEmail(rawEmail) : `${username}@accounts.invalid`;
+  if (rawEmail && email.endsWith('@accounts.invalid')) throw fieldError('email', 'invalid_value');
+  const reservation = await command(c, 'admin.seller.reserve', 'admin_create_invitation',
+    [{ name, username, email, profile, password_account: true }], 201);
   if (reservation.headers.get('idempotent-replayed')) {
     const p = await principal(c);
     const { users } = await c.deps.db.query<{ users: Array<{ email: string }> }>('admin_list_users', [p.userId]);
