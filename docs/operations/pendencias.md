@@ -17,7 +17,7 @@ O [mapa do Olist](migracao-olist.md) reúne as evidências por módulo. O quadro
 
 | Item | Situação | Como foi verificado |
 | --- | --- | --- |
-| Supabase de produção | Projeto `jsmafmdypncntufapjrn`, mesmo projeto no login e no banco | `GET https://ninebike-two.vercel.app/health` |
+| Supabase de produção | Projeto `jsmafmdypncntufapjrn`, mesmo projeto no login e no banco | `GET https://app.ninebike.com.br/health` |
 | Migrations | **27 aplicadas**, a última é `20261206000300_external_order_receipts.sql`. Todas as do `main` estão aplicadas | `/health` comparado com `supabase/migrations/` no `main` (`6a1d5c1`) |
 | Conexão do backend | Papel restrito `ninebike_api`, `db: ok` | `/health` |
 | Receptor da Karen | `POST /agent/v1/lead-signals` publicado; corpo vazio → 422 | `curl` em produção |
