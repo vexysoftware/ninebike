@@ -4,7 +4,7 @@ export { apiDatabaseUrl };
 
 export function runtimeEnv(e: NodeJS.ProcessEnv): RuntimeEnv {
   const environment = (e.ENVIRONMENT as RuntimeEnv['ENVIRONMENT']) ?? (e.VERCEL_ENV === 'production' ? 'production' : 'staging');
-  const host = environment === 'production' ? 'https://ninebike-two.vercel.app'
+  const host = environment === 'production' ? 'https://app.ninebike.com.br'
     : e.APP_ORIGIN ?? (e.VERCEL_URL ? `https://${e.VERCEL_URL}` : 'http://localhost');
   return {
     ENVIRONMENT: environment,

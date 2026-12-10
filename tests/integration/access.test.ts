@@ -82,9 +82,9 @@ describe('administração com MFA recente', () => {
   });
   it('convite aceito cria perfil com o papel do convite; signup sem convite não', async () => {
     const invites: string[] = [];
-    const app = makeApp({ appOrigin: 'https://ninebike-two.vercel.app/', authAdmin: { inviteUser: async (email, _name, redirect) => {
+    const app = makeApp({ appOrigin: 'https://app.ninebike.com.br/', authAdmin: { inviteUser: async (email, _name, redirect) => {
       invites.push(email);
-      expect(redirect).toBe('https://ninebike-two.vercel.app/app/entrar');
+      expect(redirect).toBe('https://app.ninebike.com.br/app/entrar');
     } } });
     const r = await call('POST', '/api/v1/admin/invitations', { user: owner, handler: app, body: { email: 'Vendedora.Nova@Teste.local', name: 'Vendedora Nova', profile: 'SELLER' } });
     expect(r.status).toBe(201);

@@ -8,7 +8,7 @@ import { API_URL } from '../support/env';
 describe('Vercel', () => {
   it('usa o domínio oficial em produção mesmo quando há um endereço de deploy antigo', () => {
     expect(runtimeEnv({ VERCEL_ENV: 'production', APP_ORIGIN: 'https://old.vercel.app',
-      VERCEL_PROJECT_PRODUCTION_URL: 'old.vercel.app' }).APP_ORIGIN).toBe('https://ninebike-two.vercel.app');
+      VERCEL_PROJECT_PRODUCTION_URL: 'old.vercel.app' }).APP_ORIGIN).toBe('https://app.ninebike.com.br');
     expect(runtimeEnv({ VERCEL_ENV: 'preview', VERCEL_URL: 'preview.vercel.app' }).APP_ORIGIN).toBe('https://preview.vercel.app');
   });
   it('reescrita leva /api/v1 à app; caminho fora da lista → 404', async () => {
