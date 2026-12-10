@@ -27,7 +27,8 @@ function NavGroup({ id, icon, label, items, current }: { id: string; icon: strin
 
 const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/perfil/, 'Meu perfil'], [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Ficha de contato', '/app/contatos'], [/^\/app\/contatos/, 'Contatos'],
-  [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
+  [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'],
+  [/^\/app\/vendas\/historico$/, 'Histórico de pedidos', '/app/vendas'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
   [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
   [/^\/app\/oficina\/./, 'Ordem de serviço', '/app/oficina'], [/^\/app\/oficina/, 'Ordens de serviço'],
