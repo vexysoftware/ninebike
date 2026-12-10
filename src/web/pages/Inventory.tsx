@@ -285,7 +285,7 @@ export function ProductDetailPage() {
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
           { label: 'Ajuste de estoque', icon: 'sort', onSelect: () => setDlg('adjust'), disabled: !(manage && d.active) },
         ]} />}
-        {editable && d.active && <button className="btn" onClick={() => setDlg('archive')}><Icon name="archive" /> Retirar do catálogo</button>}
+        {editable && (d.active || pending) && <button className="btn" onClick={() => setDlg('archive')}><Icon name="archive" /> Retirar do catálogo</button>}
         {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}><Icon name="checkCircle" /> Conferir estoque</button>}
         {manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
       </PageHead>
@@ -565,9 +565,12 @@ function RestoreDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
   const cmd = useCommand();
   return (
     <StockDialog title="Restaurar ao catálogo" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Restaurar" onSubmit={async () => {
-      if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/restore`, { expected_version: p.version }, { success: 'Produto de volta ao catálogo.' })) onClose();
+      if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/restore`, { expected_version: p.version },
+        { success: p.migration_pending ? 'Produto de volta à lista a conferir.' : 'Produto de volta ao catálogo.' })) onClose();
     }}>
-      <p>O produto volta à busca, à venda rápida e às propostas, com o mesmo SKU e histórico. Confira preço e estoque antes de vender.</p>
+      {p.migration_pending
+        ? <p>O produto veio do Olist e o estoque dele ainda não foi conferido. Ele volta para a lista <strong>A conferir</strong>, com o mesmo SKU e histórico. A venda fica liberada depois de <strong>Conferir estoque</strong>.</p>
+        : <p>O produto volta à busca, à venda rápida e às propostas, com o mesmo SKU e histórico. Confira preço e estoque antes de vender.</p>}
     </StockDialog>
   );
 }

@@ -37,4 +37,28 @@ describe('arquivar e restaurar produto', () => {
     expect(audits.map((a) => a.action)).toEqual(['product.archived', 'product.restored']);
     expect(audits[1].before_after).toMatchObject({ before: { active: false, archived_reason: 'fora de linha' }, after: { active: true }, changed: expect.arrayContaining(['active']) });
   });
+
+  it('importado do Olist arquivado volta para a fila a conferir e só vende depois da conferência', async () => {
+    const tag = `Olist${Math.random().toString(36).slice(2, 7)}`;
+    const [p] = await admin`insert into inventory.products (name, sku, tracking, active, migration_pending, archived_reason, sale_price_cents)
+      values (${'Selim ' + tag}, ${'OLIST-' + tag}, null, false, true, 'Inativo no catálogo de origem', 9000) returning id, version`;
+    const restored = await call('POST', `/api/v1/catalog/products/${p.id}/restore`, { user: owner, body: { expected_version: p.version } });
+    expect(restored.status).toBe(200);
+    expect(restored.body.data).toMatchObject({ pending: true });
+    const [row] = await admin`select active, migration_pending, archived_reason, version from inventory.products where id = ${p.id}`;
+    expect(row).toMatchObject({ active: false, migration_pending: true, archived_reason: null });
+    expect((await call('GET', `/api/v1/catalog/products?q=${tag}`, { user: seller })).body.data).toHaveLength(0);
+
+    // Pendente pode ser retirado de novo, e restaurar não pula a conferência mesmo com o tipo definido.
+    await admin`update inventory.products set tracking = 'QUANTITY' where id = ${p.id}`;
+    expect((await call('POST', `/api/v1/catalog/products/${p.id}/archive`, { user: owner, body: { expected_version: row.version, reason: 'duplicado' } })).status).toBe(200);
+    expect((await call('POST', `/api/v1/catalog/products/${p.id}/restore`, { user: owner, body: { expected_version: row.version + 1 } })).status).toBe(200);
+    const [again] = await admin`select active, migration_pending, version, inventory_version from inventory.products where id = ${p.id}`;
+    expect(again).toMatchObject({ active: false, migration_pending: true });
+
+    const opened = await call('POST', `/api/v1/catalog/products/${p.id}/opening`, { user: owner, body: {
+      expected_version: again.version, expected_inventory_version: again.inventory_version, type: 'ACCESSORY', counted_quantity: 2, reason: 'contagem' } });
+    expect(opened.status).toBe(200);
+    expect((await call('GET', `/api/v1/catalog/products?q=${tag}`, { user: seller })).body.data).toHaveLength(1);
+  });
 });
