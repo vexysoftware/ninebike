@@ -136,3 +136,18 @@ O lote `olist-2026-12-08-2216` está registrado em `audit.audit_events`. A cópi
 ### Pessoas vinculadas
 
 Use `node scripts/import-olist-contact-associates.mjs <CSV de pessoas vinculadas> 2` com uma conexão administrativa no banco de teste. O script exige um único contato de origem com documento e nome correspondentes. A prévia reverte a transação. Em PostgreSQL isolado, com o lote principal de 2.216 contatos, a carga criou dois vínculos, a repetição criou zero e a auditoria preservou a origem. A opção `--apply` grava após a conferência. Nenhum CSV precisa entrar no Git.
+
+## Entregas de 10/12/2026 — ordens de serviço e catálogo
+
+Estado: **teste** (local). Evidência: `tests/db/workshop-delete.test.ts`, `tests/db/product-archive.test.ts` e conferência no navegador com dados fictícios.
+
+- **Apagar ordem de serviço.** Exclusão lógica com auditoria (autor, data e hora, antes e depois, motivo).
+  - Elegível: orçamento, aberta ou cancelada, criada no Ninebike.
+  - Preservadas: em andamento, finalizadas e importadas do Olist. Nesses casos, a ficha explica o motivo e oferece Cancelar ordem quando cabe.
+  - O vendedor apaga só a ordem que ele criou; a gerência e o proprietário apagam qualquer uma elegível.
+  - O servidor confere versão e permissão. A ordem apagada some da lista e da ficha e não aceita mais edição.
+- **Retirar do catálogo e restaurar.** Botão visível na página do produto, com as consequências explicadas e aviso de estoque físico restante.
+  - Movimentos, itens de pedido e SKU ficam preservados. O SKU continua reservado.
+  - O produto some da busca, da venda rápida e de propostas, e restaurar devolve tudo.
+  - As duas ações ficam auditadas com antes e depois.
+- **Pendente:** merge, publicação e conferência no domínio oficial.
