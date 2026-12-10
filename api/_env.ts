@@ -3,9 +3,11 @@ import { apiDatabaseUrl, type RuntimeEnv } from '../src/runtime.js';
 export { apiDatabaseUrl };
 
 export function runtimeEnv(e: NodeJS.ProcessEnv): RuntimeEnv {
-  const host = e.APP_ORIGIN ?? (e.VERCEL_PROJECT_PRODUCTION_URL ? `https://${e.VERCEL_PROJECT_PRODUCTION_URL}` : e.VERCEL_URL ? `https://${e.VERCEL_URL}` : 'http://localhost');
+  const environment = (e.ENVIRONMENT as RuntimeEnv['ENVIRONMENT']) ?? (e.VERCEL_ENV === 'production' ? 'production' : 'staging');
+  const host = environment === 'production' ? 'https://ninebike-two.vercel.app'
+    : e.APP_ORIGIN ?? (e.VERCEL_URL ? `https://${e.VERCEL_URL}` : 'http://localhost');
   return {
-    ENVIRONMENT: (e.ENVIRONMENT as RuntimeEnv['ENVIRONMENT']) ?? (e.VERCEL_ENV === 'production' ? 'production' : 'staging'),
+    ENVIRONMENT: environment,
     DEPLOY_ID: e.VERCEL_GIT_COMMIT_SHA?.slice(0, 12),
     APP_ORIGIN: host,
     SUPABASE_URL: e.SUPABASE_URL ?? e.NEXT_PUBLIC_SUPABASE_URL,

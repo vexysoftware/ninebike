@@ -2,9 +2,15 @@
 import { describe, expect, it } from 'vitest';
 import server from '../../api/server';
 import cron from '../../api/cron';
+import { runtimeEnv } from '../../api/_env';
 import { API_URL } from '../support/env';
 
 describe('Vercel', () => {
+  it('usa o domínio oficial em produção mesmo quando há um endereço de deploy antigo', () => {
+    expect(runtimeEnv({ VERCEL_ENV: 'production', APP_ORIGIN: 'https://old.vercel.app',
+      VERCEL_PROJECT_PRODUCTION_URL: 'old.vercel.app' }).APP_ORIGIN).toBe('https://ninebike-two.vercel.app');
+    expect(runtimeEnv({ VERCEL_ENV: 'preview', VERCEL_URL: 'preview.vercel.app' }).APP_ORIGIN).toBe('https://preview.vercel.app');
+  });
   it('reescrita leva /api/v1 à app; caminho fora da lista → 404', async () => {
     Object.assign(process.env, { DATABASE_URL: API_URL, ENVIRONMENT: 'test', APP_ORIGIN: 'https://x', SUPABASE_JWT_SECRET: 'x'.repeat(32) });
     const r = await server.fetch(new Request('https://app.vercel.app/api/server?__route=/api/v1/session'));
