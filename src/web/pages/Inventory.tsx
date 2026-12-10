@@ -267,7 +267,7 @@ export function ProductDetailPage() {
   const { id } = useParams();
   const { can } = useSession();
   const p = useLoad(() => api.get<ProductDetail>(`/api/v1/catalog/products/${id}`), [id]);
-  const [dlg, setDlg] = useState<null | 'receipt' | 'adjust' | 'recount' | 'edit' | 'archive' | 'opening' | { unit: Unit }>(null);
+  const [dlg, setDlg] = useState<null | 'receipt' | 'adjust' | 'recount' | 'edit' | 'archive' | 'restore' | 'opening' | { unit: Unit }>(null);
   const photoCmd = useCommand();
   if (p.loading && !p.data) return <Loading rows={5} />;
   if (p.error || !p.data) return <ErrorBox error={p.error ?? ''} onRetry={p.reload} />;
@@ -284,11 +284,15 @@ export function ProductDetailPage() {
         {(editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
           { label: 'Ajuste de estoque', icon: 'sort', onSelect: () => setDlg('adjust'), disabled: !(manage && d.active) },
-          { label: 'Arquivar produto', icon: 'archive', danger: true, onSelect: () => setDlg('archive'), disabled: !editable },
         ]} />}
+        {editable && d.active && <button className="btn" onClick={() => setDlg('archive')}><Icon name="archive" /> Retirar do catálogo</button>}
         {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}><Icon name="checkCircle" /> Conferir estoque</button>}
         {manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
       </PageHead>
+      {!d.active && d.archived_reason && <div className="alert" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1 }}><strong>Fora do catálogo.</strong> Motivo: {d.archived_reason}. Não aparece na busca nem na venda rápida; o histórico continua aqui.</div>
+        {can('catalog.manage') && <button className="btn btn-sm" onClick={() => setDlg('restore')}>Restaurar ao catálogo</button>}
+      </div>}
       {!d.counts.known && <div className="alert alert-warn">{pending ? 'Produto importado. Confira a quantidade física antes de vender.' : 'Estoque ainda não conferido.'}</div>}
       {d.counts.known && <div className="stats">
         {([['Físico em loja', d.counts.physical_on_hand], ['Disponível', d.counts.available], ['Reservado', d.counts.reserved], ['Vendido p/ entrega', d.counts.committed], ['Inspeção/manutenção', d.counts.inspection_maintenance]] as const).map(([k, v]) => (
@@ -373,6 +377,7 @@ export function ProductDetailPage() {
       {dlg === 'recount' && <RecountDialog p={d} onClose={close} />}
       {dlg === 'edit' && <EditProductDialog p={d} onClose={close} />}
       {dlg === 'archive' && <ArchiveDialog p={d} onClose={close} />}
+      {dlg === 'restore' && <RestoreDialog p={d} onClose={close} />}
       {dlg === 'opening' && <OpeningDialog p={d} onClose={close} />}
       {dlg && typeof dlg === 'object' && <UnitDialog unit={dlg.unit} onClose={close} />}
     </>
@@ -541,11 +546,28 @@ function ArchiveDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
   const [reason, setReason] = useState('');
   const cmd = useCommand();
   return (
-    <StockDialog title="Arquivar produto" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Arquivar" onSubmit={async () => {
-      if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/archive`, { expected_version: p.version, reason }, { success: 'Produto arquivado.' })) onClose();
+    <StockDialog title="Retirar do catálogo" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Retirar do catálogo" onSubmit={async () => {
+      if (!reason.trim()) return;
+      if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/archive`, { expected_version: p.version, reason: reason.trim() }, { success: 'Produto retirado do catálogo.' })) onClose();
     }}>
-      <p>O histórico e as vendas são preservados; o modelo deixa de aceitar novas entradas e propostas.</p>
-      <Field label="Motivo">{(x) => <input {...x} className="input" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: fora de linha" />}</Field>
+      <ul style={{ margin: '0 0 12px', paddingLeft: 18, display: 'grid', gap: 4 }}>
+        <li>Deixa de aparecer na busca, na venda rápida e em novas propostas e entradas.</li>
+        <li>Vendas, movimentos de estoque e o SKU <strong>{p.sku}</strong> ficam preservados.</li>
+        {p.counts.known && (p.counts.physical_on_hand ?? 0) > 0 && <li>Ainda há <strong>{p.counts.physical_on_hand}</strong> em estoque físico. Confira antes de retirar.</li>}
+        <li>Dá para restaurar depois, pela página do produto.</li>
+      </ul>
+      <Field label="Motivo">{(x) => <input {...x} className="input" autoFocus required value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex.: fora de linha" />}</Field>
+    </StockDialog>
+  );
+}
+
+function RestoreDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean) => void }) {
+  const cmd = useCommand();
+  return (
+    <StockDialog title="Restaurar ao catálogo" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Restaurar" onSubmit={async () => {
+      if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/restore`, { expected_version: p.version }, { success: 'Produto de volta ao catálogo.' })) onClose();
+    }}>
+      <p>O produto volta à busca, à venda rápida e às propostas, com o mesmo SKU e histórico. Confira preço e estoque antes de vender.</p>
     </StockDialog>
   );
 }

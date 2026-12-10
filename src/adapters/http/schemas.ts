@@ -82,6 +82,7 @@ export function parseContactPatch(body: unknown): Rec {
   return out;
 }
 
+export const workshopOrderDelete = object({ expected_version: req(positiveInt), reason: opt(optionalText(300)) });
 export const workshopState = enumOf('QUOTE', 'OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED');
 const workshopOrderFields = {
   equipment: req(name), serial_number: opt(optionalText(120)), problem: req(string({ min: 1, max: 2000 })),
@@ -244,6 +245,7 @@ export function parseProductPatch(body: unknown): Rec {
   if (type) rest.tracking = type === 'BIKE' ? 'UNIT' : 'QUANTITY';
   return rest;
 }
+export const productRestore = object({ expected_version: req(positiveInt), reason: opt(optionalText(300)) });
 export const productArchive = object({ expected_version: req(positiveInt), reason: req(string({ min: 1, max: 300 })) });
 export const importedProductOpen = object({ expected_version: req(positiveInt), expected_inventory_version: req(positiveInt),
   type: req(enumOf('BIKE', 'ACCESSORY')), counted_quantity: req(int({ min: 0, max: 200 })), reason: req(string({ min: 1, max: 300 })) });

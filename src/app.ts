@@ -346,6 +346,8 @@ route('POST', '/api/v1/workshop-orders', async (c) =>
   command(c, 'workshop.create', 'workshop_order_create', [await body(c, S.workshopOrderCreate)], 201));
 route('PATCH', '/api/v1/workshop-orders/{id}', async (c) =>
   command(c, 'workshop.update', 'workshop_order_update', [c.params.id, await body(c, S.workshopOrderUpdate)]));
+route('POST', '/api/v1/workshop-orders/{id}/delete', async (c) =>
+  command(c, 'workshop.delete', 'workshop_order_delete', [c.params.id, await body(c, S.workshopOrderDelete)]));
 route('POST', '/api/v1/workshop-orders/{id}/state', async (c) =>
   command(c, 'workshop.state', 'workshop_order_state', [c.params.id, await body(c, S.parseWorkshopOrderStatus)]));
 
@@ -416,6 +418,8 @@ route('POST', '/api/v1/catalog/products/{id}/opening', async (c) =>
   command(c, 'product.opening', 'imported_product_open', [c.params.id, await body(c, S.importedProductOpen)]));
 route('POST', '/api/v1/catalog/products/{id}/archive', async (c) =>
   command(c, 'product.archive', 'product_archive', [c.params.id, await body(c, S.productArchive)]));
+route('POST', '/api/v1/catalog/products/{id}/restore', async (c) =>
+  command(c, 'product.restore', 'product_restore', [c.params.id, await body(c, S.productRestore)]));
 route('POST', '/api/v1/inventory/receipts', async (c) =>
   command(c, 'stock.receipt', 'stock_receipt', [await body(c, S.parseStockReceipt)], 201));
 route('POST', '/api/v1/inventory/adjustments', async (c) =>

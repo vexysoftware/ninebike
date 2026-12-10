@@ -15,7 +15,7 @@ type Customer = { id: string; name: string; mobile_phone: string | null };
 type Item = { kind: 'PART' | 'LABOR'; description: string; quantity: number; unit_price_cents: string };
 type Order = {
   id: string; number: number; contact_id: string; customer_name: string;
-  olist_number: number | null;
+  olist_number: number | null; delete_block?: 'imported_history' | 'completed' | 'in_progress' | 'not_creator' | null;
   equipment: string | null; serial_number: string | null; problem: string | null; intake_notes: string | null;
   technician: string | null; received_on: string; due_on: string | null; completed_at: string | null;
   state: State; cancellation_reason: string | null; items: Item[]; discount_cents: string;
@@ -88,7 +88,10 @@ export function WorkshopOrderPage() {
   const [editing, setEditing] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [reason, setReason] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteReason, setDeleteReason] = useState('');
   const cmd = useCommand();
+  const nav = useNavigate();
   if (detail.loading) return <Loading />;
   if (detail.error || !detail.data) return <ErrorBox error={detail.error ?? 'Ordem indisponível.'} onRetry={detail.reload} />;
   const o = detail.data;
@@ -129,7 +132,27 @@ export function WorkshopOrderPage() {
           <dt>Desconto</dt><dd>{formatCents(o.discount_cents)}</dd><dt>Total</dt><dd><strong>{formatCents(o.total_cents)}</strong></dd></dl>
       </section>
     </div>
-    {next && <div><button className="btn btn-ghost" onClick={() => { cmd.reset(); setCancelling(true); }}>Cancelar ordem</button></div>}
+    <div className="unit-row">
+      {next && <button className="btn btn-ghost" onClick={() => { cmd.reset(); setCancelling(true); }}>Cancelar ordem</button>}
+      <button className="btn btn-ghost" onClick={() => { cmd.reset(); setDeleting(true); }}>Apagar ordem</button>
+    </div>
+    {deleting && <Dialog open title={`Apagar ordem #${o.olist_number ?? o.number}`} onClose={() => setDeleting(false)}>
+      {o.delete_block ? <>
+        <p style={{ marginBottom: 12 }}>{DELETE_BLOCK[o.delete_block]}</p>
+        <div className="form-actions"><button type="button" className="btn" autoFocus onClick={() => setDeleting(false)}>Entendi</button>
+          {next && (o.delete_block === 'in_progress' || o.delete_block === 'not_creator') &&
+            <button type="button" className="btn btn-danger" onClick={() => { setDeleting(false); cmd.reset(); setCancelling(true); }}>Cancelar ordem</button>}</div>
+      </> : <form className="form-grid" style={{ gridTemplateColumns: '1fr' }} onSubmit={async (e) => {
+        e.preventDefault();
+        if (await cmd.run('POST', `${API}/${o.id}/delete`, { expected_version: o.version, ...(deleteReason.trim() && { reason: deleteReason.trim() }) }, { success: 'Ordem apagada.' })) nav(PATH);
+      }}>
+        <p>A ordem sai da lista da oficina e da ficha do cliente. Nada é cobrado nem estornado. O registro fica guardado no histórico de auditoria com seu nome, data e hora.</p>
+        <Field label="Motivo" optional>{(p) => <input {...p} className="input" value={deleteReason} maxLength={300} placeholder="Ex.: lançada em duplicidade" onChange={(e) => setDeleteReason(e.target.value)} />}</Field>
+        {cmd.error != null && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+        <div className="form-actions"><button type="button" className="btn" autoFocus onClick={() => setDeleting(false)}>Voltar</button>
+          <button className="btn btn-danger" disabled={cmd.busy}>Apagar ordem</button></div>
+      </form>}
+    </Dialog>}
     {editing && <WorkshopForm order={o} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); detail.reload(); }} />}
     {cancelling && <Dialog open title="Cancelar ordem" onClose={() => setCancelling(false)}>
       <form className="form-grid" onSubmit={(e) => { e.preventDefault(); void change('CANCELLED', reason.trim()); }}>
@@ -141,6 +164,13 @@ export function WorkshopOrderPage() {
     </Dialog>}
   </>;
 }
+
+const DELETE_BLOCK: Record<string, string> = {
+  imported_history: 'Esta ordem veio do Olist e faz parte do histórico da loja. Ela não pode ser apagada.',
+  completed: 'Ordens finalizadas ficam guardadas porque o serviço já foi feito. Ela não pode ser apagada.',
+  in_progress: 'O serviço já começou. Para encerrar sem concluir, use Cancelar ordem e informe o motivo.',
+  not_creator: 'Só quem criou a ordem, a gerência ou o proprietário podem apagá-la. Se ela não deve seguir, use Cancelar ordem.',
+};
 
 type DraftItem = { kind: Item['kind']; description: string; quantity: string; price: string; key: string };
 
