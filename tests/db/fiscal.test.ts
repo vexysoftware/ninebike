@@ -134,6 +134,7 @@ describe('emissão assistida', () => {
     const key = '3526121122233300018155001' + (mode === 'live' ? '1' : '2').repeat(19);
     const sent: string[] = [];
     let cancelled=false;
+    let corrections=0;
     const fake: typeof fetch = async (url,init) => {
       const json = (data:unknown) => Response.json({data});
       const endpoint = String(url).split('/v1/')[1];
@@ -149,6 +150,13 @@ describe('emissão assistida', () => {
       }
       if (endpoint.startsWith('invoices?')) return json([{id:external}]);
       if (endpoint === 'invoices/' + external+'/cancel') {cancelled=true;return json({status:'cancelling'});}
+      if (endpoint === 'invoices/' + external && init?.method==='PUT') {
+        expect(JSON.parse(String(init.body)).items[0].cfop).toBe('5101');
+        corrections++;
+        return json({id:external,status:'queued'});
+      }
+      if (endpoint === 'invoices/' + external && mode==='live' && !corrections)
+        return json({type:'nfe',id:external,environment:mode,companyId:company,externalId:id,status:'rejected',xMotivo:'Verifique o CFOP'});
       if (endpoint === 'invoices/' + external) return json({type:'nfe',id:external,environment:mode,companyId:company,externalId:id,
         status:cancelled?'cancelled':'authorized',accessKey:key,number:1,series:1,protocol:'12345678',documentsReady:true,authorizedAt:new Date().toISOString()});
       if (endpoint === 'invoices/' + external + '/xml') return new Response('<test/>',{headers:{'Content-Type':'application/xml'}});
@@ -182,6 +190,29 @@ describe('emissão assistida', () => {
     expect((await call('GET',path+'/xml',{user:seller,handler})).status).toBe(404);
     expect((await action('refresh')).status).toBe(200);
     doc=await read();
+    if (mode==='live') {
+      expect(doc.dispatch.status).toBe('rejected');
+      expect((await action('submit')).status).toBe(409);
+      const correct=await call('POST',path+'/correction',{user:seller,handler,body:{expected_version:doc.version}});
+      expect(correct.status).toBe(200);
+      doc=await read();
+      expect(doc).toMatchObject({review_state:'DRAFT',approval_current:false,dispatch:{id:external,status:'correcting'}});
+      expect((await action('submit')).status).toBe(422);
+      expect((await call('PATCH',path+'/draft',{user:seller,body:{expected_version:doc.version,model:'65'}})).status).toBe(422);
+      const edit=await call('PATCH',path+'/draft',{user:seller,body:{expected_version:doc.version,items:[{position:0,cfop:'5101'}]}});
+      expect(edit.status).toBe(200);
+      await call('POST',path+'/validations',{user:seller,body:{expected_version:edit.body.data.version}});
+      doc=await read();
+      expect((await action('approvals')).status).toBe(200);
+      doc=await read();
+      expect((await action('refresh')).status).toBe(422);
+      expect((await action('submit')).status).toBe(200);
+      expect(corrections).toBe(1);
+      doc=await read();
+      expect(doc.dispatch.id).toBe(external);
+      expect((await action('refresh')).status).toBe(200);
+      doc=await read();
+    }
     expect(doc.official_status).toBe(mode==='live'?'AUTHORIZED':'UNKNOWN');
     expect(doc.access_key).toBe(mode==='live'?key:null);
     expect(doc.dispatch.files).toBe(true);
