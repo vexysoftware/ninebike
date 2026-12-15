@@ -65,9 +65,9 @@ type Remote = { id: string; externalId?: string; type: string; status: string; c
   lastError?: { code?: string }; taxId?: string; valid?: boolean };
 export class Corvo {
   constructor(readonly mode: 'test' | 'live', readonly company: string, private key: string, private http: typeof fetch = fetch) {}
-  private async request(path: string, body?: unknown, idempotency?: string) {
+  private async request(path: string, body?: unknown, idempotency?: string, method = body ? 'POST' : 'GET') {
     const r = await this.http('https://api.corvo.tech/v1/' + path, {
-      method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(6500),
+      method, redirect: 'error', signal: AbortSignal.timeout(6500),
       headers: { 'X-API-Key': this.key, ...(body ? { 'Content-Type': 'application/json' } : {}),
         ...(idempotency ? { 'Idempotency-Key': idempotency } : {}) }, body: body ? JSON.stringify(body) : undefined,
     }).catch(unavailable);
@@ -79,8 +79,8 @@ export class Corvo {
     if (!r.ok) unavailable();
     return r;
   }
-  private async json(path: string, body?: unknown, idempotency?: string) {
-    const r = await this.request(path,body,idempotency);
+  private async json(path: string, body?: unknown, idempotency?: string, method = body ? 'POST' : 'GET') {
+    const r = await this.request(path,body,idempotency,method);
     const data = ((await r.json().catch(unavailable)) as { data: Remote })?.data;
     if (!data) unavailable();
     return data;
@@ -95,6 +95,14 @@ export class Corvo {
   async cancel(id: string, justification: string) {
     await this.request('invoices/' + id + '/cancel', { justification }, 'ninebike-cancel-' + id);
   }
+  async issue(d: Invoice) {
+    const id = d.dispatch?.id;
+    const payload = invoicePayload(d,this.company);
+    const key = 'ninebike-' + d.id + '-' + d.revision + '-' + d.snapshot_hash;
+    const r = id ? await this.json('invoices/' + id,payload,key,'PUT') : await this.json('invoices',payload,key);
+    if (!isUuid(r.id) || (id && r.id !== id) || (r.type && r.type !== payload.type)) unavailable();
+    return { id: r.id, status: 'queued' };
+  }
   async reconcile(d: Invoice) {
     let id = d.dispatch?.id;
     if (d.dispatch && !id) {
@@ -105,12 +113,10 @@ export class Corvo {
       if (!Array.isArray(data) || data.length !== 1 || !isUuid(data[0].id)) unavailable();
       id = data[0].id;
     }
-    const r = id ? await this.json('invoices/' + id) :
-      await this.json('invoices',invoicePayload(d,this.company), 'ninebike-' + d.id + '-' + d.revision + '-' + d.snapshot_hash);
-    if (!r.id || !isUuid(r.id) || (id && (id !== r.id || this.company !== r.companyId || this.mode !== r.environment || r.externalId !== d.id)) ||
-        (!!id || !!r.type) && r.type !== (d.snapshot.model === '65' ? 'nfce' : 'nfe')) unavailable();
-    // A criação só retorna o identificador. Só a consulta completa confirma o protocolo.
-    if (!id) return { id: r.id, status: 'queued' };
+    if (!id) unavailable();
+    const r = await this.json('invoices/' + id);
+    if (id !== r.id || this.company !== r.companyId || this.mode !== r.environment || r.externalId !== d.id ||
+        r.type !== (d.snapshot.model === '65' ? 'nfce' : 'nfe')) unavailable();
     if (!r.status) unavailable();
     return { id, status: r.status, accessKey: r.accessKey, protocol: r.protocol, series: r.series, number: r.number,
       authorizedAt: r.authorizedAt, files: !!r.documentsReady, error: r.status === 'rejected' ? r.xMotivo?.slice(0,250) || r.lastError?.code : undefined };

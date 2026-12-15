@@ -29,7 +29,7 @@ const issueLabel = (f: string) => ISSUE[f] ?? f.replace(/^items\[(\d+)\]\.(ncm|c
 
 const REMOTE: Record<string,string> = {
   reserved: 'Envio sem confirmação', queued: 'Na fila', processing: 'Processando', retry_pending: 'Aguardando nova tentativa',
-  rejected: 'Rejeitada', denied: 'Denegada', reconciliation_required: 'Em conferência', manual_review: 'Conferir no emissor',
+  correcting: 'Em correção', rejected: 'Rejeitada', denied: 'Denegada', reconciliation_required: 'Em conferência', manual_review: 'Conferir no emissor',
   authorized: 'Autorizada', cancelled: 'Cancelada', cancelling: 'Cancelamento solicitado', discarded: 'Descartada',
 };
 function situation(d: Doc) {
@@ -112,6 +112,8 @@ export function FiscalDocumentPage() {
   const s = d.snapshot;
   const editable = !d.order_cancelled && d.official_status === 'NOT_SENT' && d.origin === 'APP_CREATED';
   const busy = cmd.busy || doc.loading;
+  const correcting = d.dispatch?.status === 'correcting';
+  const unsupported = (r.model || s.model)==='65' && !!s.issuer?.state && s.issuer.state!=='SP';
   async function saveDraft() {
     const body = { expected_version: d.version, model: r.model || s.model,
       ...(r.card_type && {card_type:r.card_type}),
@@ -154,7 +156,8 @@ export function FiscalDocumentPage() {
         <Link className="btn" to={`/app/vendas/${d.order_id}`}>Pedido</Link>
       </PageHead>
       {d.order_cancelled && <div className="alert alert-warn">Venda cancelada. A nota está disponível para consulta.</div>}
-      {editable && !d.provider && <div className="alert alert-warn"><strong>Emissão no sistema fiscal da loja</strong>A aprovação fica registrada aqui. O envio pelo Ninebike ainda está desativado.</div>}
+      {editable && unsupported && <div className="alert alert-warn">O Corvo ainda não transmite NFC-e em {s.issuer.state}. Use o emissor da loja e registre a chave da nota autorizada.</div>}
+      {editable && !unsupported && !d.provider && <div className="alert alert-warn"><strong>Emissão no sistema fiscal da loja</strong>A aprovação fica registrada aqui. O envio pelo Ninebike ainda está desativado.</div>}
       {d.provider==='test' && <div className="alert alert-warn">Homologação · documentos sem valor fiscal</div>}
       {d.validation && !d.validation.ok && <div className="alert alert-danger" role="alert"><strong>Pendências para validar</strong>
         <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{d.validation.issues.map((i, k) => <li key={k}>{issueLabel(i.field)}</li>)}</ul></div>}
@@ -166,7 +169,7 @@ export function FiscalDocumentPage() {
         <div className="card-head"><h2>1. Emitente</h2></div>
         {s.issuer?.cnpj ? <p>{s.issuer.legal_name} · CNPJ {s.issuer.cnpj} · {s.issuer.state} · {s.issuer.tax_regime}</p> : <p className="muted">Não configurado. {owner && <Link to="/app/configuracoes?secao=loja">Configurar</Link>}</p>}
         {editable && <div className="form-grid" style={{ marginTop: 12 }}>
-          <Field label="Modelo fiscal">{(p) => <Select {...p} className="input" value={r.model || s.model} onChange={set('model')}>
+          <Field label="Modelo fiscal">{(p) => <Select {...p} disabled={correcting} className="input" value={r.model || s.model} onChange={set('model')}>
             <option value="55">NF-e (modelo 55)</option><option value="65">NFC-e (modelo 65)</option>
           </Select>}</Field>
         </div>}
@@ -232,16 +235,20 @@ export function FiscalDocumentPage() {
         </div>
       )}
       {cmd.error != null && !mfa && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
-      {editable && d.approval_current && d.provider && <div className="form-actions">
-        <button className="btn btn-primary" disabled={busy || dirty} onClick={()=>setConfirm('submit')}>{d.provider==='test'?'Enviar para homologação':'Enviar para emissão'}</button>
+      {editable && !unsupported && d.approval_current && d.provider && <div className="form-actions">
+        <button className="btn btn-primary" disabled={busy || dirty} onClick={()=>setConfirm('submit')}>{d.provider==='test'?'Enviar para homologação':correcting?'Reenviar correção':'Enviar para emissão'}</button>
       </div>}
       {d.dispatch && <section className="card">
         <div className="card-head"><h2>{situation(d)}</h2></div>
         {d.dispatch.error && <p role="alert">{d.dispatch.error}</p>}
         {!d.dispatch.id && <p>Confira o envio no emissor antes de continuar. Use Atualizar situação para procurar a nota sem reenviar.</p>}
-        {d.dispatch.status==='rejected' && <p>Confira a rejeição no emissor e mantenha o número reservado.</p>}
+        {d.dispatch.status==='rejected' && <p>Corrija o documento e aprove a nova revisão para reenviar com o mesmo número.</p>}
+        {correcting && <p>O número e o modelo da nota serão mantidos. Confira os dados antes de reenviar.</p>}
         <div className="form-actions">
-          {d.provider===d.dispatch.mode && d.official_status!=='CANCELLED' && <button className="btn" disabled={busy} onClick={()=>void act('refresh')}>Atualizar situação</button>}
+          {d.dispatch.status==='rejected' && <button className="btn btn-primary" disabled={busy} onClick={async ()=>{
+            if (await cmd.run('POST', '/api/v1/fiscal-documents/'+d.id+'/correction', {expected_version:d.version})) doc.reload();
+          }}>Corrigir nota rejeitada</button>}
+          {!correcting && d.provider===d.dispatch.mode && d.official_status!=='CANCELLED' && <button className="btn" disabled={busy} onClick={()=>void act('refresh')}>Atualizar situação</button>}
           {owner && d.dispatch.status==='authorized' && d.provider===d.dispatch.mode && <button className="btn" disabled={busy} onClick={()=>{setReason('');setConfirm('cancel');}}>Cancelar nota</button>}
           {d.dispatch.files && d.dispatch.status==='authorized' && <>{(['pdf','xml'] as const).map(fmt=>
             <button key={fmt} className="btn" disabled={downloading} onClick={()=>void download(fmt)}>Baixar {fmt==='pdf'?'DANFE':'XML'}</button>)}</>}
@@ -254,7 +261,7 @@ export function FiscalDocumentPage() {
         {confirm==='cancel' && <Field label="Justificativa (mínimo de 15 caracteres)">{p=><textarea {...p} className="input" value={reason} maxLength={255} onChange={e=>setReason(e.target.value)}/>}</Field>}
         <p>{confirm==='cancel'?'O cancelamento fiscal não estorna o pagamento nem devolve produtos ao estoque. Atualize a situação após solicitar.':confirm==='submit'?(d.provider==='test'?'Enviar para homologação, sem valor fiscal.':'O emissor vai solicitar a autorização desta nota à SEFAZ.'):'A aprovação registra seu nome e horário. O envio continua manual.'}</p>
       </Dialog>
-      {owner && editable && (
+      {owner && editable && !correcting && (
         <section className="card">
           <div className="card-head"><h2>Nota emitida no emissor atual</h2></div>
           <p className="muted" style={{ marginBottom: 12 }}>Depois de autorizada fora do Ninebike, registre a chave para vincular ao pedido. Isso não emite nem reemite nada.</p>
@@ -280,7 +287,7 @@ export function FiscalDocumentPage() {
 
 export function FiscalSettingsCard() {
   const cfg = useLoad(() => api.get<{ provider?:string; mode: string; issuer: Record<string, string>; version: number }>('/api/v1/admin/fiscal-configurations'), []);
-  const [f, setF] = useState({ legal_name: '', cnpj: '', state_registration: '', state: '', tax_regime: 'SIMPLES_NACIONAL' });
+  const [f, setF] = useState({ legal_name: '', cnpj: '', state_registration: '', state: '', tax_regime: '' });
   const cmd = useCommand();
   useEffect(() => { if (cfg.data?.issuer?.cnpj) setF({ ...f, ...cfg.data.issuer }); }, [cfg.data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!cfg.data) return null;
@@ -293,10 +300,11 @@ export function FiscalSettingsCard() {
         <Field label="Inscrição estadual" optional>{(p) => <input {...p} className="input" value={f.state_registration ?? ''} onChange={(e) => setF({ ...f, state_registration: e.target.value })} />}</Field>
         <Field label="UF">{(p) => <input {...p} className="input" maxLength={2} value={f.state} onChange={(e) => setF({ ...f, state: e.target.value })} />}</Field>
         <Field label="Regime">{(p) => <Select {...p} className="input" value={f.tax_regime} onChange={(e) => setF({ ...f, tax_regime: e.target.value })}>
-          <option value="SIMPLES_NACIONAL">Simples Nacional</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option></Select>}</Field>
+          <option value="" disabled>Selecione o regime</option><option value="SIMPLES_NACIONAL">Simples Nacional</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option></Select>}</Field>
       </div>
+      {f.state.trim().length===2 && f.state.toUpperCase()!=='SP' && <p className="muted">A NFC-e pelo Corvo está disponível somente em São Paulo. Continue usando o emissor atual para esse modelo.</p>}
       {cmd.error != null && <div className="alert alert-danger" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
-      <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy} onClick={async () => {
+      <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy || !f.tax_regime} onClick={async () => {
         const issuer: Record<string, string> = { legal_name: f.legal_name, cnpj: f.cnpj, state: f.state, tax_regime: f.tax_regime };
         if (f.state_registration?.trim()) issuer.state_registration = f.state_registration.trim();
         if (await cmd.run('PATCH', '/api/v1/admin/fiscal-configurations', { expected_version: cfg.data!.version, issuer }, { success: 'Emitente salvo.' })) cfg.reload();

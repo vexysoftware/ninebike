@@ -198,3 +198,31 @@ test('equipe aprova manualmente o rascunho e uma mudança exige nova revisão', 
   await expect(page.getByText(/aprovação anterior foi invalidada/)).toBeVisible();
   await expect(approve).toHaveCount(0);
 });
+
+
+test('nota rejeitada mantém modelo e exige nova aprovação para reenviar', async ({page}) => {
+  await login(page,'dono@ninebike.local');
+  const id=crypto.randomUUID();
+  const order_id=crypto.randomUUID();
+  const path='/api/v1/fiscal-documents/'+id;
+  const draft = {
+    id, order_id, order_number:203, version:5, revision:2, origin:'APP_CREATED',
+    review_state:'APPROVED', approval_current:true, official_status:'UNKNOWN', provider:'test',
+    dispatch:{id:crypto.randomUUID(),mode:'test',status:'rejected',error:'CFOP incompatível'},
+    snapshot:{model:'65',issuer:{cnpj:'11222333000181',state:'SP'},recipient:{name:'Compra de teste',person_type:'PF'},
+      items:[],payment:[],total_cents:'7000',freight_cents:'0'},
+  };
+  await page.route('**'+path,route=>route.fulfill({json:{data:draft}}));
+  await page.route('**'+path+'/correction',route=>{
+    expect(route.request().postDataJSON()).toEqual({expected_version:5});
+    Object.assign(draft,{version:6,revision:3,review_state:'DRAFT',approval_current:false,official_status:'NOT_SENT'});
+    draft.dispatch.status='correcting';
+    return route.fulfill({json:{data:{id,version:6}}});
+  });
+  await page.goto('/app/notas/'+id);
+  await expect(page.getByText('CFOP incompatível')).toBeVisible();
+  await page.getByRole('button',{name:'Corrigir nota rejeitada'}).click();
+  await expect(page.getByRole('button',{name:'Validar',exact:true})).toBeVisible();
+  await expect(page.getByLabel('Modelo fiscal')).toBeDisabled();
+  await expect(page.getByRole('button',{name:/Enviar para homologação|Reenviar correção|Registrar nota autorizada/})).toHaveCount(0);
+});

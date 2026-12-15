@@ -506,6 +506,8 @@ route('GET', '/api/v1/fiscal-documents/{id}', async (c) => {
 });
 route('POST', '/api/v1/fiscal-documents', async (c) => command(c, 'fiscal.create', 'fiscal_document_create', [await body(c, S.fiscalCreate)], 201));
 route('PATCH', '/api/v1/fiscal-documents/{id}/draft', async (c) => command(c, 'fiscal.update', 'fiscal_document_update', [c.params.id, await body(c, S.parseFiscalPatch)]));
+route('POST', '/api/v1/fiscal-documents/{id}/correction', async c =>
+  command(c, 'fiscal.correct', 'fiscal_correct', [c.params.id, await body(c, S.fiscalVersion)]));
 route('POST', '/api/v1/fiscal-documents/{id}/validations', async (c) => command(c, 'fiscal.validate', 'fiscal_document_validate', [c.params.id, await body(c, S.fiscalVersion)]));
 route('POST', '/api/v1/fiscal-documents/{id}/approvals', async (c) => command(c, 'fiscal.approve', 'fiscal_document_approve', [c.params.id, await body(c, S.fiscalApprove)]));
 route('POST', '/api/v1/fiscal-documents/{id}/external-evidence', async (c) => command(c, 'fiscal.evidence', 'fiscal_external_evidence', [c.params.id, await body(c, S.fiscalEvidence)]));
@@ -522,14 +524,16 @@ async function dispatchInvoice(c: Ctx, submit: boolean) {
   const info = { ...input, mode: provider.mode, company: provider.company };
   if (submit) {
     if (!ctx.mfa_recent) throw new ApiError('MFA_RECENCY_REQUIRED');
-    if (d.dispatch || d.official_status !== 'NOT_SENT') throw new ApiError('OPERATION_IN_PROGRESS');
+    const correcting = d.dispatch?.status === 'correcting' && d.dispatch.id && d.dispatch.mode === provider.mode &&
+      d.dispatch.company === provider.company;
+    if ((d.dispatch && !correcting) || d.official_status !== 'NOT_SENT') throw new ApiError('OPERATION_IN_PROGRESS');
     await provider.validate(d);
-    const reservation = await c.deps.db.query<{version:number}>('fiscal_dispatch',[ctx,d.id,{...info,action:'reserve'}]);
+    const reservation = await c.deps.db.query<{version:number}>(correcting ? 'fiscal_reserve_correction' : 'fiscal_dispatch',[ctx,d.id,{...info,action:'reserve'}]);
     info.expected_version = reservation.version;
-  } else if (!d.dispatch || d.dispatch.company !== provider.company || d.dispatch.mode !== provider.mode) {
+  } else if (!d.dispatch || d.dispatch.status === 'correcting' || d.dispatch.company !== provider.company || d.dispatch.mode !== provider.mode) {
     throw new ApiError('VALIDATION_FAILED',{ reason:'provider_mismatch' });
   }
-  const result = await provider.reconcile(d);
+  const result = submit ? await provider.issue(d) : await provider.reconcile(d);
   return ok(c, await c.deps.db.query('fiscal_dispatch',[ctx,d.id,{...info,action:'result',...result}]));
 }
 route('POST', '/api/v1/fiscal-documents/{id}/submit', c => dispatchInvoice(c,true));

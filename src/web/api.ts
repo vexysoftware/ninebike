@@ -135,6 +135,7 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  correction_locked: 'A correção precisa manter o mesmo modelo e emitente.',
   issuer_changed: 'Os dados da loja mudaram. Salve o rascunho e valide de novo.',
   order_cancelled: 'A venda foi cancelada.',
   approval_required: 'Aprove a revisão atual antes de enviar.',

@@ -10,6 +10,8 @@ Atualizado em 15 de dezembro de 2026. O objetivo é cobrir os processos usados p
 
 A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp` já continha o trabalho de `claude/ux-balcao` (`5cd02f8`) e `claude/ux-telas` (`3df63cd`). Ambos são ancestrais de `main`. Confira o destino da Vercel antes de publicar.
 
+Em produção, o commit `88cc011` confirmou 54 migrações no domínio oficial. A sessão do proprietário abriu a busca de notas e o cadastro de emitente vazio com envio desativado. O endereço geral menciona Campos dos Goytacazes. Confirme a UF no cadastro fiscal e em XML autorizado. O [Corvo](https://www.corvo.tech/pt/docs/nfce) documenta NFC-e começando por SP. Até confirmar cobertura para a loja, mantenha o emissor atual. A correção de notas rejeitadas usa o ID do emissor e uma nova aprovação interna.
+
 ## Inventário inicial da conta
 
 | Área | Evidência na conta Nine Bike | Ninebike e lacunas |

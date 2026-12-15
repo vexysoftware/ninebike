@@ -7,7 +7,8 @@
 3. Use **Aprovar esta revisão** e confira o pedido, nome e total. O sistema guarda a pessoa, hora, versão e hash. A aprovação é interna. Se houver emissão por fora, o proprietário registra a chave uma única vez e evita novo envio.
 4. Quando o emissor estiver configurado e homologado, use **Enviar para emissão** e confirme. Aguarde e use **Atualizar situação**. O protocolo e a chave são preenchidos após autorização em produção. O XML e o DANFE ficam disponíveis quando o emissor entrega os arquivos. O envio de e-mail está desativado.
 5. O proprietário pode solicitar cancelamento de uma nota autorizada via Corvo, com justificativa. Consulte até confirmar o resultado. A movimentação de caixa e estoque é tratada separadamente. Uma venda com emissão em andamento ou autorizada fica protegida contra cancelamento direto.
-6. Se faltar resposta, consulte a situação. A recuperação usa a referência da nota e não repete o envio. Se o emissor não localizar uma nota única ou indicar rejeição, mantenha o documento bloqueado e confira no painel fiscal. Não refaça a venda para contornar o bloqueio. Reenvio de rejeições e correções de numeração exigem conciliação no emissor.
+6. Se faltar resposta, consulte a situação. A recuperação usa a referência da nota e não repete o envio. Se o emissor não localizar uma nota única, mantenha o documento bloqueado e confira no painel fiscal. Não refaça a venda para contornar o bloqueio.
+7. Em caso de rejeição confirmada, selecione **Corrigir nota rejeitada**, ajuste os campos, salve, valide e aprove a nova revisão. Só então clique em **Reenviar correção**. O Corvo mantém o documento, o modelo e a numeração. Denegação, descarte e inutilização exigem conferência com o responsável fiscal.
 
 ## Ativação pelo responsável técnico
 
