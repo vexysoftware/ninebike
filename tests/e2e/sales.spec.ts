@@ -153,3 +153,48 @@ test('venda completa com pedido, devolução e revisão fiscal', async ({ page, 
   await page.getByRole('link', { name: new RegExp(lead) }).click();
   await expect(page.getByLabel('Adicionar produto')).toBeVisible();
 });
+
+
+test('equipe aprova manualmente o rascunho e uma mudança exige nova revisão', async ({page,request})=>{
+  test.setTimeout(90000);
+  const token=(await (await request.post('/api/v1/dev/login',{data:{email:'dono@ninebike.local'}})).json()).data.access_token;
+  const headers={authorization:'Bearer '+token};
+  async function write(path:string, data:unknown,method='POST') {
+    const response=await request.fetch('/api/v1/'+path,{method,headers:{...headers,'idempotency-key':crypto.randomUUID()},data});
+    const json=await response.json();
+    expect(response.ok(),JSON.stringify(json)).toBe(true);
+    return json.data;
+  }
+  const settings=(await (await request.get('/api/v1/admin/fiscal-configurations',{headers})).json()).data;
+  if (!settings.issuer?.cnpj) await write('admin/fiscal-configurations',{expected_version:settings.version,
+    issuer:{legal_name:'Loja de teste',cnpj:'11222333000181',state_registration:'123456789',state:'SP',tax_regime:'SIMPLES_NACIONAL'}},'PATCH');
+  const name='Cliente fiscal '+uniq();
+  const contact=await write('contacts',{name,mobile_phone:mobile(),person_type:'PF'});
+  const product=await write('catalog/products',{name:'Produto '+uniq(),type:'ACCESSORY',initial_quantity:2,sale_price_cents:'7000'});
+  await write('quick-sales',{contact_id:contact.id,items:[{product_id:product.id,quantity:1}],payments:[{method:'PIX',amount_cents:'7000'}]});
+  await login(page,'dono@ninebike.local');
+  await page.goto('/app/notas');
+  await page.getByRole('searchbox',{name:'Buscar nota'}).fill(name);
+  await page.getByRole('button',{name:'Buscar',exact:true}).click();
+  await page.getByRole('row').filter({hasText:name}).getByRole('link').click();
+  await page.getByLabel('Modelo fiscal').click();
+  await page.getByRole('option',{name:'NFC-e (modelo 65)'}).click();
+  await page.getByLabel('CPF',{exact:true}).fill('52998224725');
+  await page.getByLabel('NCM do item 1').fill('87120010');
+  await page.getByLabel('CFOP do item 1').fill('5102');
+  const save=page.getByRole('button',{name:'Salvar rascunho'});
+  await save.click();
+  await page.getByRole('button',{name:'Validar'}).click();
+  const approve=page.getByRole('button',{name:'Aprovar esta revisão'});
+  await approve.click();
+  await page.getByRole('button',{name:'Voltar',exact:true}).click();
+  await approve.click();
+  await page.getByRole('button',{name:'Confirmar aprovação'}).click();
+  await expect(page.getByText(/Aprovada por/)).toBeVisible();
+  await expect(page.getByText('Não enviada',{exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Enviar para emissão'})).toHaveCount(0);
+  await page.getByLabel(/Informações complementares/).fill('Nova revisão');
+  await save.click();
+  await expect(page.getByText(/aprovação anterior foi invalidada/)).toBeVisible();
+  await expect(approve).toHaveCount(0);
+});

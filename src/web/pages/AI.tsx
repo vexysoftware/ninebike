@@ -1,7 +1,6 @@
 // Visitas agendadas (IA ou loja) e painel de resultados/comissão da IA.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useSession } from '../session';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
@@ -12,9 +11,7 @@ const VSTATE = { SCHEDULED: ['info', 'Agendada'], ATTENDED: ['ok', 'Compareceu']
 
 const ymd = (d: Date) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(d);
 
-export function VisitsPage() {
-  const { can } = useSession();
-  const showSource = can('ai.manage');
+function ScheduledVisits() {
   const [range, setRange] = useState<'today' | 'week' | 'past'>('week');
   const now = new Date();
   const q = range === 'today' ? `from=${ymd(now)}&to=${ymd(new Date(+now + 86400000))}`
@@ -27,19 +24,18 @@ export function VisitsPage() {
   const confirmMsg = (v: Visit) => `Oi ${v.contact_name.split(' ')[0]}! Confirmando sua visita na Ninebike ${formatInstant(v.scheduled_at)}${v.interest_product ? ` para conhecer a ${v.interest_product}` : ''}. Te esperamos! 🚲⚡`;
   return (
     <>
-      <PageHead title="Visitas" />
       <div className="filters">
         <Segmented label="Período" value={range} onChange={setRange} options={[['today', 'Hoje'], ['week', 'Próximos 7 dias'], ['past', 'Últimos 30 dias']] as const} />
       </div>
       {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data!.length ? <Empty title="Nenhuma visita neste período." /> : (
         <section className="card"><div className="table-wrap" style={{ border: 0 }}><table className="table">
-          <thead><tr><th>Quando (Brasília)</th><th>Cliente</th><th>Interesse</th>{showSource && <th>Origem</th>}<th>Situação</th><th /></tr></thead>
+          <thead><tr><th>Quando (Brasília)</th><th>Cliente</th><th>Interesse</th><th>Origem</th><th>Situação</th><th /></tr></thead>
           <tbody>{list.data!.map((v) => (
             <tr key={v.id}>
               <td>{formatInstant(v.scheduled_at)}</td>
               <td><Link to={`/app/contatos/${v.contact_id}`}>{v.contact_name}</Link><div className="subtle">{v.seller_name}</div></td>
               <td className="wrap">{v.interest_product ?? '—'}{v.note && <div className="subtle">{v.note}</div>}</td>
-              {showSource && <td>{v.source === 'whatsapp_ai' ? <Status tone="info">Karen</Status> : 'Loja'}</td>}
+              <td>{v.source === 'whatsapp_ai' ? <Status tone="info">Karen</Status> : 'Loja'}</td>
               <td><Status tone={VSTATE[v.state][0]}>{VSTATE[v.state][1]}</Status></td>
               <td><div className="unit-row">
                 {v.state === 'SCHEDULED' && <>
@@ -208,6 +204,7 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
 
 export function AIResultsPage() {
   const [view, setView] = useState<'sales' | 'signals' | 'commission'>('signals');
+  const [showScheduled, setShowScheduled] = useState(false);
   const [from, setFrom] = useState(monthPeriod().from);
   const [to, setTo] = useState(monthPeriod().to);
   const rep = useLoad(() => view === 'commission' ? api.get<Report>(`/api/v1/reports/ai?from=${from}&to=${to}`) : Promise.resolve(null), [from, to, view]);
@@ -229,7 +226,13 @@ export function AIResultsPage() {
         <PeriodFilter value={{ from, to }} onChange={(p) => { setFrom(p.from); setTo(p.to); }} />
       </div>
       {view === 'sales' && <WhatsAppResults from={from} to={to} />}
-      {view === 'signals' && <SignalList from={from} to={to} />}
+      {view === 'signals' && <>
+        <SignalList from={from} to={to} />
+        <details className="more" open={showScheduled} onToggle={(event) => setShowScheduled(event.currentTarget.open)}>
+          <summary>Acompanhar visitas com horário marcado</summary>
+          {showScheduled && <ScheduledVisits />}
+        </details>
+      </>}
       {view === 'commission' && <>
       {rep.loading ? <Loading /> : rep.error ? <ErrorBox error={rep.error} onRetry={rep.reload} /> : r && (<>
         <div className="stats">

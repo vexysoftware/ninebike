@@ -20,7 +20,7 @@ type Card = {
   owner_name: string; title: string; expected_value_cents: string | null; last_activity_at: string | null; next_contact_at: string | null;
   version: number; source: string; tags: string[]; expected_purchase_date: string | null; lost_reason: string | null;
 };
-type Stage = { id: string; name: string; kind: 'OPEN' | 'WON' | 'LOST'; position: number; version: number; cards_version: number; total: number; cards: Card[] };
+type Stage = { id: string; name: string; kind: 'OPEN' | 'WON' | 'LOST'; position: number; version: number; cards_version: number; total: number; cards: Card[]; next_cursor: string | null };
 type Move = { card: Card; from: Stage; to: Stage; before?: string; after?: string };
 
 export function PipelinePage() {
@@ -33,6 +33,14 @@ export function PipelinePage() {
   const board = useLoad(() => api.get<Stage[]>(`/api/v1/pipeline-stages?${qs}`), [qs.toString()]);
   const users = useLoad(() => (session?.profile === 'OWNER' ? api.get<{ users: Array<{ id: string; name: string; active: boolean }> }>('/api/v1/admin/users') : Promise.resolve({ users: [] })), [session?.profile]);
   const [stages, setStages] = useState<Stage[]>([]);
+  const [loadingStage, setLoadingStage] = useState<string | null>(null);
+  const loadingPage = useRef(false);
+  const pageGeneration = useRef(0);
+  const [pageError, setPageError] = useState<string | null>(null);
+  const activeBoard = useRef(board.data);
+  activeBoard.current = board.data;
+  const currentQuery = useRef(qs.toString());
+  currentQuery.current = qs.toString();
   const [pending, setPending] = useState<string | null>(null);
   const [lossFor, setLossFor] = useState<Move | null>(null);
   const [moveMenu, setMoveMenu] = useState<Card | null>(null);
@@ -43,6 +51,33 @@ export function PipelinePage() {
   useEffect(() => { if (board.data) setStages(board.data); }, [board.data]);
   useEffect(() => { try { sessionStorage.setItem('nb-pipeline-view', view); } catch { /* opcional */ } }, [view]);
 
+  async function loadStage(stage: Stage) {
+    if (!stage.next_cursor || loadingPage.current || pending || board.loading) return;
+    const snapshot = activeBoard.current;
+    const generation = pageGeneration.current;
+    setPageError(null);
+    const query = currentQuery.current;
+    loadingPage.current = true;
+    setLoadingStage(stage.id);
+    try {
+      const search = new URLSearchParams(query);
+      search.set('cursor', stage.next_cursor);
+      const result = await api.page<Card>(`/api/v1/pipeline-stages/${stage.id}/opportunities?${search}`);
+      if (generation !== pageGeneration.current || snapshot !== activeBoard.current || query !== currentQuery.current) return;
+      setStages((current) => current.map((item) => item.id !== stage.id || item.next_cursor !== stage.next_cursor
+        ? item : {
+          ...item,
+          cards: [...item.cards, ...result.data.filter((card) => !item.cards.some((loaded) => loaded.id === card.id))],
+          next_cursor: result.page.next_cursor,
+        }));
+    } catch (error) {
+      if (generation === pageGeneration.current && query === currentQuery.current && snapshot === activeBoard.current) setPageError(describeError(error));
+    } finally {
+      loadingPage.current = false;
+      setLoadingStage(null);
+    }
+  }
+
   async function commit(m: Move, lossReason?: string) {
     const body: Record<string, unknown> = {
       expected_version: m.card.version, stage_id: m.to.id, expected_stage_version: m.to.version,
@@ -51,6 +86,7 @@ export function PipelinePage() {
       ...(lossReason ? { loss_reason: lossReason } : {}),
     };
     // Antecipação visual com pendência até o commit; erro conclusivo volta à ordem confirmada do servidor.
+    pageGeneration.current += 1;
     setStages((cur) => applyLocal(cur, m));
     setPending(m.card.id);
     const r = await cmd.run('POST', `/api/v1/opportunities/${m.card.id}/moves`, body);
@@ -70,6 +106,7 @@ export function PipelinePage() {
     return () => clearTimeout(t);
   }, [q]);
   const open = stages.filter((s) => s.kind === 'OPEN');
+  const partial = open.some((stage) => stage.cards.length < stage.total);
   const openCount = open.reduce((a, s) => a + s.total, 0);
   const potential = open.flatMap((s) => s.cards).reduce((a, c) => (c.expected_value_cents ? a + BigInt(c.expected_value_cents) : a), 0n);
   const late = open.flatMap((s) => s.cards).filter((c) => c.next_contact_at && Date.parse(c.next_contact_at) < Date.now()).length;
@@ -97,14 +134,15 @@ export function PipelinePage() {
       </div>
       {stages.length > 0 && <p className="board-summary">
         <span><strong>{openCount}</strong> em aberto</span>
-        {potential > 0n && <span>Potencial <strong>{formatCents(String(potential))}</strong></span>}
-        {late > 0 && <span style={{ color: 'var(--danger)' }}><strong style={{ color: 'inherit' }}>{late}</strong> {late === 1 ? 'retorno atrasado' : 'retornos atrasados'}</span>}
+        {potential > 0n && <span>{partial ? 'Potencial exibido' : 'Potencial'} <strong>{formatCents(String(potential))}</strong></span>}
+        {late > 0 && <span style={{ color: 'var(--danger)' }}><strong style={{ color: 'inherit' }}>{late}</strong> {late === 1 ? 'retorno atrasado' : 'retornos atrasados'}{partial ? ' nos cards exibidos' : ''}</span>}
       </p>}
       <div className="visually-hidden" aria-live="polite">{announce}</div>
+      {pageError && <div className="alert alert-danger" role="alert">{pageError}</div>}
       {board.loading && !stages.length ? <Loading rows={4} /> : board.error ? <ErrorBox error={board.error} onRetry={board.reload} /> :
         view === 'board'
-          ? <Board stages={stages} pending={pending} onMove={requestMove} onOpen={(id) => setParams({ abrir: id })} onMenu={setMoveMenu} />
-          : <ListView stages={stages} onOpen={(id) => setParams({ abrir: id })} onMenu={setMoveMenu} />}
+          ? <Board stages={stages} pending={pending} loadingStage={loadingStage} onLoadStage={loadStage} onMove={requestMove} onOpen={(id) => setParams({ abrir: id })} onMenu={setMoveMenu} />
+          : <ListView stages={stages} loadingStage={loadingStage ?? pending} onLoadStage={loadStage} onOpen={(id) => setParams({ abrir: id })} onMenu={setMoveMenu} />}
 
       <LossDialog move={lossFor} onCancel={() => { setLossFor(null); }} onConfirm={(reason) => { const m = lossFor!; setLossFor(null); void commit(m, reason); }} />
       <MoveToDialog card={moveMenu} stages={stages} onClose={() => setMoveMenu(null)} onMove={(m) => { setMoveMenu(null); requestMove(m); }} />
@@ -126,7 +164,7 @@ function applyLocal(stages: Stage[], m: Move): Stage[] {
   });
 }
 
-function Board({ stages, pending, onMove, onOpen, onMenu }: { stages: Stage[]; pending: string | null; onMove: (m: Move) => void; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
+function Board({ stages, pending, loadingStage, onLoadStage, onMove, onOpen, onMenu }: { stages: Stage[]; pending: string | null; loadingStage: string | null; onLoadStage: (s: Stage) => void; onMove: (m: Move) => void; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 180, tolerance: 6 } }),
@@ -200,14 +238,14 @@ function Board({ stages, pending, onMove, onOpen, onMenu }: { stages: Stage[]; p
         onDragCancel: () => 'Movimento cancelado.',
       }, screenReaderInstructions: { draggable: 'Pressione espaço para pegar, setas para mover, espaço para soltar e Escape para cancelar. Também é possível usar o menu Mover para.' } }}>
       <div className="board">
-        {stages.map((s, i) => <Column key={s.id} stage={s} tone={i % 6} pending={pending} onOpen={onOpen} onMenu={onMenu} />)}
+        {stages.map((s, i) => <Column key={s.id} stage={s} tone={i % 6} pending={pending} loadingStage={loadingStage} onLoadStage={onLoadStage} onOpen={onOpen} onMenu={onMenu} />)}
       </div>
       <DragOverlay>{active ? <div className="opp-card drag-overlay"><span className="opp-client">{active.contact_name}</span><span className="title">{active.title}</span></div> : null}</DragOverlay>
     </DndContext>
   );
 }
 
-function Column({ stage, tone, pending, onOpen, onMenu }: { stage: Stage; tone: number; pending: string | null; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
+function Column({ stage, tone, pending, loadingStage, onLoadStage, onOpen, onMenu }: { stage: Stage; tone: number; pending: string | null; loadingStage: string | null; onLoadStage: (s: Stage) => void; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const { setNodeRef, isOver } = useDroppable({ id: stage.id });
   const sum = stage.cards.reduce((a, c) => (c.expected_value_cents ? a + BigInt(c.expected_value_cents) : a), 0n);
   return (
@@ -216,12 +254,13 @@ function Column({ stage, tone, pending, onOpen, onMenu }: { stage: Stage; tone: 
         <h2 id={`col-${stage.id}`}><span>{stage.name}</span></h2>
         <span className="count" title="Total no seu escopo">{stage.total}</span>
       </div>
-      <p className="column-value">{sum > 0n ? formatCents(String(sum)) : 'Sem valor previsto'}</p>
+      <p className="column-value">{sum > 0n ? formatCents(String(sum)) : 'Sem valor previsto'}{stage.cards.length < stage.total ? ' · parcial' : ''}</p>
       <SortableContext items={stage.cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
-        <div ref={setNodeRef} className="column-body">
+        <div ref={setNodeRef} className="column-body" role="group" aria-labelledby={`col-${stage.id}`} tabIndex={stage.cards.length ? 0 : undefined}>
           {stage.cards.map((c) => <OppCard key={c.id} card={c} pending={pending === c.id} onOpen={onOpen} onMenu={onMenu} />)}
           {stage.cards.length === 0 && <p className="column-note column-empty">Arraste uma negociação para cá</p>}
-          {stage.total > stage.cards.length && <p className="column-note">+{stage.total - stage.cards.length} não exibidos</p>}
+          {stage.cards.length < stage.total && stage.next_cursor && <button className="btn btn-sm column-more" disabled={Boolean(loadingStage) || Boolean(pending)}
+            onClick={() => onLoadStage(stage)}>{loadingStage === stage.id ? 'Carregando…' : `Carregar mais · ${stage.total - stage.cards.length} restantes`}</button>}
         </div>
       </SortableContext>
     </section>
@@ -256,11 +295,11 @@ function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boole
   );
 }
 
-function ListView({ stages, onOpen, onMenu }: { stages: Stage[]; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
+function ListView({ stages, loadingStage, onLoadStage, onOpen, onMenu }: { stages: Stage[]; loadingStage: string | null; onLoadStage: (s: Stage) => void; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
   const rows = stages.flatMap((s) => s.cards.map((c) => ({ c, s })));
   if (!rows.length) return <Empty icon="search" title="Nenhuma oportunidade no filtro." />;
   return (
-    <div className="table-wrap"><table className="table">
+    <><div className="table-wrap"><table className="table">
       <thead><tr><th>Oportunidade</th><th>Etapa</th><th>Responsável</th><th className="num">Potencial</th><th>Retorno</th><th><span className="visually-hidden">Ações</span></th></tr></thead>
       <tbody>{rows.map(({ c, s }) => (
         <tr key={c.id}>
@@ -274,6 +313,13 @@ function ListView({ stages, onOpen, onMenu }: { stages: Stage[]; onOpen: (id: st
           <td className="num"><button className="btn btn-sm" onClick={() => onMenu(c)}>Mover para…</button></td>
         </tr>))}</tbody>
     </table></div>
+    {stages.some((stage) => stage.next_cursor && stage.cards.length < stage.total) && <div className="board-toolbar">
+      {stages.filter((stage) => stage.next_cursor && stage.cards.length < stage.total).map((stage) =>
+        <button key={stage.id} className="btn btn-sm" disabled={Boolean(loadingStage)} onClick={() => onLoadStage(stage)}>
+          {loadingStage === stage.id ? 'Carregando…' : `Carregar mais em ${stage.name}`}
+        </button>)}
+    </div>}
+    </>
   );
 }
 
@@ -289,7 +335,7 @@ function MoveToDialog({ card, stages, onClose, onMove }: { card: Card | null; st
       footer={<div className="form-actions"><button className="btn" onClick={onClose}>Cancelar</button>
         <button className="btn btn-primary" onClick={() => {
           const rest = target.cards.filter((c) => c.id !== card.id);
-          const anchor = rest.length === 0 ? {} : where === 'start' ? { before: rest[0].id } : { after: rest[rest.length - 1].id };
+          const anchor = rest.length === 0 ? {} : where === 'start' ? { before: rest[0].id } : {};
           onMove({ card, from, to: target, ...anchor });
         }}>Mover</button></div>}>
       <Field label="Etapa">{(p) => <Select {...p} className="input" value={to} onChange={(e) => setTo(e.target.value)}>

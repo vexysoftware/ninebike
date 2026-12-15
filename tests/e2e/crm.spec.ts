@@ -148,3 +148,41 @@ test('arraste por teclado reordena dentro da etapa e persiste', async ({ page })
   await page.reload();
   await expect.poll(titles).toEqual([b, a]);
 });
+test('rolagem e carregamento de uma etapa cheia da pipeline', async ({ page }) => {
+  await login(page, 'dono@ninebike.local');
+  const makeCard = (index: number) => ({
+    id: `deal-${index}`, contact_id: 'contact', contact_name: 'Alexandra Medeiros de Albuquerque',
+    mobile_phone: null, stage_id: 'novo', position: index, owner_id: 'owner', owner_name: 'Loja',
+    title: `Negociação ${index}`, expected_value_cents: null, last_activity_at: null, next_contact_at: null,
+    version: 1, source: 'manual', tags: [], expected_purchase_date: null, lost_reason: null,
+  });
+  const makeStage = (id: string, name: string, cards: ReturnType<typeof makeCard>[], total: number, next_cursor: string | null) =>
+    ({ id, name, kind: 'OPEN', position: 1, version: 1, cards_version: 1, total, cards, next_cursor });
+
+  await page.route('**/api/v1/pipeline-stages?*', (route) => route.fulfill({ json: { data: [
+    makeStage('novo', 'Novo', Array.from({ length: 100 }, (_, i) => makeCard(i + 1)), 101, 'next-page'),
+    makeStage('contato', 'Contato', [], 0, null), makeStage('proposta', 'Proposta', [], 0, null),
+  ] } }));
+  await page.route('**/api/v1/pipeline-stages/novo/opportunities?*', (route) => {
+    expect(new URL(route.request().url()).searchParams.get('cursor')).toBe('next-page');
+    return route.fulfill({ json: { data: [makeCard(101)], page: { next_cursor: null, has_more: false } } });
+  });
+
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/app/pipeline');
+    const column = page.getByRole('region', { name: 'Novo' });
+    const list = column.getByRole('group', { name: 'Novo' });
+    await expect(column.getByRole('link', { name: 'Negociação 100', exact: true })).toBeAttached();
+    await list.focus();
+    await expect(list).toBeFocused();
+    expect(await list.evaluate((node) => node.scrollHeight > node.clientHeight)).toBe(true);
+    await list.hover({ position: { x: 8, y: 12 } });
+    await page.mouse.wheel(0, 300);
+    await expect.poll(() => list.evaluate((node) => node.scrollTop)).toBeGreaterThan(0);
+    await expect(column.getByRole('heading')).toBeInViewport();
+    await column.getByRole('button', { name: /Carregar mais/ }).click();
+    await expect(column.getByRole('link', { name: 'Negociação 101', exact: true })).toBeVisible();
+    await expect(column.getByRole('button', { name: /Carregar mais/ })).toHaveCount(0);
+  }
+});

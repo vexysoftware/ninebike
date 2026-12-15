@@ -18,7 +18,9 @@ test('Vendas IA mostra a visita e preserva o resumo da Karen', async ({ page, re
   } });
   expect(event.status()).toBe(201);
   await login(page, 'dono@ninebike.local');
-  await page.goto('/app/ia');
+  await page.goto('/app/visitas');
+  await expect(page).toHaveURL(/\/app\/ia$/);
+  await expect(page.getByText('Acompanhar visitas com horário marcado')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Vendas IA' })).toBeVisible();
   const row = page.getByRole('row').filter({ hasText: name });
   await expect(row).toContainText('Intenção de visita');

@@ -17,5 +17,8 @@ export function runtimeEnv(e: NodeJS.ProcessEnv): RuntimeEnv {
     SUPABASE_SERVICE_ROLE_KEY: e.SUPABASE_SERVICE_ROLE_KEY,
     STORAGE_BUCKET: e.STORAGE_BUCKET,
     DATABASE_URL: apiDatabaseUrl(e),
+    CORVO_API_KEY: e.CORVO_API_KEY,
+    CORVO_COMPANY_ID: e.CORVO_COMPANY_ID,
+    CORVO_MODE: e.VERCEL_ENV === 'preview' ? undefined : e.CORVO_MODE,
   };
 }

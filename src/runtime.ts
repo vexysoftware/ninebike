@@ -5,7 +5,12 @@ import { SupabaseAuthAdmin, SupabaseStorage } from './adapters/providers/supabas
 import { makeDevLogin } from './dev/dev-login.js';
 import { ApiError } from './adapters/http/errors.js';
 
+import { corvoFromEnv } from './adapters/providers/corvo.js';
+
 export type RuntimeEnv = {
+  CORVO_API_KEY?: string;
+  CORVO_COMPANY_ID?: string;
+  CORVO_MODE?: string;
   ENVIRONMENT: 'local' | 'test' | 'staging' | 'production';
   DEPLOY_ID?: string;
   APP_ORIGIN: string;
@@ -29,6 +34,7 @@ export function buildDeps(env: RuntimeEnv, conn: string): { deps: AppDeps; close
   const authOrigin = env.SUPABASE_URL;
   const deps: AppDeps = {
     db: new Db(sql),
+    corvo: corvoFromEnv(env),
     environment: env.ENVIRONMENT,
     deployId: env.DEPLOY_ID ?? null,
     appOrigin: env.APP_ORIGIN,

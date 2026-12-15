@@ -135,6 +135,12 @@ const FIELD_LABELS: Record<string, string> = {
   'technical_details.package_length_cm': 'Comprimento da embalagem', 'technical_details.package_diameter_cm': 'Diâmetro da embalagem',
 };
 const REASONS: Record<string, string> = {
+  issuer_changed: 'Os dados da loja mudaram. Salve o rascunho e valide de novo.',
+  order_cancelled: 'A venda foi cancelada.',
+  approval_required: 'Aprove a revisão atual antes de enviar.',
+  fiscal_return: 'Há uma devolução vinculada. Confira a situação fiscal antes de emitir.',
+  fiscal_in_progress: 'Confira a emissão e o cancelamento da nota antes de cancelar a venda.',
+  provider_mismatch: 'O retorno fiscal não corresponde a esta nota. Confira no emissor.',
   return_quantity: 'Confira a quantidade disponível para devolução e atualize a venda.',
   return_receipt_items: 'Defina o destino de todos os itens desta devolução.',
   return_already_processed: 'Esta devolução já foi conferida ou cancelada.',

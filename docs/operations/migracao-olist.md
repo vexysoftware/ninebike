@@ -2,7 +2,11 @@
 
 ## Retomada
 
-Atualizado em 9 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
+A referência de produção é [app.ninebike.com.br](https://app.ninebike.com.br/health). A base 5e29ca6 já contém retirada e restauração de produtos e exclusão de ordens elegíveis. Leia o [repasse](repasse-ninebike.md) e a [operação fiscal](../fiscal/operacao.md) antes de continuar.
+
+Em 15/12, o PostgreSQL local e o navegador com dados sintéticos comprovaram o rascunho da venda, a aprovação manual da equipe e a invalidação por edição. A API do Corvo foi simulada. A homologação com certificado da loja continua em aberto. A pipeline passou com 101 negociações, rolagem interna e paginação a 390 e 1280 px. Visitas passaram a integrar Vendas IA. Não houve envio ao WhatsApp.
+
+Atualizado em 15 de dezembro de 2026. O objetivo é cobrir os processos usados pela Nine Bike e migrar seus dados com rastreabilidade. A interface segue a identidade do Ninebike e pode reaproveitar a sequência das tarefas que a equipe conhece no Olist.
 
 A base `6a1d5c1` de `main` e da branch publicada `claude/beautiful-darwin-caedbp` já continha o trabalho de `claude/ux-balcao` (`5cd02f8`) e `claude/ux-telas` (`3df63cd`). Ambos são ancestrais de `main`. Confira o destino da Vercel antes de publicar.
 
@@ -33,11 +37,15 @@ Este chat passou a assumir também catálogo e fiscal. O roteiro com as entregas
 
 Para as fotos, os CSVs ativos têm 150 candidatos pelo nome (bicicleta, bike, scooter ou patinete). As 36 fotos principais foram convertidas para WebP, carregadas e verificadas pelo catálogo e pelo Storage de produção em 09/12. As 114 outras linhas candidatas vieram sem foto principal. A carga valida conjuntamente SKU e descrição, e preserva capas que já existam. Para repetir a prévia, execute `python scripts/import-olist-vehicle-photos.py --out <pasta-fora-do-Git> <quatro CSVs ativos>`. O relatório identifica as linhas sem foto e o resultado da carga.
 
+## Repasse do trabalho
+
+O [prompt para o Codex do sócio](repasse-ninebike.md) reúne fiscal, oficina, estoque, conciliação e critérios para a troca do Olist. Eduardo mantém as alterações do n8n e da Karen.
+
 ## Acesso da equipe
 
 Em **Configurações → Equipe e acesso**, um proprietário pode convidar por e-mail ou criar a conta diretamente. O cadastro direto com nome de usuário, senha, cargo e e-mail opcional está no [PR #45](https://github.com/vexysoftware/ninebike/pull/45). Em 10/12, o banco de produção confirmou a migração do cadastro direto. O domínio ainda servia o commit `8912cd0` por limite de deploy da Vercel. Contatos, pedidos e produtos existentes ficam disponíveis conforme as permissões da loja, sem duplicar cadastros no primeiro login.
 
-Vendedor e gerente operam a loja inteira, incluindo cadastros, estoque, vendas, caixa, financeiro e oficina. O menu Vendas IA, os relatórios, resumos e integrações da Karen ficam com proprietários. A agenda da equipe mantém horário e presença das visitas. Gestão de perfis e aprovações fiscais mantêm os controles de proprietário. O cadastro de vendedor importado do Olist continua sendo um contato. Cada pessoa da equipe precisa da própria conta de acesso.
+Vendedor e gerente operam a loja inteira, incluindo cadastros, estoque, vendas, caixa, financeiro e oficina. O menu Vendas IA, os relatórios, resumos e integrações da Karen ficam com proprietários. Em Vendas IA → Intenções, os proprietários consultam visitas com ou sem horário e acompanham o comparecimento quando há agendamento. Toda a equipe pode aprovar revisões fiscais. Configurar o emitente, solicitar cancelamento fiscal e gerenciar perfis ficam com o proprietário. O cadastro de vendedor importado do Olist continua sendo um contato. Cada pessoa da equipe precisa da própria conta de acesso.
 
 ## Campos exportados e mapeamento
 
@@ -70,7 +78,7 @@ Referências: [Olist Clientes e Fornecedores](https://ajuda.olist.com/clientes-e
 
 - **Estoque:** em 09/12, os 1.795 cadastros estavam pendentes e não havia movimentos. A posição do depósito geral exportada em 07/12 tinha 26 saldos positivos, 459 zeros e 1.310 negativos. Um saldo positivo pertence ao agrupador de variações. Foram abertos em produção os 25 produtos simples com preço e quantidade positiva, 196 unidades disponíveis, sem reaproveitar o saldo do agrupador. Zeros e divergências aguardam uma posição atualizada. `scripts/import-olist-opening-stock.py` gera prévia com reversão e protege movimentos existentes.
 - **Oficina:** a exportação mensal de outubro a dezembro de 2026 tem 231 linhas de 140 ordens. O arquivo informa cliente, situação, datas, peças, serviços e valores. Foram gravadas 137 ordens em produção, com 137 IDs distintos e valor histórico de R$ 25.436,67 conferido após a carga. São 80 abertas, 54 concluídas e 3 orçamentos. Três ordens têm ID de cliente ausente no lote de contatos. Equipamento, série, problema e data de conclusão precisam de conferência na ficha. `scripts/import-olist-workshop.py` prepara a carga por ID e número de origem. Reexecutar o lote não duplica ordens. A carga não movimenta estoque, caixa ou fiscal.
-- **Aniversários:** no lote de 2.216 contatos, o campo de nascimento está preenchido em três cadastros de pessoa jurídica. O importador preenche o calendário com datas válidas de pessoa física e respeita datas já cadastradas no Ninebike.
+- **Aniversários:** no lote de 2.216 contatos, o campo de nascimento está preenchido em três cadastros de pessoa jurídica. A recontagem dos arquivos em 10/12 confirmou zero datas preenchidas de pessoas físicas. O importador preenche o calendário com datas válidas de pessoa física e respeita datas já cadastradas no Ninebike.
 
 ## Percurso no navegador
 
