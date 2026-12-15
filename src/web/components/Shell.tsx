@@ -30,7 +30,7 @@ const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'],
   [/^\/app\/vendas\/historico$/, 'Histórico de pedidos', '/app/vendas'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
-  [/^\/app\/visitas/, 'Visitas'], [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
+  [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
   [/^\/app\/oficina\/./, 'Ordem de serviço', '/app/oficina'], [/^\/app\/oficina/, 'Ordens de serviço'],
   [/^\/app\/comissoes/, 'Comissões'], [/^\/app\/notas/, 'Notas fiscais'], [/^\/app\/fornecedores/, 'Fornecedores'],
   [/^\/app\/ia/, 'Vendas IA'], [/^\/app\/financeiro/, 'Financeiro'], [/^\/app\/configuracoes/, 'Configurações'],
@@ -67,7 +67,7 @@ export function Shell() {
     setOpen(false);
     menuButton.current?.focus();
   }
-  const inService = /^\/app\/(visitas|oficina|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
+  const inService = /^\/app\/(oficina|aniversariantes|importar|ia)(?:\/|$)/.test(loc.pathname);
   const inManagement = /^\/app\/(comissoes|notas|fornecedores|financeiro)(?:\/|$)/.test(loc.pathname);
   return (
     <div className="shell" data-nav-open={open}>
@@ -91,7 +91,6 @@ export function Shell() {
           <NavLink to="/app/caixa"><Icon name="wallet" /> Caixa do dia</NavLink>
           <div className="nav-section">Operação</div>
           <NavGroup id="nav-atendimento" icon="chat" label="Atendimento" current={inService} items={[
-            { to: '/app/visitas', icon: 'calendar', label: 'Visitas' },
             { to: '/app/oficina', icon: 'list', label: 'Ordens de serviço' },
             { to: '/app/aniversariantes', icon: 'cake', label: 'Aniversariantes' },
             { to: '/app/ia', icon: 'chat', label: 'Vendas IA', show: can('ai.manage') },

@@ -8,7 +8,10 @@ import { date, isUuid, type Parser } from './adapters/http/validate.js';
 import { isSafeWebhookUrl } from './modules/integrations/webhooks.js';
 import { normalizeBrMobile, normalizeCnpj, normalizeEmail } from './modules/crm/contact-rules.js';
 
+import type { Corvo, Invoice } from './adapters/providers/corvo.js';
+
 export type AppDeps = {
+  corvo?: Corvo;
   db: Db;
   auth: AuthConfig;
   environment: 'local' | 'test' | 'staging' | 'production';
@@ -364,11 +367,21 @@ function boardFilters(c: Ctx) {
     created_to: to ? `${date(to, 'created_to')}T03:00:00Z` : null,
   };
 }
-route('GET', '/api/v1/pipeline-stages', async (c) => ok(c, await q(c, 'pipeline_board', [{ ...boardFilters(c), limit: limitParam(c.url) }])));
+route('GET', '/api/v1/pipeline-stages', async (c) => {
+  const filters = boardFilters(c);
+  const stages = await q<Array<{ id: string; cards: Array<{ position: number }>; total: number }>>(
+    c, 'pipeline_board', [{ ...filters, limit: limitParam(c.url) }]);
+  return ok(c, await Promise.all(stages.map(async (stage) => ({
+    ...stage,
+    next_cursor: stage.cards.length > 0 && stage.cards.length < stage.total
+      ? await encodeCursor([stage.cards.at(-1)!.position], { ...filters, stage_id: stage.id })
+      : null,
+  }))));
+});
 route('GET', '/api/v1/pipeline-stages/{id}/opportunities', async (c) => {
   const filters = { ...boardFilters(c), stage_id: c.params.id };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
-  const [stage] = await q<Array<{ cards: Array<{ position: number }>; total: number }>>(c, 'pipeline_board', [
+  const [stage] = await q<Array<{ cards: Array<{ position: number }> }>>(c, 'pipeline_board', [
     { ...filters, limit: limitParam(c.url), after_position: cur?.[0] ?? null }]);
   if (!stage) throw new ApiError('NOT_FOUND');
   const last = stage.cards[stage.cards.length - 1];
@@ -477,20 +490,77 @@ route('POST', '/api/v1/orders/{id}/returns/{returnId}/refund', async (c) =>
 route('POST', '/api/v1/orders/{id}/deliveries', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'payment_provider_pending' }); });
 route('POST', '/api/v1/payments', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'payment_provider_pending' }); });
 
-// ---------------------------------------------------------------- fiscal: preparo e aprovação humana; transmissão desligada
+// ---------------------------------------------------------------- fiscal: preparo, aprovação humana e transmissão explícita
 route('GET', '/api/v1/fiscal-documents', async (c) => {
   const st = c.url.searchParams.get('review_state');
-  return ok(c, await q(c, 'fiscal_document_list', [{ review_state: st && /^[A-Z_]{1,30}$/.test(st) ? st : null }]));
+  const params = c.url.searchParams;
+  const offset = Number(params.get('offset') || 0);
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000000) throw fieldError('offset', 'invalid');
+  return ok(c, await q(c, 'fiscal_document_list', [{ review_state: st && /^[A-Z_]{1,30}$/.test(st) ? st : null,
+    q: params.get('q')?.trim().slice(0,150), official_status: params.get('official_status') || null,
+    offset, limit: params.get('limit') === '51' ? 51 : 200 }]));
 });
-route('GET', '/api/v1/fiscal-documents/{id}', async (c) => ok(c, await q(c, 'fiscal_document_get', [c.params.id])));
+route('GET', '/api/v1/fiscal-documents/{id}', async (c) => {
+  const doc = await q<Invoice>(c, 'fiscal_document_get', [c.params.id]);
+  return ok(c, { ...doc, provider: c.deps.corvo?.mode ?? null });
+});
 route('POST', '/api/v1/fiscal-documents', async (c) => command(c, 'fiscal.create', 'fiscal_document_create', [await body(c, S.fiscalCreate)], 201));
 route('PATCH', '/api/v1/fiscal-documents/{id}/draft', async (c) => command(c, 'fiscal.update', 'fiscal_document_update', [c.params.id, await body(c, S.parseFiscalPatch)]));
 route('POST', '/api/v1/fiscal-documents/{id}/validations', async (c) => command(c, 'fiscal.validate', 'fiscal_document_validate', [c.params.id, await body(c, S.fiscalVersion)]));
 route('POST', '/api/v1/fiscal-documents/{id}/approvals', async (c) => command(c, 'fiscal.approve', 'fiscal_document_approve', [c.params.id, await body(c, S.fiscalApprove)]));
 route('POST', '/api/v1/fiscal-documents/{id}/external-evidence', async (c) => command(c, 'fiscal.evidence', 'fiscal_external_evidence', [c.params.id, await body(c, S.fiscalEvidence)]));
-// Envio exige provedor fiscal homologado (modo OS_PRIMARY). Até lá, nunca transmite nem finge autorização.
-route('POST', '/api/v1/fiscal-documents/{id}/submit', async () => { throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'issuer_not_homologated' }); });
-route('GET', '/api/v1/admin/fiscal-configurations', async (c) => ok(c, await q(c, 'fiscal_settings_get')));
+async function dispatchInvoice(c: Ctx, submit: boolean) {
+  const actor = await principal(c);
+  const provider = c.deps.corvo;
+  if (!provider) throw new ApiError('CAPABILITY_UNAVAILABLE', { reason: 'issuer_not_homologated' });
+  if (!isUuid(c.req.headers.get('idempotency-key'))) throw fieldError('Idempotency-Key','required_uuid_header');
+  const input = await body(c,S.fiscalApprove);
+  const d = await q<Invoice>(c,'fiscal_document_get',[c.params.id]);
+  if (d.version !== input.expected_version || d.snapshot_hash !== input.snapshot_hash) throw new ApiError('VERSION_CONFLICT');
+  if (d.order_cancelled || !d.approval_current || d.review_state !== 'APPROVED') throw new ApiError('VALIDATION_FAILED',{ reason:'approval_required' });
+  const ctx = { actor_id: actor.userId, request_id: c.requestId, mfa_recent: await recentConfirmation(c,actor), deploy_id: c.deps.deployId };
+  const info = { ...input, mode: provider.mode, company: provider.company };
+  if (submit) {
+    if (!ctx.mfa_recent) throw new ApiError('MFA_RECENCY_REQUIRED');
+    if (d.dispatch || d.official_status !== 'NOT_SENT') throw new ApiError('OPERATION_IN_PROGRESS');
+    await provider.validate(d);
+    const reservation = await c.deps.db.query<{version:number}>('fiscal_dispatch',[ctx,d.id,{...info,action:'reserve'}]);
+    info.expected_version = reservation.version;
+  } else if (!d.dispatch || d.dispatch.company !== provider.company || d.dispatch.mode !== provider.mode) {
+    throw new ApiError('VALIDATION_FAILED',{ reason:'provider_mismatch' });
+  }
+  const result = await provider.reconcile(d);
+  return ok(c, await c.deps.db.query('fiscal_dispatch',[ctx,d.id,{...info,action:'result',...result}]));
+}
+route('POST', '/api/v1/fiscal-documents/{id}/submit', c => dispatchInvoice(c,true));
+route('POST', '/api/v1/fiscal-documents/{id}/refresh', c => dispatchInvoice(c,false));
+route('POST','/api/v1/fiscal-documents/{id}/cancel', async c => {
+  const actor = await principal(c);
+  const provider = c.deps.corvo;
+  if (!provider) throw new ApiError('CAPABILITY_UNAVAILABLE');
+  const input = await body(c,S.fiscalCancel);
+  const d = await q<Invoice>(c,'fiscal_document_get',[c.params.id]);
+  if (d.version !== input.expected_version || d.snapshot_hash !== input.snapshot_hash) throw new ApiError('VERSION_CONFLICT');
+  if (d.dispatch?.status !== 'authorized' || !d.dispatch.id || d.dispatch.company !== provider.company || d.dispatch.mode !== provider.mode)
+    throw new ApiError('VALIDATION_FAILED',{reason:'provider_mismatch'});
+  const ctx = { actor_id:actor.userId, request_id:c.requestId, mfa_recent:await recentConfirmation(c,actor), deploy_id:c.deps.deployId };
+  const info = { ...input, mode:provider.mode, company:provider.company, id:d.dispatch.id };
+  const reservation = await c.deps.db.query<{version:number}>('fiscal_dispatch',[ctx,d.id,{...info,action:'cancel'}]);
+  await provider.cancel(d.dispatch.id,input.justification);
+  return ok(c, reservation, 202);
+});
+for (const format of ['pdf','xml'] as const) {
+  route('GET', '/api/v1/fiscal-documents/{id}/' + format, async c => {
+    const doc = await q<Invoice>(c,'fiscal_document_get',[c.params.id]);
+    const provider = c.deps.corvo;
+    const record = doc.dispatch;
+    if (!provider || !record?.id || record.mode !== provider.mode || record.company !== provider.company ||
+        record.status !== 'authorized' || !record.files) throw new ApiError('NOT_FOUND');
+    return provider.file(record.id,format);
+  });
+}
+route('GET', '/api/v1/admin/fiscal-configurations', async c =>
+  ok(c, { ...await q<Record<string,unknown>>(c,'fiscal_settings_get'), provider: c.deps.corvo?.mode ?? null }));
 route('PATCH', '/api/v1/admin/fiscal-configurations', async (c) => {
   const p = await body(c, S.fiscalSettings);
   const issuer = { ...p.issuer, cnpj: normalizeCnpj(p.issuer.cnpj, 'issuer.cnpj'), state: p.issuer.state.toUpperCase() };

@@ -21,7 +21,7 @@ const STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral' | 'dange
 };
 const MODE: Record<string, string> = { PIX: 'Pix', BOLETO: 'Boleto', CARD: 'Cartão', KOIN_APP_PIX: 'Koin (Pix)' };
 const COVERAGE: Record<string, string> = { NONE: 'Aguardando pagamento', PARTIAL: 'Pago parcialmente', FULL_CONFIRMED: 'Pago' };
-const FISCAL: Record<string, string> = { NOT_PREPARED: 'Nota não preparada', DRAFT: 'Rascunho de nota', IN_REVIEW: 'Nota em revisão', APPROVED_INTERNALLY: 'Nota aprovada (não enviada)', AUTHORIZED_EXTERNAL: 'Nota autorizada' };
+const FISCAL: Record<string, string> = { NOT_PREPARED: 'Nota não preparada', DRAFT: 'Rascunho de nota', IN_REVIEW: 'Nota em revisão', APPROVED_INTERNALLY: 'Aprovada internamente', AUTHORIZED_EXTERNAL: 'Nota autorizada' };
 
 type Line = { product_id: string; name: string; price: string | null; quantity: string; discount: string };
 

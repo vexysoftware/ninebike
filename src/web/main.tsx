@@ -14,7 +14,7 @@ import { FiscalDocumentPage, FiscalListPage } from './pages/Fiscal';
 import { CommissionsPage } from './pages/Commissions';
 import { FinancePage } from './pages/Finance';
 import { WorkshopOrderPage, WorkshopPage } from './pages/Workshop';
-import { AIResultsPage, VisitsPage } from './pages/AI';
+import { AIResultsPage } from './pages/AI';
 import { ImportPage } from './pages/Import';
 import { CashPage, QuickSalePage } from './pages/Cash';
 import { ProfilePage } from './pages/Profile';
@@ -63,7 +63,7 @@ createRoot(document.getElementById('root')!).render(
               <Route path="venda-rapida" element={<QuickSalePage />} />
               <Route path="caixa" element={<CashPage />} />
               <Route path="importar" element={<RequireSession permission="crm.manage"><ImportPage /></RequireSession>} />
-              <Route path="visitas" element={<VisitsPage />} />
+              <Route path="visitas" element={<RequireSession permission="ai.manage"><Navigate to="/app/ia" replace /></RequireSession>} />
               <Route path="oficina" element={<WorkshopPage />} />
               <Route path="oficina/:id" element={<WorkshopOrderPage />} />
               <Route path="ia" element={<RequireSession permission="ai.manage"><AIResultsPage /></RequireSession>} />

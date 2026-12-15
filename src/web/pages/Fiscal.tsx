@@ -1,24 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { HttpError, api, describeError } from '../api';
+import { HttpError, api, describeError, accessToken } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Empty, ErrorBox, Field, Loading, Status, displaySku, formatCents, formatInstant, useLoad, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Loading, Status, displaySku, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { PasswordPrompt } from './Auth';
 import { ReceiptsCard } from './Cash';
 
-type Snapshot = {
-  model: string; nature: string; issuer: { legal_name?: string; cnpj?: string; state?: string; tax_regime?: string };
-  recipient: { name: string; person_type: 'PF' | 'PJ' | null; cpf: string | null; cnpj: string | null; email: string | null;
-    address: { street?: string; number?: string; complement?: string; district?: string; city?: string; state?: string; postal_code?: string } };
-  items: Array<{ position: number; description: string; sku: string; ncm: string | null; cfop: string | null; unit: string; quantity: string; unit_price_cents: string; discount_cents: string; total_cents: string; serial_number: string | null }>;
-  freight_cents: string; total_cents: string; payment: Array<{ mode: string; principal_cents: string }> | null; additional_info: string | null;
-};
-type Doc = {
-  id: string; order_id: string; order_number: number; origin: string; revision: number; snapshot: Snapshot; snapshot_hash: string;
+import type { Invoice } from '../../adapters/providers/corvo';
+
+type Doc = Invoice & {
+  order_id: string; order_number: number; origin: string; customer_name: string; total_cents: string; model: string;
+  provider: 'live' | 'test' | null; protocol: string | null; created_at: string;
   validation: { ok: boolean; issues: Array<{ field: string; reason: string }> } | null; review_state: string; approved_by_name: string | null;
   approved_at: string | null; approval_current: boolean; official_status: string; access_key: string | null; number: string | null; series: string | null;
-  version: number; transmission: { mode: string; available: boolean; reason: string };
 };
 const REVIEW: Record<string, [string, 'ok' | 'warn' | 'info' | 'danger' | 'neutral']> = {
   DRAFT: ['Rascunho', 'info'], INVALID: ['Com pendências', 'danger'], READY_FOR_REVIEW: ['Pronta para revisão', 'warn'],
@@ -32,27 +27,55 @@ const ISSUE: Record<string, string> = {
 };
 const issueLabel = (f: string) => ISSUE[f] ?? f.replace(/^items\[(\d+)\]\.(ncm|cfop)$/, (_, i, k) => `Item ${Number(i) + 1}: ${k.toUpperCase()}`);
 
-export function FiscalListPage() {
-  const list = useLoad(() => api.get<Doc[]>('/api/v1/fiscal-documents'), []);
-  return (
-    <>
-      <PageHead title="Notas fiscais" subtitle="Rascunhos das vendas e documentos fiscais vinculados aos pedidos." />
-      <TransmissionBanner />
-      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.length ? <Empty title="Nenhum rascunho fiscal." >O rascunho aparece aqui depois que a venda é confirmada.</Empty> : (
-        <div className="table-wrap"><table className="table">
-          <thead><tr><th>Pedido</th><th>Revisão</th><th>Situação interna</th><th>Situação oficial</th><th>Número</th></tr></thead>
-          <tbody>{list.data.map((d) => (
-            <tr key={d.id}><td><Link className="row-link" to={`/app/notas/${d.id}`}>Pedido #{d.order_number}</Link></td><td>{d.revision}</td>
-              <td><Status tone={REVIEW[d.review_state]?.[1] ?? 'neutral'}>{REVIEW[d.review_state]?.[0]}</Status></td>
-              <td>{OFFICIAL[d.official_status]}</td><td className="mono">{d.number ? `${d.series ?? ''}/${d.number}` : '—'}</td></tr>))}</tbody>
-        </table></div>
-      )}
-    </>
-  );
+const REMOTE: Record<string,string> = {
+  reserved: 'Envio sem confirmação', queued: 'Na fila', processing: 'Processando', retry_pending: 'Aguardando nova tentativa',
+  rejected: 'Rejeitada', denied: 'Denegada', reconciliation_required: 'Em conferência', manual_review: 'Conferir no emissor',
+  authorized: 'Autorizada', cancelled: 'Cancelada', cancelling: 'Cancelamento solicitado', discarded: 'Descartada',
+};
+function situation(d: Doc) {
+  if (d.order_cancelled && !d.dispatch && !d.access_key) return 'Venda cancelada';
+  return d.dispatch ? (d.dispatch.mode === 'test' ? 'Teste · ' : '') + (REMOTE[d.dispatch.status] ?? 'Conferir no emissor') : OFFICIAL[d.official_status];
 }
 
-function TransmissionBanner() {
-  return <div className="alert alert-warn"><strong>Emissão no sistema fiscal da loja</strong>Depois da aprovação manual, emita a nota no sistema fiscal da loja e registre a chave aqui.</div>;
+export function FiscalListPage() {
+  const [input,setInput] = useState('');
+  const [q,setQ] = useState('');
+  const [state,setState] = useState('');
+  const [offset,setOffset] = useState(0);
+  const params = new URLSearchParams({ q, offset: String(offset), limit: '51' });
+  if (state) params.set(REVIEW[state] ? 'review_state' : 'official_status',state);
+  const list = useLoad(() => api.get<Doc[]>('/api/v1/fiscal-documents?' + params), [q,state,offset]);
+  return (
+    <>
+      <PageHead title="Notas fiscais" subtitle="Cada venda confirmada gera um rascunho. A aprovação e o envio são manuais." />
+      <form className="card form-grid" onSubmit={e=>{e.preventDefault(); setQ(input.trim()); setOffset(0);}}>
+        <Field label="Buscar nota">{p=><input {...p} className="input" type="search" placeholder="Cliente, pedido, número ou chave" value={input} onChange={e=>setInput(e.target.value)} />}</Field>
+        <Field label="Situação">{p=><Select {...p} className="input" value={state} onChange={e=>{setState(e.target.value);setOffset(0);}}>
+          <option value="">Todas</option>
+          {Object.entries(REVIEW).map(([k,v])=><option value={k} key={k}>{v[0]}</option>)}
+          <option value="AUTHORIZED">Autorizada</option><option value="UNKNOWN">Envio em acompanhamento</option><option value="CANCELLED">Cancelada</option>
+        </Select>}</Field>
+        <button className="btn" style={{alignSelf:'end',justifySelf:'start'}}>Buscar</button>
+      </form>
+      {list.loading ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} /> : !list.data?.length ? <Empty title="Nenhuma nota encontrada." /> : (
+        <div className="table-wrap"><table className="table">
+          <thead><tr><th>Pedido</th><th>Cliente</th><th>Documento</th><th className="num">Total</th><th>Revisão</th><th>Emissão</th></tr></thead>
+          <tbody>{list.data.slice(0,50).map(d => (
+            <tr key={d.id}>
+              <td><Link className="row-link" to={`/app/notas/${d.id}`}>Pedido #{d.order_number}</Link><div className="subtle">{formatInstant(d.created_at)}</div></td>
+              <td>{d.customer_name}</td><td>{d.model==='55'?'NF-e':'NFC-e'} {d.number && [d.series,d.number].filter(Boolean).join('/')}</td>
+              <td className="num">{formatCents(d.total_cents)}</td>
+              <td><Status tone={REVIEW[d.review_state]?.[1] ?? 'neutral'}>{REVIEW[d.review_state]?.[0]}</Status></td>
+              <td>{situation(d)}</td></tr>))}</tbody>
+        </table></div>
+      )}
+      {(offset > 0 || (list.data?.length ?? 0)>50) && <div className="form-actions">
+        <button className="btn" disabled={!offset || list.loading} onClick={()=>setOffset(offset-50)}>Anterior</button>
+        <span>Página {offset/50+1}</span>
+        <button className="btn" disabled={list.loading || (list.data?.length ?? 0)<=50} onClick={()=>setOffset(offset+50)}>Próxima</button>
+      </div>}
+    </>
+  );
 }
 
 export function FiscalDocumentPage() {
@@ -65,44 +88,74 @@ export function FiscalDocumentPage() {
   const [items, setItems] = useState<Record<number, { ncm: string; cfop: string }>>({});
   const [info, setInfo] = useState('');
   const [ev, setEv] = useState({ key: '', series: '', number: '', protocol: '' });
-  const [mfa, setMfa] = useState(false);
+  const [mfa, setMfa] = useState<'approvals'|'submit'|'cancel'|null>(null);
+  const [confirm, setConfirm] = useState<'approvals'|'submit'|'cancel'|null>(null);
+  const [reason,setReason] = useState('');
+  const [dirty,setDirty] = useState(false);
+  const [downloading,setDownloading] = useState(false);
   useEffect(() => {
     const s = doc.data?.snapshot;
     if (!s) return;
+    setConfirm(null);
+    setMfa(null);
     const a = s.recipient.address ?? {};
-    setR({ model: s.model, person_type: s.recipient.person_type ?? '', cpf: s.recipient.cpf ?? '', cnpj: s.recipient.cnpj ?? '', street: a.street ?? '', number: a.number ?? '',
+    setDirty(false);
+    setR({ name:s.recipient.name ?? '', city_code:s.recipient.city_code ?? '', state_registration:s.recipient.state_registration ?? '',
+      ie_indicator:s.recipient.ie_indicator ?? '', card_type:s.card_type ?? '', model: s.model, person_type: s.recipient.person_type ?? '', cpf: s.recipient.cpf ?? '', cnpj: s.recipient.cnpj ?? '', street: a.street ?? '', number: a.number ?? '',
       complement: a.complement ?? '', district: a.district ?? '', city: a.city ?? '', state: a.state ?? '', postal_code: a.postal_code ?? '' });
     setItems(Object.fromEntries(s.items.map((i) => [i.position, { ncm: i.ncm ?? '', cfop: i.cfop ?? '' }])));
     setInfo(s.additional_info ?? '');
-  }, [doc.data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (doc.loading && !doc.data) return <Loading rows={5} />;
+  }, [doc.data?.id,doc.data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
+  if (doc.loading && !doc.data || doc.data && doc.data.id !== id) return <Loading rows={5} />;
   if (doc.error || !doc.data) return <ErrorBox error={doc.error ?? ''} onRetry={doc.reload} />;
   const d = doc.data;
   const s = d.snapshot;
-  const editable = d.official_status === 'NOT_SENT' && d.origin === 'APP_CREATED';
-  const modelChanged = !!r.model && r.model !== s.model;
+  const editable = !d.order_cancelled && d.official_status === 'NOT_SENT' && d.origin === 'APP_CREATED';
+  const busy = cmd.busy || doc.loading;
   async function saveDraft() {
     const body = { expected_version: d.version, model: r.model || s.model,
-      recipient: { ...(r.person_type ? { person_type: r.person_type } : {}), cpf: r.cpf || null, cnpj: r.cnpj || null,
+      ...(r.card_type && {card_type:r.card_type}),
+      recipient: { name:r.name, city_code:r.city_code || null, state_registration:r.ie_indicator==='1'?r.state_registration || null:null,
+        ...(r.ie_indicator && {ie_indicator:r.ie_indicator}), ...(r.person_type ? { person_type: r.person_type } : {}), cpf: r.person_type==='PF'?r.cpf || null:null, cnpj: r.person_type==='PJ'?r.cnpj || null:null,
         address: { street: r.street, number: r.number, complement: r.complement, district: r.district, city: r.city, state: r.state, postal_code: r.postal_code } },
       items: Object.entries(items).map(([pos, v]) => ({ position: Number(pos), ncm: v.ncm || null, cfop: v.cfop || null })), additional_info: info || null };
     if (await cmd.run('PATCH', `/api/v1/fiscal-documents/${d.id}/draft`, body, { success: 'Rascunho salvo. Valide novamente.' })) doc.reload();
   }
-  async function approve() {
-    let needMfa = false;
-    const ok = await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/approvals`, { expected_version: d.version, snapshot_hash: d.snapshot_hash },
-      { success: 'Nota aprovada internamente. Emita no emissor atual e registre a chave.', quiet: true, onError: (e) => { needMfa = e instanceof HttpError && e.code === 'MFA_RECENCY_REQUIRED'; } });
-    if (ok) doc.reload(); else if (needMfa) setMfa(true);
+  async function act(action: 'approvals'|'submit'|'cancel'|'refresh') {
+    setConfirm(null);
+    const ok = await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/${action}`, { expected_version:d.version, snapshot_hash:d.snapshot_hash, ...(action==='cancel'&&{justification:reason.trim()}) },
+      { success:action==='approvals'?'Revisão aprovada. A nota ainda não foi enviada.':undefined, quiet:true,
+        onError:e=>{ if(action!=='refresh' && e instanceof HttpError && e.code==='MFA_RECENCY_REQUIRED') setMfa(action); } });
+    if (ok || action==='submit' || action==='cancel') doc.reload();
   }
-  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => setR({ ...r, [k]: e.target.value });
+  async function download(format: 'xml'|'pdf') {
+    setDownloading(true);
+    cmd.setError(null);
+    try {
+      const res = await fetch('/api/v1/fiscal-documents/'+d.id+'/'+format,{headers:{Authorization:'Bearer '+await accessToken()}});
+      if(!res.ok) throw Error();
+      const a = document.createElement('a');
+      a.href=URL.createObjectURL(await res.blob());
+      a.download=(d.dispatch?.mode==='test'?'teste-':'')+'nota-'+d.order_number+'.'+format;
+      a.click();
+      setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+    } catch { cmd.setError(new HttpError(503,'DEPENDENCY_UNAVAILABLE','Arquivo indisponível. Atualize a situação e tente de novo.')); }
+    finally {setDownloading(false);}
+  }
+  const set = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+    setDirty(true);
+    setR({ ...r, ...(k==='person_type' && {ie_indicator:'',state_registration:''}), [k]:e.target.value });
+  };
   return (
     <>
       <PageHead title={`Nota do pedido #${d.order_number}`} subtitle={`Revisão ${d.revision} · modelo ${s.model === '55' ? 'NF-e' : 'NFC-e'} · ${s.nature}`}>
         <Status tone={REVIEW[d.review_state]?.[1] ?? 'neutral'}>{REVIEW[d.review_state]?.[0]}</Status>
-        <Status tone={d.official_status === 'AUTHORIZED' ? 'ok' : 'neutral'}>{OFFICIAL[d.official_status]}</Status>
+        <Status tone={d.official_status === 'AUTHORIZED' ? 'ok' : 'neutral'}>{situation(d)}</Status>
         <Link className="btn" to={`/app/vendas/${d.order_id}`}>Pedido</Link>
       </PageHead>
-      {d.official_status === 'NOT_SENT' && <TransmissionBanner />}
+      {d.order_cancelled && <div className="alert alert-warn">Venda cancelada. A nota está disponível para consulta.</div>}
+      {editable && !d.provider && <div className="alert alert-warn"><strong>Emissão no sistema fiscal da loja</strong>A aprovação fica registrada aqui. O envio pelo Ninebike ainda está desativado.</div>}
+      {d.provider==='test' && <div className="alert alert-warn">Homologação · documentos sem valor fiscal</div>}
       {d.validation && !d.validation.ok && <div className="alert alert-danger" role="alert"><strong>Pendências para validar</strong>
         <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>{d.validation.issues.map((i, k) => <li key={k}>{issueLabel(i.field)}</li>)}</ul></div>}
       {d.approved_at && <div className={`alert ${d.approval_current ? '' : 'alert-warn'}`}>{d.approval_current
@@ -120,12 +173,20 @@ export function FiscalDocumentPage() {
       </section>
       <section className="card">
         <div className="card-head"><h2>2. Destinatário</h2></div>
-        <p style={{ marginBottom: 12 }}><strong>{s.recipient.name}</strong>{s.recipient.email ? ` · ${s.recipient.email}` : ''}</p>
+        {s.recipient.email && <p>{s.recipient.email}</p>}
         <div className="form-grid">
+          <Field label="Nome ou razão social">{p=><input {...p} className="input" value={r.name ?? ''} onChange={set('name')} disabled={!editable} />}</Field>
           <Field label="Tipo">{(p) => <Select {...p} className="input" value={r.person_type ?? ''} onChange={set('person_type')} disabled={!editable}><option value="">—</option><option value="PF">Pessoa física</option><option value="PJ">Pessoa jurídica</option></Select>}</Field>
           {r.person_type !== 'PJ'
             ? <Field label="CPF">{(p) => <input {...p} className="input" value={r.cpf ?? ''} onChange={set('cpf')} disabled={!editable} />}</Field>
             : <Field label="CNPJ">{(p) => <input {...p} className="input" value={r.cnpj ?? ''} onChange={set('cnpj')} disabled={!editable} />}</Field>}
+          {(r.model||s.model)==='55' && <>
+            <Field label="Código IBGE da cidade">{p=><input {...p} className="input" maxLength={7} inputMode="numeric" value={r.city_code??''} onChange={set('city_code')} disabled={!editable}/>}</Field>
+            <Field label="Contribuinte de ICMS">{p=><Select {...p} className="input" value={r.ie_indicator??''} onChange={set('ie_indicator')} disabled={!editable}>
+              <option disabled value="">Selecione</option><option value="9">Não contribuinte</option><option value="1">Contribuinte</option><option value="2">Isento</option>
+            </Select>}</Field>
+            {r.ie_indicator==='1' && <Field label="Inscrição estadual">{p=><input {...p} className="input" value={r.state_registration??''} onChange={set('state_registration')} disabled={!editable} />}</Field>}
+          </>}
           <Field label="CEP">{(p) => <input {...p} className="input" value={r.postal_code ?? ''} onChange={set('postal_code')} disabled={!editable} />}</Field>
           <Field label="Rua">{(p) => <input {...p} className="input" value={r.street ?? ''} onChange={set('street')} disabled={!editable} />}</Field>
           <Field label="Número">{(p) => <input {...p} className="input" value={r.number ?? ''} onChange={set('number')} disabled={!editable} />}</Field>
@@ -142,9 +203,9 @@ export function FiscalDocumentPage() {
           <tbody>{s.items.map((i) => (
             <tr key={i.position}><td>{i.description}<div className="subtle">{displaySku(i.sku)}{i.serial_number ? ` · série ${i.serial_number}` : ''}</div></td>
               <td><input aria-label={`NCM do item ${i.position + 1}`} className="input mono" style={{ width: 130 }} value={items[i.position]?.ncm ?? ''} disabled={!editable}
-                onChange={(e) => setItems({ ...items, [i.position]: { ...items[i.position], ncm: e.target.value } })} /></td>
+                onChange={(e) => { setDirty(true); setItems({ ...items, [i.position]: { ...items[i.position], ncm: e.target.value } }); }} /></td>
               <td><input aria-label={`CFOP do item ${i.position + 1}`} className="input mono" style={{ width: 90 }} value={items[i.position]?.cfop ?? ''} disabled={!editable}
-                onChange={(e) => setItems({ ...items, [i.position]: { ...items[i.position], cfop: e.target.value } })} /></td>
+                onChange={(e) => { setDirty(true); setItems({ ...items, [i.position]: { ...items[i.position], cfop: e.target.value } }); }} /></td>
               <td className="num">{i.quantity}</td><td className="num">{formatCents(i.total_cents)}</td></tr>))}
             {s.freight_cents !== '0' && <tr><td colSpan={4}>Frete</td><td className="num">{formatCents(s.freight_cents)}</td></tr>}
             <tr><td colSpan={4}><strong>Total da nota</strong></td><td className="num"><strong>{formatCents(s.total_cents)}</strong></td></tr></tbody>
@@ -154,20 +215,46 @@ export function FiscalDocumentPage() {
       <section className="card">
         <div className="card-head"><h2>4. Condições do pedido</h2></div>
         <p style={{ marginBottom: 12 }}>{s.payment?.map((p) => `${p.mode} ${formatCents(p.principal_cents)}`).join(' · ') ?? '—'}</p>
-        <Field label="Informações complementares" optional>{(p) => <textarea {...p} className="input" value={info} onChange={(e) => setInfo(e.target.value)} disabled={!editable} />}</Field>
+        {s.payment?.some(p=>p.mode==='CARD') && <Field label="Tipo do cartão">{p=><Select {...p} className="input" value={r.card_type??''} onChange={set('card_type')} disabled={!editable}>
+          <option disabled value="">Selecione</option><option value="03">Crédito</option><option value="04">Débito</option>
+        </Select>}</Field>}
+        <Field label="Informações complementares"  optional>{(p) => <textarea {...p} className="input" value={info} onChange={(e) => {setDirty(true); setInfo(e.target.value);}} disabled={!editable} />}</Field>
       </section>
       <ReceiptsCard orderId={d.order_id} readOnly />
 
       {editable && (
         <div className="form-actions">
-          {cmd.error != null && <div className="alert alert-danger" role="alert" style={{ flex: 1 }}>{describeError(cmd.error)}</div>}
-          <button className="btn" disabled={cmd.busy} onClick={() => void saveDraft()}>Salvar rascunho</button>
-          {(d.review_state === 'DRAFT' || d.review_state === 'INVALID') && <button className="btn btn-primary" disabled={cmd.busy || modelChanged}
+          {dirty && <span className="muted">Salve as alterações para revisar a nota.</span>}
+          <button className="btn" disabled={busy} onClick={() => void saveDraft()}>Salvar rascunho</button>
+          {(d.review_state === 'DRAFT' || d.review_state === 'INVALID') && <button className="btn btn-primary" disabled={busy || dirty}
             onClick={async () => { if (await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/validations`, { expected_version: d.version })) doc.reload(); }}>Validar</button>}
-          {owner && d.review_state === 'READY_FOR_REVIEW' && <button className="btn btn-primary" disabled={cmd.busy || modelChanged} onClick={() => void approve()}>Aprovar esta revisão</button>}
+          {d.review_state === 'READY_FOR_REVIEW' && <button className="btn btn-primary" disabled={busy || dirty} onClick={() => setConfirm('approvals')}>Aprovar esta revisão</button>}
         </div>
       )}
-      {owner && d.official_status === 'NOT_SENT' && (
+      {cmd.error != null && !mfa && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+      {editable && d.approval_current && d.provider && <div className="form-actions">
+        <button className="btn btn-primary" disabled={busy || dirty} onClick={()=>setConfirm('submit')}>{d.provider==='test'?'Enviar para homologação':'Enviar para emissão'}</button>
+      </div>}
+      {d.dispatch && <section className="card">
+        <div className="card-head"><h2>{situation(d)}</h2></div>
+        {d.dispatch.error && <p role="alert">{d.dispatch.error}</p>}
+        {!d.dispatch.id && <p>Confira o envio no emissor antes de continuar. Use Atualizar situação para procurar a nota sem reenviar.</p>}
+        {d.dispatch.status==='rejected' && <p>Confira a rejeição no emissor e mantenha o número reservado.</p>}
+        <div className="form-actions">
+          {d.provider===d.dispatch.mode && d.official_status!=='CANCELLED' && <button className="btn" disabled={busy} onClick={()=>void act('refresh')}>Atualizar situação</button>}
+          {owner && d.dispatch.status==='authorized' && d.provider===d.dispatch.mode && <button className="btn" disabled={busy} onClick={()=>{setReason('');setConfirm('cancel');}}>Cancelar nota</button>}
+          {d.dispatch.files && d.dispatch.status==='authorized' && <>{(['pdf','xml'] as const).map(fmt=>
+            <button key={fmt} className="btn" disabled={downloading} onClick={()=>void download(fmt)}>Baixar {fmt==='pdf'?'DANFE':'XML'}</button>)}</>}
+        </div>
+      </section>}
+      <Dialog open={!!confirm} onClose={()=>setConfirm(null)} title={confirm==='cancel'?'Solicitar cancelamento da nota':confirm==='submit'?'Confirmar envio':'Aprovar revisão'}
+        footer={<><button className="btn" onClick={()=>setConfirm(null)}>Voltar</button><button className="btn btn-primary" disabled={busy || dirty || (confirm==='cancel' && reason.trim().length<15)} onClick={()=>confirm && void act(confirm)}>
+          {confirm==='cancel'?'Solicitar cancelamento':confirm==='submit'?'Confirmar envio':'Confirmar aprovação'}</button></>}>
+        <p>Pedido #{d.order_number} · {s.recipient.name} · {formatCents(s.total_cents)} · revisão {d.revision}</p>
+        {confirm==='cancel' && <Field label="Justificativa (mínimo de 15 caracteres)">{p=><textarea {...p} className="input" value={reason} maxLength={255} onChange={e=>setReason(e.target.value)}/>}</Field>}
+        <p>{confirm==='cancel'?'O cancelamento fiscal não estorna o pagamento nem devolve produtos ao estoque. Atualize a situação após solicitar.':confirm==='submit'?(d.provider==='test'?'Enviar para homologação, sem valor fiscal.':'O emissor vai solicitar a autorização desta nota à SEFAZ.'):'A aprovação registra seu nome e horário. O envio continua manual.'}</p>
+      </Dialog>
+      {owner && editable && (
         <section className="card">
           <div className="card-head"><h2>Nota emitida no emissor atual</h2></div>
           <p className="muted" style={{ marginBottom: 12 }}>Depois de autorizada fora do Ninebike, registre a chave para vincular ao pedido. Isso não emite nem reemite nada.</p>
@@ -177,29 +264,29 @@ export function FiscalDocumentPage() {
             <Field label="Número" optional>{(p) => <input {...p} className="input" value={ev.number} onChange={(e) => setEv({ ...ev, number: e.target.value })} />}</Field>
             <Field label="Protocolo" optional>{(p) => <input {...p} className="input" value={ev.protocol} onChange={(e) => setEv({ ...ev, protocol: e.target.value })} />}</Field>
           </div>
-          <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy || !ev.key.trim()} onClick={async () => {
+          <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={busy || dirty || !ev.key.trim()} onClick={async () => {
             const body: Record<string, unknown> = { expected_version: d.version, access_key: ev.key };
             for (const k of ['series', 'number', 'protocol'] as const) if (ev[k].trim()) body[k] = ev[k].trim();
             if (await cmd.run('POST', `/api/v1/fiscal-documents/${d.id}/external-evidence`, body, { success: 'Nota vinculada ao pedido.' })) doc.reload();
           }}>Registrar nota autorizada</button></div>
         </section>
       )}
-      {d.access_key && <section className="card"><div className="card-head"><h2>Nota autorizada</h2></div><p className="mono">{d.access_key}</p>
+      {d.access_key && <section className="card"><div className="card-head"><h2>Chave de acesso</h2></div><p className="mono">{d.access_key}</p>{d.protocol && <p>Protocolo {d.protocol}</p>}
         <p className="subtle">{d.series ? `Série ${d.series} · ` : ''}{d.number ? `Nº ${d.number}` : ''}</p></section>}
-      <PasswordPrompt open={mfa} onCancel={() => setMfa(false)} onDone={() => { setMfa(false); void approve(); }} />
+      <PasswordPrompt open={!!mfa} onCancel={() => setMfa(null)} onDone={() => { setMfa(null); if(mfa) void act(mfa); }} />
     </>
   );
 }
 
 export function FiscalSettingsCard() {
-  const cfg = useLoad(() => api.get<{ mode: string; issuer: Record<string, string>; version: number }>('/api/v1/admin/fiscal-configurations'), []);
+  const cfg = useLoad(() => api.get<{ provider?:string; mode: string; issuer: Record<string, string>; version: number }>('/api/v1/admin/fiscal-configurations'), []);
   const [f, setF] = useState({ legal_name: '', cnpj: '', state_registration: '', state: '', tax_regime: 'SIMPLES_NACIONAL' });
   const cmd = useCommand();
   useEffect(() => { if (cfg.data?.issuer?.cnpj) setF({ ...f, ...cfg.data.issuer }); }, [cfg.data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!cfg.data) return null;
   return (
     <section className="card">
-      <div className="card-head"><h2>Fiscal · emitente</h2><Status tone="warn">Envio desligado (sem provedor homologado)</Status></div>
+      <div className="card-head"><h2>Fiscal · emitente</h2><Status tone={cfg.data.provider==='live'?'ok':'warn'}>{cfg.data.provider==='live'?'Corvo · produção':cfg.data.provider==='test'?'Corvo · homologação':'Envio desativado'}</Status></div>
       <div className="form-grid">
         <Field label="Razão social">{(p) => <input {...p} className="input" value={f.legal_name} onChange={(e) => setF({ ...f, legal_name: e.target.value })} />}</Field>
         <Field label="CNPJ">{(p) => <input {...p} className="input" value={f.cnpj} onChange={(e) => setF({ ...f, cnpj: e.target.value })} />}</Field>

@@ -107,3 +107,15 @@ describe('colunas (OWNER)', () => {
     expect(positions).toEqual(positions.map((_, i) => i));
   });
 });
+
+it('continua a mesma etapa com o cursor do quadro e preserva a busca', async () => {
+  const a = await newOpp(seller, 'Paginação QA A');
+  const b = await newOpp(seller, 'Paginação QA B');
+  const first = await call('GET', '/api/v1/pipeline-stages?limit=1&q=Paginação%20QA', { user: seller });
+  const novo = first.body.data.find((s: Stage) => s.name === 'Novo');
+  expect(novo.cards.map((c: { id: string }) => c.id)).toEqual([a]);
+  expect(novo.next_cursor).toBeTruthy();
+  const next = await call('GET', `/api/v1/pipeline-stages/${novo.id}/opportunities?limit=1&q=Paginação%20QA&cursor=${encodeURIComponent(novo.next_cursor)}`, { user: seller });
+  expect(next.status).toBe(200);
+  expect(next.body.data.map((c: { id: string }) => c.id)).toEqual([b]);
+});

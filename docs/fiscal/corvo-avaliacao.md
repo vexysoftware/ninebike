@@ -1,3 +1,5 @@
+> Atualização de 15/12/2026. Consulte a [operação fiscal](operacao.md) para o estado do adaptador e os limites atuais. A análise abaixo é histórica.
+
 # Corvo para o fiscal do Ninebike
 
 Revisão de 9 de dezembro de 2026. Esta avaliação substitui a conclusão preliminar de 7 de dezembro. Foi conferido o repositório Corvo no commit `11d3782543d04597c68258e8f34e3e6423b20418`, com README, self-hosting, contratos da API, limitações fiscais e roteiros de homologação.

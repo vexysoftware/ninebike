@@ -1,6 +1,7 @@
 // T11 (FIS): rascunho → validação → revisão → aprovação humana sobre o hash; mudança invalida; envio bloqueado.
 import { beforeAll, describe, expect, it } from 'vitest';
-import { admin, call, makeUser, randomCpf, randomMobile, token, type TestUser } from '../support/harness';
+import { Corvo, corvoFromEnv } from '../../src/adapters/providers/corvo';
+import { admin, makeApp, call, makeUser, randomCpf, randomMobile, token, type TestUser } from '../support/harness';
 
 let owner: TestUser, seller: TestUser;
 const today = new Date().toISOString().slice(0, 10);
@@ -63,11 +64,11 @@ describe('preparo fiscal com aprovação humana', () => {
     doc = (await call('GET', `/api/v1/fiscal-documents/${id}`, { user: owner })).body.data;
     expect(doc.review_state).toBe('READY_FOR_REVIEW');
 
-    // vendedora não aprova; dono sem MFA recente não aprova; hash diferente não aprova
-    expect((await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { user: seller, body: { expected_version: doc.version, snapshot_hash: doc.snapshot_hash } })).status).toBe(403);
+    // a equipe precisa de confirmação recente; hash diferente não aprova
+    expect((await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { token: seller.tokenNoMfa, body: { expected_version: doc.version, snapshot_hash: doc.snapshot_hash } })).body.code).toBe('MFA_RECENCY_REQUIRED');
     expect((await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { token: owner.tokenNoMfa, body: { expected_version: doc.version, snapshot_hash: doc.snapshot_hash } })).body.code).toBe('MFA_RECENCY_REQUIRED');
     expect((await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { user: owner, body: { expected_version: doc.version, snapshot_hash: 'a'.repeat(64) } })).status).toBe(409);
-    const ap = await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { user: owner, body: { expected_version: doc.version, snapshot_hash: doc.snapshot_hash } });
+    const ap = await call('POST', `/api/v1/fiscal-documents/${id}/approvals`, { user: seller, body: { expected_version: doc.version, snapshot_hash: doc.snapshot_hash } });
     expect(ap.status).toBe(200);
     const [ord] = await admin`select fiscal_state from sales.orders where id = ${o}`;
     expect(ord.fiscal_state).toBe('APPROVED_INTERNALLY');
@@ -111,4 +112,91 @@ describe('preparo fiscal com aprovação humana', () => {
     const [doc] = await admin`select id from fiscal.fiscal_documents where order_id = ${o}`;
     expect((await call('GET', `/api/v1/fiscal-documents/${doc.id}`, { user: seller })).status).toBe(200);
   });
+});
+
+describe('emissão assistida', () => {
+  it('exige ambiente e chave compatíveis e mantém testes fora de produção', () => {
+    const env = { ENVIRONMENT:'production', CORVO_API_KEY:'corvo_test_' + 'b'.repeat(40), CORVO_COMPANY_ID:crypto.randomUUID(), CORVO_MODE:'test' };
+    expect(corvoFromEnv(env)).toBeUndefined();
+    expect(corvoFromEnv({...env, ENVIRONMENT:'staging'})?.mode).toBe('test');
+    expect(corvoFromEnv({...env, ENVIRONMENT:'staging', CORVO_MODE:'live'})).toBeUndefined();
+  });
+
+  it.each(['live','test'] as const)('uma aprovação, uma transmissão, consulta e arquivo (%s simulado)', async mode => {
+    const manager = await makeUser('MANAGER');
+    const [config] = await admin`select issuer,version from fiscal.settings`;
+    const settings = { expected_version: config.version, issuer: { ...config.issuer, state_registration:'123456789' } };
+    expect((await call('PATCH','/api/v1/admin/fiscal-configurations',{user:seller,body:settings})).status).toBe(403);
+    expect((await call('PATCH','/api/v1/admin/fiscal-configurations',{user:owner,body:settings})).status).toBe(200);
+    const {draft:id, order:sale} = await order(owner);
+    const path = '/api/v1/fiscal-documents/' + id;
+    const company = crypto.randomUUID(), external = crypto.randomUUID();
+    const key = '3526121122233300018155001' + (mode === 'live' ? '1' : '2').repeat(19);
+    const sent: string[] = [];
+    let cancelled=false;
+    const fake: typeof fetch = async (url,init) => {
+      const json = (data:unknown) => Response.json({data});
+      const endpoint = String(url).split('/v1/')[1];
+      if (endpoint === 'companies/' + company) return json({ id:company, taxId:'11222333000181' });
+      if (endpoint === 'invoices/validate') return json({ valid:true });
+      if (endpoint === 'invoices') {
+        const data = JSON.parse(String(init?.body));
+        expect(data).toMatchObject({type:'nfe',companyId:company,sendEmail:false,recipient:{address:{cityCode:'3550308'}},
+          payments:[{tPag:'17',amount:8000}],items:[{unitPrice:8000,quantity:1,ncm:'87120010'}]});
+        sent.push(new Headers(init?.headers).get('Idempotency-Key')!);
+        if(mode==='test') throw Error('Simula perda de resposta após registrar no emissor');
+        return json({ type:'nfe',id:external,status:'queued' });
+      }
+      if (endpoint.startsWith('invoices?')) return json([{id:external}]);
+      if (endpoint === 'invoices/' + external+'/cancel') {cancelled=true;return json({status:'cancelling'});}
+      if (endpoint === 'invoices/' + external) return json({type:'nfe',id:external,environment:mode,companyId:company,externalId:id,
+        status:cancelled?'cancelled':'authorized',accessKey:key,number:1,series:1,protocol:'12345678',documentsReady:true,authorizedAt:new Date().toISOString()});
+      if (endpoint === 'invoices/' + external + '/xml') return new Response('<test/>',{headers:{'Content-Type':'application/xml'}});
+      throw Error('Unexpected URL');
+    };
+    const handler = makeApp({corvo:new Corvo(mode,company,'fake',fake)});
+    const read = async () => (await call('GET',path,{user:seller,handler})).body.data;
+    let doc = await read();
+    const action = (name:string, user:TestUser = seller) => call('POST',path+'/'+name,{user,handler,
+      body:{expected_version:doc.version,snapshot_hash:doc.snapshot_hash}});
+    expect((await action('submit')).status).toBe(422);
+    const updated = await call('PATCH',path+'/draft',{user:seller,body:{expected_version:doc.version,
+      recipient:{cpf:randomCpf(),ie_indicator:'9',city_code:'3550308',address:{street:'Rua A',number:'1',district:'Centro',city:'São Paulo',state:'SP',postal_code:'01001000'}},
+      items:[{position:0,ncm:'87120010',cfop:'5102'}]}});
+    expect(updated.status).toBe(200);
+    await call('POST',path+'/validations',{user:seller,body:{expected_version:updated.body.data.version}});
+    doc=await read();
+    expect((await action('approvals',mode==='live'?seller:manager)).status).toBe(200);
+    doc=await read();
+    expect(doc).toMatchObject({approval_current:true,official_status:'NOT_SENT',dispatch:null});
+    expect(sent).toHaveLength(0);
+    const results=await Promise.all([action('submit'),action('submit')]);
+    expect(results.map(r=>r.status).sort()).toEqual(mode==='test'?[409,503]:[200,409]);
+    expect(sent).toEqual(['ninebike-'+id+'-'+doc.revision+'-'+doc.snapshot_hash]);
+    doc=await read();
+    expect(doc.dispatch.status).toBe(mode==='test'?'reserved':'queued');
+    expect((await action('submit')).status).toBe(409);
+    expect((await call('PATCH',path+'/draft',{user:owner,body:{expected_version:doc.version,model:'65'}})).status).toBe(422);
+    const [o]=await admin`select version from sales.orders where id=${sale}`;
+    expect((await call('POST','/api/v1/orders/'+sale+'/cancellations',{user:owner,body:{expected_version:o.version,reason:'teste de bloqueio'}})).body.details.reason).toBe('fiscal_in_progress');
+    expect((await call('GET',path+'/xml',{user:seller,handler})).status).toBe(404);
+    expect((await action('refresh')).status).toBe(200);
+    doc=await read();
+    expect(doc.official_status).toBe(mode==='live'?'AUTHORIZED':'UNKNOWN');
+    expect(doc.access_key).toBe(mode==='live'?key:null);
+    expect(doc.dispatch.files).toBe(true);
+    expect(sent).toHaveLength(1);
+    const file=await handler(new Request('http://localhost'+path+'/xml',{headers:{authorization:'Bearer '+seller.token}}));
+    expect(await file.text()).toBe('<test/>');
+    const cancel = (user:TestUser)=>call('POST',path+'/cancel',{user,handler,body:{expected_version:doc.version,snapshot_hash:doc.snapshot_hash,justification:'Cancelamento de teste do pedido'}});
+    expect((await cancel(seller)).status).toBe(403);
+    expect(cancelled).toBe(false);
+    expect((await cancel(owner)).status).toBe(202);
+    doc=await read();
+    expect(doc.dispatch.status).toBe('cancelling');
+    expect((await action('refresh')).status).toBe(200);
+    expect((await read()).official_status).toBe('CANCELLED');
+    const list=await call('GET','/api/v1/fiscal-documents?q='+doc.order_number+'&limit=51',{user:seller});
+    expect(list.body.data).toContainEqual(expect.objectContaining({id,customer_name:'Cliente Fiscal',total_cents:'800000'}));
+  }, 60000);
 });

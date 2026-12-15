@@ -1,3 +1,5 @@
+> Regra de balcão atualizada em 15/12/2026. [Operação fiscal](../../docs/fiscal/operacao.md) prevalece para o fluxo de aprovação. Qualquer pessoa ativa da equipe pode aprovar a revisão. A transmissão é uma ação manual distinta. Configuração do emitente e cancelamento fiscal ficam com proprietários.
+
 # NINEBIKE OS — fiscal com aprovação humana v2.10.0
 
 **Atualização v2.10.0 — 26/10/2026:** implementação suspensa por pedido do responsável; provedor financeiro em revisão (recebimento integral D+1, condições comerciais em revisão privada). O fiscal reúne Olist e SHOP Simples com aprovação/confirmação humanas; o responsável confirmou que os dados saem pendentes do Olist e são aprovados/emitidos no SHOP; arquivo/layout e homologação ainda precisam de validação. As referências financeiras anteriores não representam fornecedor atualmente escolhido. Ver [decisões atuais](../../README.md) e [fluxo fiscal](fiscal.md).
