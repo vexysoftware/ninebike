@@ -11,7 +11,7 @@ beforeAll(async () => {
   owner = await makeUser('OWNER'); seller = await makeUser('SELLER');
   [{ previousOwner }] = await admin`select default_lead_owner_id as "previousOwner" from crm.settings`;
   await admin`update crm.settings set default_lead_owner_id = ${seller.id}`;
-  token = (await call('POST', '/api/v1/admin/agent-clients', { user: owner, body: { name: 'Karen', scopes: ['leads.write'] } })).body.data.token;
+  token = (await call('POST', '/api/v1/admin/agent-clients', { user: owner, body: { name: 'Karen', scopes: ['leads.write', 'catalog.read'] } })).body.data.token;
 });
 afterAll(() => admin`update crm.settings set default_lead_owner_id = ${previousOwner}`);
 
@@ -59,6 +59,17 @@ describe('estoque como no Olist', () => {
     expect((await list('ACCESSORY')).body.data).toHaveLength(0);
     const low = (await call('GET', '/api/v1/dashboard', { user: owner })).body.data.low_stock as Array<{ id: string }>;
     expect(low.some((x) => x.id === id)).toBe(false);
+  });
+});
+
+describe('catálogo da Karen', () => {
+  it('saldo negativo vira estoque não confirmado; positivo segue disponível', async () => {
+    const tag = n(); await fromOlist(`BICICLETA A ${tag}`, -5); await fromOlist(`BICICLETA B ${tag}`, 3);
+    const r = await call('GET', `/agent/v1/products?q=${tag}&type=BIKE`, { token });
+    expect(r.body.data.map((p: { type: string; stock: unknown }) => [p.type, p.stock])).toEqual([
+      ['BIKE', { known: false, available: null, in_stock: null }], ['BIKE', { known: true, available: 3, in_stock: true }]]);
+    const only = await call('GET', `/agent/v1/products?q=${tag}&only_available=true`, { token });
+    expect(only.body.data).toHaveLength(1);
   });
 });
 

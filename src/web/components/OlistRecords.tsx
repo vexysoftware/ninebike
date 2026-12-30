@@ -35,7 +35,7 @@ export function OlistRecords({ kind }: { kind: OlistKind }) {
     <div className="card-head"><h2>{text.title}</h2>
       {list.data && <span className="subtle num">{list.data.count.toLocaleString('pt-BR')} {list.data.count === 1 ? 'registro' : 'registros'} · {formatCents(list.data.total_cents)}</span>}</div>
     <p className="muted">{text.note}</p>
-    <form className="toolbar" onSubmit={(event) => { event.preventDefault(); setCursors([]); setQuery(search.trim()); }}>
+    <form className="toolbar" style={{ margin: '16px 0' }} onSubmit={(event) => { event.preventDefault(); setCursors([]); setQuery(search.trim()); }}>
       <div className="search"><Field label="Número, nome ou descrição">{(props) => <input {...props} className="input" type="search"
         value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} />}</Field></div>
       <button className="btn">Buscar</button>

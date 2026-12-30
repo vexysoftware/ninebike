@@ -143,6 +143,40 @@ begin
   return jsonb_build_object('id', v_group, 'expires_at', now() + make_interval(mins => v_pol.reservation_minutes));
 end $$;
 
+-- Para a Karen, saldo zerado ou negativo vindo do Olist é estoque não confirmado: ela confere com o vendedor.
+create or replace function integrations.agent_product_json(p inventory.products) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('id', p.id, 'name', p.name, 'sku', p.sku,
+    'type', case when p.tracking = 'UNIT' or inventory.sold_as_bike(p) then 'BIKE' else 'ACCESSORY' end,
+    'brand', p.brand, 'category', p.category, 'size', p.size, 'color', p.color,
+    'variant_description', p.variant_description, 'warranty_note', p.warranty_note,
+    'price_cents', case when p.sale_price_cents is null then null else p.sale_price_cents::text end,
+    'price_display', case when p.sale_price_cents is null then null
+       else 'R$ ' || replace(replace(replace(to_char(p.sale_price_cents / 100.0, 'FM999G999G990D00'), ',', '#'), '.', ','), '#', '.') end,
+    'stock', (select case when (c->>'known')::boolean
+         and not (coalesce((c->>'allow_negative')::boolean, false) and (c->>'available')::int <= 0)
+       then jsonb_build_object('known', true, 'available', (c->>'available')::int, 'in_stock', (c->>'available')::int > 0)
+       else jsonb_build_object('known', false, 'available', null, 'in_stock', null) end from inventory.counts(p) c))
+$$;
+create or replace function api.agent_products_search(p_token_hash text, p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_q text := nullif(btrim(p->>'q'), ''); v_limit int := least(greatest(coalesce((p->>'limit')::int, 10), 1), 30);
+        v_only boolean := coalesce((p->>'only_available')::boolean, false);
+begin
+  perform integrations.agent_require(p_token_hash, 'catalog.read', 'products.search');
+  return coalesce((select jsonb_agg(integrations.agent_product_json(x) order by x.name) from (
+    select x.* from inventory.products x
+     where x.active and x.tracking <> 'SERVICE'
+       and (v_q is null or exists (select 1 from regexp_split_to_table(lower(v_q), '\s+') w
+             where w <> '' and (lower(x.name) like '%' || w || '%' or lower(coalesce(x.brand, '')) like '%' || w || '%'
+                   or lower(coalesce(x.category, '')) like '%' || w || '%' or lower(x.sku) like '%' || w || '%'
+                   or lower(coalesce(x.color, '')) like '%' || w || '%')))
+       and (p->>'type' is null or (x.tracking = 'UNIT' or inventory.sold_as_bike(x)) = (p->>'type' = 'BIKE'))
+       and (not v_only or coalesce((inventory.counts(x)->>'available')::int, 0) > 0)
+     order by (v_q is not null and lower(x.name) like '%' || lower(v_q) || '%') desc, x.name
+     limit v_limit) x), '[]'::jsonb);
+end $$;
+
 -- ---------------------------------------------------------------- registros do Olist para consulta
 -- Títulos, caixa, comissões, notas, devoluções, propostas e assuntos como estavam no Olist.
 -- Não entram no financeiro nem no fiscal do Ninebike: aqui ninguém recebe, paga ou emite.
@@ -311,13 +345,16 @@ begin
     'my_commission_cents', (select coalesce(sum(e.amount_cents), 0)::text from finance.staff_commission_entries e
               join sales.orders o on o.id = e.order_id where e.seller_id = p_actor and e.state <> 'REVERSED' and o.confirmed_at >= v_from),
     'commission_configured', exists (select 1 from finance.staff_commission_rules),
-    'low_stock', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'available', (inventory.counts(x)->>'available')::int,
+    -- Saldo trazido do Olist só avisa quando há mínimo definido: negativo ali é entrada não lançada.
+    'low_stock', coalesce((select jsonb_agg(jsonb_build_object('id', x.id, 'name', x.name, 'available', k.available,
                  'minimum', coalesce(x.minimum_stock, 0)) order by x.name)
-              from inventory.products x where x.active and x.tracking is not null and x.inventory_opening_state = 'CONFIRMED'
-               and (inventory.counts(x)->>'available')::int <= coalesce(x.minimum_stock, 0)
-               -- Saldo trazido do Olist só avisa quando há mínimo definido: negativo ali é entrada não lançada.
-               and (not coalesce((inventory.counts(x)->>'allow_negative')::boolean, false)
-                 or (x.minimum_stock > 0 and (inventory.counts(x)->>'available')::int >= 0))), '[]'::jsonb),
+              from inventory.products x left join inventory.quantity_balances b on b.product_id = x.id
+              cross join lateral (select case when x.tracking = 'UNIT'
+                  then (select count(*)::int from inventory.inventory_units u where u.product_id = x.id and u.state = 'IN_STOCK')
+                  else coalesce(b.on_hand - b.reserved - b.committed - b.inspection - b.maintenance, 0) end as available) k
+             where x.active and x.tracking in ('UNIT', 'QUANTITY') and x.inventory_opening_state = 'CONFIRMED'
+               and k.available <= coalesce(x.minimum_stock, 0)
+               and (not coalesce(b.allow_negative, false) or (x.minimum_stock > 0 and k.available >= 0))), '[]'::jsonb),
     'active_reservations', (select count(*) from inventory.reservation_groups g join sales.quotes q on q.id = g.quote_id
               where g.state = 'ACTIVE' and g.expires_at > now() and (v_owner or q.owner_id = p_actor)),
     'fiscal_pending_review', case when v_owner then (select count(*) from fiscal.fiscal_documents where review_state in ('DRAFT', 'INVALID', 'READY_FOR_REVIEW')) end,

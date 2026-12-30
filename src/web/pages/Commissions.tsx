@@ -84,9 +84,9 @@ export function CommissionsPage() {
                 </tbody></table></div>)}
           </section>
         </>)}
+      {isOwner && <OlistRecords kind="COMMISSION" />}
       {isOwner && <RuleCard rule={rule.data} onDone={() => { rule.reload(); st.reload(); }} />}
       {cmd.error != null && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
-      {isOwner && <OlistRecords kind="COMMISSION" />}
     </>
   );
 }
