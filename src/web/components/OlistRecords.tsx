@@ -31,6 +31,7 @@ export function OlistRecords({ kind }: { kind: OlistKind }) {
   const list = useLoad(() => api.page<Row>(`/api/v1/olist-records?${params}`) as unknown as Promise<Page>, [params]);
   const rows = list.data?.data ?? [];
   const next = list.data?.page.next_cursor;
+  if (!query && list.data?.count === 0) return null;
   return <section className="card" aria-label={text.title}>
     <div className="card-head"><h2>{text.title}</h2>
       {list.data && <span className="subtle num">{list.data.count.toLocaleString('pt-BR')} {list.data.count === 1 ? 'registro' : 'registros'} · {formatCents(list.data.total_cents)}</span>}</div>
@@ -38,10 +39,10 @@ export function OlistRecords({ kind }: { kind: OlistKind }) {
     <form className="toolbar" style={{ margin: '16px 0' }} onSubmit={(event) => { event.preventDefault(); setCursors([]); setQuery(search.trim()); }}>
       <div className="search"><Field label="Número, nome ou descrição">{(props) => <input {...props} className="input" type="search"
         value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} />}</Field></div>
-      <button className="btn">Buscar</button>
+      <button className="btn" aria-label={`Buscar em ${text.title}`}>Buscar</button>
     </form>
     {list.loading && !list.data ? <Loading /> : list.error ? <ErrorBox error={list.error} onRetry={list.reload} />
-      : !rows.length ? <Empty title={query ? 'Nenhum registro encontrado.' : 'Nada registrado no Olist nesta área.'} />
+      : !rows.length ? <Empty title="Nenhum registro encontrado." />
       : <div className="table-wrap" style={{ border: 0 }}><table className="table">
         <thead><tr><th>Data</th>{text.due && <th>Vencimento</th>}<th>{text.person}</th><th>Descrição</th><th>Situação</th><th className="num">Valor</th></tr></thead>
         <tbody>{rows.map((row) => <tr key={row.external_id}>
