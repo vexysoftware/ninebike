@@ -14,6 +14,21 @@ const bike = async (price: string) => (await call('POST', '/api/v1/catalog/produ
 const contact = async () => (await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Balcão', mobile_phone: randomMobile() } })).body.data.id as string;
 
 describe('venda rápida + caixa', () => {
+  it('grava o preço negociado só no pedido e respeita a alçada do vendedor', async () => {
+    const product_id = await bike('959000');
+    const contact_id = await contact();
+    const body = { contact_id, items: [{ product_id, quantity: 1, unit_price_cents: '450000', discount_cents: '100' }],
+      payments: [{ method: 'PIX', amount_cents: '449900' }] };
+    const denied = await call('POST', '/api/v1/quick-sales', { user: seller, body });
+    expect(denied.body.code).toBe('APPROVAL_REQUIRED');
+    const order = await call('POST', '/api/v1/quick-sales', { user: owner, body });
+    expect(order.status).toBe(201);
+    expect(order.body.data.total_cents).toBe('449900');
+    const [row] = await admin`select i.unit_price_cents::text as price, p.sale_price_cents::text as catalog
+      from sales.order_items i join inventory.products p on p.id = i.product_id where i.order_id = ${order.body.data.id}`;
+    expect(row).toMatchObject({ price: '450000', catalog: '959000' });
+  });
+
   it('registra pagamento externo com caixa fechado, usa o valor do pedido na nota e permite estorno pela equipe', async () => {
     const p = await bike('123456'); const c = await contact();
     expect((await call('POST', '/api/v1/cash/open', { user: seller, body: { opening_cents: '0' } })).status).toBe(200);

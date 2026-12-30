@@ -49,10 +49,20 @@ test('venda rápida segue direto ao balcão e explica estoque a conferir', async
   await expect(search).toHaveValue('');
   const values = page.getByLabel('Valor (R$)');
   await expect(values).toHaveValue('4.980,00');
+  await page.getByLabel('Preço unitário de Bike liberada').fill('2400');
+  await expect(values).toHaveValue('4.800,00');
+  await page.getByLabel('Preço unitário de Bike liberada').fill('2490');
   await page.getByRole('button', { name: 'Dividir pagamento' }).click();
   await values.nth(0).fill('2000');
   await expect(confirmSale).toBeDisabled();
   await values.nth(1).fill('2980');
+  await expect(confirmSale).toBeEnabled();
+  const price = page.getByLabel('Preço unitário de Bike liberada');
+  await price.fill('0');
+  await expect(confirmSale).toBeDisabled();
+  await price.fill('2.500,50');
+  await expect(page.getByText(/Falta.*21,00/)).toBeVisible();
+  await values.nth(1).fill('3001');
   await expect(confirmSale).toBeEnabled();
 });
 

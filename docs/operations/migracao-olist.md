@@ -2,6 +2,8 @@
 
 ## Retomada
 
+Em 30/12/2026, a edição do preço unitário na venda rápida passou em teste local com PostgreSQL 16 e no Chromium com dados simulados. O pedido preservou o preço negociado e o catálogo manteve o valor original. A redução respeita a alçada de desconto. Publicação pendente.
+
 A referência de produção é [app.ninebike.com.br](https://app.ninebike.com.br/health). A base 5e29ca6 já contém retirada e restauração de produtos e exclusão de ordens elegíveis. Leia o [repasse](repasse-ninebike.md) e a [operação fiscal](../fiscal/operacao.md) antes de continuar.
 
 Em 15/12, o PostgreSQL local e o navegador com dados sintéticos comprovaram o rascunho da venda, a aprovação manual da equipe e a invalidação por edição. A API do Corvo foi simulada. A homologação com certificado da loja continua em aberto. A pipeline passou com 101 negociações, rolagem interna e paginação a 390 e 1280 px. Visitas passaram a integrar Vendas IA. Não houve envio ao WhatsApp.

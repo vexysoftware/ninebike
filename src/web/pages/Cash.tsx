@@ -15,7 +15,7 @@ const sum = (xs: string[]) => xs.reduce((a, b) => a + BigInt(b || '0'), 0n);
 
 type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; primary_photo_id?: string | null; counts: { available: number | null } };
 type Contact = { id: string; name: string; mobile_phone: string | null };
-type Line = { product: Product; quantity: number; discount: string };
+type Line = { product: Product; price: string; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
 const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && (product.counts.available ?? 0) > 0);
 
@@ -47,7 +47,7 @@ export function QuickSalePage() {
     setLines((current) => current.some((line) => line.product.id === product.id)
       ? current.map((line) => line.product.id === product.id
         ? { ...line, quantity: Math.min(line.quantity + 1, 50, product.counts.available ?? 1) } : line)
-      : [...current, { product, quantity: 1, discount: '' }]);
+      : [...current, { product, price: centsToInput(product.sale_price_cents), quantity: 1, discount: '' }]);
     setPq('');
     productInput.current?.focus();
   }, []);
@@ -59,13 +59,13 @@ export function QuickSalePage() {
     if (productResults.active.length === 1 && canAddProduct(product)) addProduct(product);
   }, [productResults, addProduct]);
 
-  const total = useMemo(() => lines.reduce((a, l) => a + BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity) - BigInt(toCents(l.discount)), 0n) + BigInt(toCents(freight)), [lines, freight]);
+  const total = useMemo(() => lines.reduce((a, l) => a + BigInt(toCents(l.price)) * BigInt(l.quantity) - BigInt(toCents(l.discount)), 0n) + BigInt(toCents(freight)), [lines, freight]);
   const paymentLines = pays.length === 1 ? [{ ...pays[0], amount: centsToInput(total.toString()) }] : pays;
   const paid = sum(paymentLines.map((p) => toCents(p.amount)));
   const missing = total - paid;
   const invalidCart = parseMoneyInput(freight) === undefined || lines.some((l) =>
-    !Number.isSafeInteger(l.quantity) || l.quantity < 1 || l.quantity > Math.min(50, l.product.counts.available ?? 0)
-    || parseMoneyInput(l.discount) === undefined || BigInt(toCents(l.discount)) > BigInt(l.product.sale_price_cents ?? '0') * BigInt(l.quantity));
+    toCents(l.price) === '0' || toCents(l.price).length > 15 || !Number.isSafeInteger(l.quantity) || l.quantity < 1 || l.quantity > Math.min(50, l.product.counts.available ?? 0)
+    || parseMoneyInput(l.discount) === undefined || BigInt(toCents(l.discount)) > BigInt(toCents(l.price)) * BigInt(l.quantity));
   const invalidPayment = paymentLines.some((p) => BigInt(toCents(p.amount)) <= 0n
     || (p.method === 'CREDIT' && (!Number.isInteger(p.installments) || p.installments < 1 || p.installments > 24)));
 
@@ -76,7 +76,8 @@ export function QuickSalePage() {
   }
   async function finish() {
     if (!contact || !lines.length || invalidCart || invalidPayment || missing !== 0n || cmd.busy) return;
-    const body = { contact_id: contact.id, items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity, ...(toCents(l.discount) !== '0' ? { discount_cents: toCents(l.discount) } : {}) })),
+    const body = { contact_id: contact.id, items: lines.map((l) => ({ product_id: l.product.id, quantity: l.quantity,
+      ...(toCents(l.price) !== l.product.sale_price_cents ? { unit_price_cents: toCents(l.price) } : {}), ...(toCents(l.discount) !== '0' ? { discount_cents: toCents(l.discount) } : {}) })),
       ...(toCents(freight) !== '0' ? { freight_cents: toCents(freight) } : {}),
       payments: paymentLines.map((p) => ({ method: p.method, amount_cents: toCents(p.amount), received: p.received, ...(p.method === 'CREDIT' ? { installments: p.installments } : {}) })) };
     const r = await cmd.run<{ id: string; display_number: number }>('POST', '/api/v1/quick-sales', body, { success: 'Venda registrada.' });
@@ -139,9 +140,12 @@ export function QuickSalePage() {
         <div className="card-head"><h2>Itens</h2><Status tone="neutral">{lines.length} {lines.length === 1 ? 'produto' : 'produtos'}</Status></div>
         {!lines.length ? <Empty title="Adicione produtos." /> : (
           <div className="table-wrap" style={{ border: 0 }}><table className="table">
-            <thead><tr><th>Produto</th><th className="num">Preço</th><th>Qtd.</th><th>Desconto (R$)</th><th /></tr></thead>
+            <thead><tr><th>Produto</th><th>Preço unitário (R$)</th><th>Qtd.</th><th>Desconto (R$)</th><th /></tr></thead>
             <tbody>{lines.map((l, i) => (
-              <tr key={l.product.id}><td>{l.product.name}</td><td className="num">{formatCents(l.product.sale_price_cents)}</td>
+              <tr key={l.product.id}><td>{l.product.name}</td>
+                <td><input aria-label={`Preço unitário de ${l.product.name}`} className="input" style={{ width: 126 }} inputMode="decimal"
+                  value={l.price} onFocus={(e) => e.currentTarget.select()} aria-invalid={toCents(l.price) === '0' || toCents(l.price).length > 15}
+                  onChange={(e) => { const n = [...lines]; n[i] = { ...l, price: e.target.value }; setLines(n); }} /></td>
                 <td><input aria-label={`Quantidade de ${l.product.name}`} className="input" style={{ width: 70 }} type="number" min={1} max={Math.min(50, l.product.counts.available ?? 0)} value={l.quantity}
                   onChange={(e) => { const n = [...lines]; n[i] = { ...l, quantity: Math.max(1, Math.min(51, Math.trunc(Number(e.target.value)) || 1)) }; setLines(n); }} /></td>
                 <td><input aria-label={`Desconto de ${l.product.name}`} className="input" style={{ width: 120 }} inputMode="decimal" value={l.discount} onChange={(e) => { const n = [...lines]; n[i] = { ...l, discount: e.target.value }; setLines(n); }} /></td>
@@ -154,7 +158,7 @@ export function QuickSalePage() {
         <div className="card-head"><h2>Pagamento</h2>
           {missing !== 0n && lines.length > 0 && <Status tone={missing > 0n ? 'warn' : 'danger'}>{missing > 0n ? `Falta ${formatCents(missing.toString())}` : `Passou ${formatCents((-missing).toString())}`}</Status>}</div>
         <div className="pdv-total"><span>Total da venda</span><strong>{formatCents(total.toString())}</strong></div>
-        {invalidCart && <p className="error" role="status">Confira estoque, quantidade, desconto e frete.</p>}
+        {invalidCart && <p className="error" role="status">Informe um preço unitário maior que zero. Confira estoque, quantidade, desconto e frete.</p>}
         {!contact && <p className="subtle">Selecione o cliente para confirmar.</p>}
         {lines.length > 0 && paymentLines.map((p, i) => (
           <div className="pdv-payment" key={i}>

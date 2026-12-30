@@ -313,7 +313,8 @@ export const invitationCreate = object({ email: req(string({ min: 3, max: 254 })
 export const accessPatch = object({ expected_version: req(positiveInt), active: opt(boolean), profile: opt(staffRole) });
 
 // ---------------------------------------------------------------- T04/T05 propostas, reservas, pedidos
-const quoteItem = object({ product_id: req(uuid), unit_id: opt(nullable(uuid)), quantity: req(int({ min: 1, max: 50 })), discount_cents: opt(moneyCents) });
+const quoteItemFields = { product_id: req(uuid), unit_id: opt(nullable(uuid)), quantity: req(int({ min: 1, max: 50 })), discount_cents: opt(moneyCents) };
+const quoteItem = object(quoteItemFields);
 export const quoteCreate = object({ contact_id: req(uuid), opportunity_id: opt(nullable(uuid)), items: req(array(quoteItem, { min: 1, max: 30 })), freight_cents: opt(moneyCents) });
 export const quoteRevision = object({ expected_version: req(positiveInt), contact_id: req(uuid), opportunity_id: opt(nullable(uuid)),
   items: req(array(quoteItem, { min: 1, max: 30 })), freight_cents: opt(moneyCents) });
@@ -510,7 +511,8 @@ export function normalizeImportRows(rows: Array<Record<string, unknown>>) {
 const payMethod = enumOf('CASH', 'PIX', 'DEBIT', 'CREDIT', 'TRANSFER', 'BOLETO');
 const salePayment = object({ method: req(payMethod), amount_cents: req(moneyCents), installments: opt(int({ min: 1, max: 24 })),
   received: opt(boolean), due_date: opt(date) });
-export const quickSale = object({ contact_id: req(uuid), items: req(array(quoteItem, { min: 1, max: 30 })), freight_cents: opt(moneyCents),
+const quickSaleItem = object({ ...quoteItemFields, unit_price_cents: opt(moneyCents) });
+export const quickSale = object({ contact_id: req(uuid), items: req(array(quickSaleItem, { min: 1, max: 30 })), freight_cents: opt(moneyCents),
   payments: req(array(salePayment, { min: 1, max: 6 })) });
 const receipt = object({ method: req(payMethod), amount_cents: req(moneyCents), installments: opt(int({ min: 1, max: 24 })),
   description: opt(optionalText(200)), received_outside_cash: opt(boolean), received_on: opt(date) });
