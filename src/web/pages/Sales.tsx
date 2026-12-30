@@ -14,7 +14,7 @@ type Quote = {
   version: number; items: QuoteItem[]; reservation: { id: string; state: string; expires_at: string; units: string[] | null } | null; order_id: string | null;
   revisions?: Array<{ id: string; revision: number; state: string; total_cents: string }>;
 };
-type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; counts: { available: number | null } };
+type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; counts: { available: number | null; allow_negative?: boolean } };
 const STATE: Record<string, [string, 'ok' | 'warn' | 'info' | 'neutral' | 'danger']> = {
   DRAFT: ['Rascunho', 'info'], ACCEPTED: ['Aceita', 'ok'], SUPERSEDED: ['Substituída', 'neutral'], CANCELLED: ['Cancelada', 'danger'],
   CONFIRMED: ['Confirmado', 'ok'], CLOSED: ['Encerrado', 'neutral'],
@@ -254,7 +254,7 @@ export function SalesPage() {
   return (
     <>
       <PageHead title="Vendas">
-        <Link className="btn" to="/app/vendas/historico">Histórico de pedidos</Link>
+        <Link className="btn" to="/app/vendas/historico">Vendas do Olist</Link>
         <Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link>
       </PageHead>
       <div className="filters">

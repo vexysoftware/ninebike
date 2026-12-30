@@ -6,6 +6,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Icon, Empty, ErrorBox, Field, Loading, PeriodFilter, Status, formatCents, formatInstant, monthPeriod, useLoad, Select, type Period } from '../components/ui';
 import { useSession } from '../session';
 import { PasswordPrompt } from './Auth';
+import { OlistRecords } from '../components/OlistRecords';
 
 type Entry = { id: string; order_id: string; order_number: number; confirmed_at: string; customer_name: string; seller_id: string;
   seller_name: string; base_cents: string; bps: number; amount_cents: string; state: 'ACCRUED' | 'PAID' | 'REVERSED'; paid_at: string | null; paid_note: string | null };
@@ -85,6 +86,7 @@ export function CommissionsPage() {
         </>)}
       {isOwner && <RuleCard rule={rule.data} onDone={() => { rule.reload(); st.reload(); }} />}
       {cmd.error != null && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
+      {isOwner && <OlistRecords kind="COMMISSION" />}
     </>
   );
 }

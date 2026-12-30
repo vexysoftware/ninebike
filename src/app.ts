@@ -453,6 +453,7 @@ route('PATCH', '/api/v1/quotes/{id}', async (c) => command(c, 'quote.revise', 'q
 route('POST', '/api/v1/reservations', async (c) => command(c, 'reservation.create', 'reservation_create', [await body(c, S.reservationCreate)], 201));
 route('POST', '/api/v1/quotes/{id}/reservation-release', async (c) => command(c, 'reservation.release', 'reservation_release', [c.params.id]));
 route('POST', '/api/v1/orders', async (c) => command(c, 'order.confirm', 'order_confirm', [await body(c, S.orderCreate)], 201));
+const OLIST_KINDS = ['RECEIVABLE', 'CASH', 'COMMISSION', 'INVOICE', 'PURCHASE_INVOICE', 'RETURN', 'QUOTE', 'CRM'];
 route('GET', '/api/v1/order-history', async (c) => {
   const filters = { q: c.url.searchParams.get('q')?.trim().slice(0, 120) || null };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
@@ -461,6 +462,17 @@ route('GET', '/api/v1/order-history', async (c) => {
   const last = r.data.at(-1);
   const next = r.has_more && last ? await encodeCursor([last.ordered_on, last.external_id], filters) : null;
   return json(c, 200, { data: r.data, page: { next_cursor: next, has_more: next !== null }, request_id: c.requestId });
+});
+route('GET', '/api/v1/olist-records', async (c) => {
+  const kind = c.url.searchParams.get('kind') ?? '';
+  if (!OLIST_KINDS.includes(kind)) throw new ApiError('VALIDATION_FAILED', { field: 'kind', reason: 'invalid' });
+  const filters = { kind, q: c.url.searchParams.get('q')?.trim().slice(0, 120) || null };
+  const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
+  const r = await q<{ data: Array<{ happened_on: string | null; external_id: string }>; has_more: boolean; count: number; total_cents: string }>(
+    c, 'olist_record_list', [{ ...filters, limit: limitParam(c.url), before_date: cur?.[0] ?? null, before_id: cur?.[1] ?? null }]);
+  const last = r.data.at(-1);
+  const next = r.has_more && last ? await encodeCursor([last.happened_on ?? '0001-01-01', last.external_id], filters) : null;
+  return json(c, 200, { data: r.data, count: r.count, total_cents: r.total_cents, page: { next_cursor: next, has_more: next !== null }, request_id: c.requestId });
 });
 route('GET', '/api/v1/orders', async (c) => {
   const st = c.url.searchParams.get('state');

@@ -8,6 +8,7 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
+import { OlistRecords } from '../components/OlistRecords';
 import {
   Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
   parseMoneyInput, useLoad, waLink, Select, Thumb, KarenChip } from '../components/ui';
@@ -149,6 +150,7 @@ export function PipelinePage() {
       <MoveToDialog card={moveMenu} stages={stages} onClose={() => setMoveMenu(null)} onMove={(m) => { setMoveMenu(null); requestMove(m); }} />
       {newLead && <NewLeadFlow onClose={() => setNewLead(false)} onCreated={(id) => { setNewLead(false); board.reload(); setParams({ abrir: id }); }} />}
       {openId && <OpportunityDialog id={openId} onClose={() => { setParams({}); board.reload(); }} owners={users.data?.users ?? []} />}
+      <OlistRecords kind="CRM" />
     </>
   );
 }

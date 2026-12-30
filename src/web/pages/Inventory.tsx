@@ -7,9 +7,9 @@ import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInp
 import { useSession } from '../session';
 import { OfferCard } from './SalesKit';
 
-type Counts = { known: boolean; physical_on_hand: number | null; available: number | null; reserved: number | null; committed: number | null; inspection_maintenance: number | null };
+type Counts = { known: boolean; allow_negative?: boolean; physical_on_hand: number | null; available: number | null; reserved: number | null; committed: number | null; inspection_maintenance: number | null };
 type Product = {
-  id: string; name: string; sku: string; type: 'BIKE' | 'ACCESSORY' | 'SERVICE' | null; active: boolean; sale_price_cents: string | null;
+  id: string; name: string; sku: string; type: 'BIKE' | 'ACCESSORY' | 'SERVICE' | null; is_bike?: boolean; active: boolean; sale_price_cents: string | null;
   migration_pending: boolean; archived_reason: string | null;
   reference_cost_cents?: string | null; brand: string | null; category: string | null; size: string | null; color: string | null;
   location: string | null; minimum_stock: number | null; warranty_note: string | null; variant_description: string | null;
@@ -97,10 +97,13 @@ export function Photo({ id, size = 40, type }: { id: string | null; size?: numbe
 }
 
 const typeLabel = (t: Product['type']) => (t === 'BIKE' ? 'Bike' : t === 'ACCESSORY' ? 'Acessório' : t === 'SERVICE' ? 'Serviço' : null);
+// Bicicleta que veio do Olist é controlada por quantidade, mas continua sendo bike na tela.
+const shownType = (p: Product): Product['type'] => (p.is_bike ? 'BIKE' : p.type);
 const typeIcon = (t?: Product['type']) => (t === 'ACCESSORY' ? 'box' : t === 'SERVICE' ? 'list' : 'bike');
 function stockLevel(p: Product): ['ok' | 'low' | 'out' | 'unknown', string] {
   if (p.active && p.type === 'SERVICE') return ['ok', 'Sem controle de estoque'];
   if (!p.active || !p.counts.known || p.counts.available === null) return ['unknown', 'Não conferido'];
+  if (p.counts.available < 0) return ['unknown', `Saldo ${p.counts.available}`];
   if (p.counts.available === 0) return ['out', 'Esgotado'];
   if (p.minimum_stock !== null && p.counts.available <= p.minimum_stock) return ['low', `${p.counts.available} un. · repor`];
   return ['ok', `${p.counts.available} disponíve${p.counts.available === 1 ? 'l' : 'is'}`];
@@ -114,10 +117,10 @@ function ProductCard({ p }: { p: Product }) {
   const [level, text] = stockLevel(p);
   return (
     <article className="product-card">
-      <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={typeIcon(p.type)} /><span>{p.category ?? typeLabel(p.type) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
+      <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={typeIcon(shownType(p))} /><span>{p.category ?? typeLabel(shownType(p)) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
       <div className="body">
         <Link className="name" to={`/app/estoque/${p.id}`}>{p.name}</Link>
-        <span className="meta">{[typeLabel(p.type), p.brand, p.color].filter(Boolean).join(' · ') || displaySku(p.sku)}</span>
+        <span className="meta">{[typeLabel(shownType(p)), p.brand, p.color].filter(Boolean).join(' · ') || displaySku(p.sku)}</span>
         <div className="foot">
           <span className="price">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</span>
           <span className="stock-pill" data-level={level}>{text}</span>
@@ -180,8 +183,8 @@ export function InventoryPage() {
             const [level, text] = stockLevel(p);
             return (
               <tr key={p.id}>
-                <td><div className="cell-flex"><Photo id={p.primary_photo_id} type={p.type} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
-                  <div className="subtle">{[typeLabel(p.type), p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
+                <td><div className="cell-flex"><Photo id={p.primary_photo_id} type={shownType(p)} /><div><Link className="row-link" to={`/app/estoque/${p.id}`}>{p.name}</Link>
+                  <div className="subtle">{[typeLabel(shownType(p)), p.brand, p.size, p.color].filter(Boolean).join(' · ')}</div></div></div></td>
                 <td className="mono subtle">{displaySku(p.sku) || "—"}</td>
                 <td className="num">{p.sale_price_cents ? formatCents(p.sale_price_cents) : <Status tone="warn">Sem preço</Status>}</td>
                 <td><div className="unit-row"><span className="stock-pill" data-level={level}>{text}</span><ProductStatus p={p} /></div></td>
@@ -283,7 +286,7 @@ export function ProductDetailPage() {
   const close = (reload = true) => { setDlg(null); if (reload) p.reload(); };
   return (
     <>
-      <PageHead title={d.name} subtitle={[displaySku(d.sku), typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
+      <PageHead title={d.name} subtitle={[displaySku(d.sku), typeLabel(shownType(d)), d.brand].filter(Boolean).join(' · ')}>
         {editable && <button className="btn" onClick={() => setDlg('edit')}><Icon name="edit" /> Editar produto</button>}
         {stocked && (editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
@@ -307,7 +310,7 @@ export function ProductDetailPage() {
         <section className="card">
           <div className="card-head"><h2>Produto</h2></div>
           <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <Photo id={d.primary_photo_id} size={120} type={d.type} />
+            <Photo id={d.primary_photo_id} size={120} type={shownType(d)} />
             <dl className="kv" style={{ flex: 1 }}>
               <dt>Preço</dt><dd>{d.sale_price_cents ? formatCents(d.sale_price_cents) : 'Não definido'}</dd>
               {'reference_cost_cents' in d && <><dt>Custo de referência</dt><dd>{d.reference_cost_cents ? formatCents(d.reference_cost_cents) : 'Não informado'}</dd></>}
@@ -320,7 +323,7 @@ export function ProductDetailPage() {
           </div>
           {d.photos.some((photo) => photo.id !== d.primary_photo_id) && <div className="product-photos">
             {d.photos.filter((photo) => photo.id !== d.primary_photo_id).map((photo, index) => <div key={photo.id}>
-              <Photo id={photo.id} size={80} type={d.type} />
+              <Photo id={photo.id} size={80} type={shownType(d)} />
               {editable && <button className="btn btn-ghost btn-sm" disabled={photoCmd.busy} aria-label={`Usar foto ${index + 2} como capa`} onClick={async () => {
                 if (await photoCmd.run('PATCH', `/api/v1/catalog/products/${d.id}`, { expected_version: d.version, photo_attachment_id: photo.id }, { success: 'Foto de capa atualizada.' })) p.reload();
               }}>Usar como capa</button>}

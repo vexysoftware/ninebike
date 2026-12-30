@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, accessToken } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
+import { OlistRecords } from '../components/OlistRecords';
 import { Dialog, Empty, ErrorBox, Field, Loading, Status, displaySku, formatCents, formatInstant, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { PasswordPrompt } from './Auth';
@@ -74,6 +75,8 @@ export function FiscalListPage() {
         <span>Página {offset/50+1}</span>
         <button className="btn" disabled={list.loading || (list.data?.length ?? 0)<=50} onClick={()=>setOffset(offset+50)}>Próxima</button>
       </div>}
+      <OlistRecords kind="INVOICE" />
+      <OlistRecords kind="PURCHASE_INVOICE" />
     </>
   );
 }

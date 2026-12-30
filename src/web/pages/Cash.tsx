@@ -13,11 +13,12 @@ const KINDS: Record<string, string> = { SALE: 'Venda', RECEIPT: 'Recebimento', S
 const toCents = (s: string) => parseMoneyInput(s) ?? '0';
 const sum = (xs: string[]) => xs.reduce((a, b) => a + BigInt(b || '0'), 0n);
 
-type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; primary_photo_id?: string | null; counts: { available: number | null } };
+type Product = { id: string; name: string; sku: string; type: string; sale_price_cents: string | null; primary_photo_id?: string | null; counts: { available: number | null; allow_negative?: boolean } };
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; price: string; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
-const sellable = (product: Product) => product.type === 'SERVICE' ? 50 : product.counts.available ?? 0;
+// Saldo trazido do Olist não impede a venda, como lá.
+const sellable = (product: Product) => product.type === 'SERVICE' || product.counts.allow_negative ? 50 : product.counts.available ?? 0;
 const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && sellable(product) > 0);
 
 export function QuickSalePage() {
@@ -127,7 +128,7 @@ export function QuickSalePage() {
             {[...productResults.active, ...productResults.pending].map((p) => {
               const pending = productResults.pending.includes(p);
               const details = !p.sale_price_cents || p.sale_price_cents === '0' ? 'Sem preço de venda' : formatCents(p.sale_price_cents);
-              const available = p.type === 'SERVICE' ? 'Serviço' : p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
+              const available = p.type === 'SERVICE' ? 'Serviço' : p.counts.available == null ? 'Estoque a conferir' : p.counts.allow_negative ? `Saldo ${p.counts.available}` : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
               return <li key={p.id} className="pdv-result">
                 <Photo id={p.primary_photo_id ?? null} size={44} />
                 <div className="pdv-result-name"><strong>{p.name}</strong><span className="subtle">{details} · {available}</span></div>

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatDay, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 
 type Visit = { id: string; contact_id: string; contact_name: string; mobile_phone: string | null; opportunity_id: string | null; scheduled_at: string;
   state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; interest_product: string | null; seller_name: string; version: number };
@@ -64,7 +64,7 @@ const CSTATE: Record<string, [string, string]> = { CREATED: ['warn', 'Aguardando
 type WhatsAppSignal = { contact_id: string; customer_name: string; kind: 'PURCHASE_INTENT' | 'VISIT_INTENT' | 'WORKSHOP'; occurred_at: string };
 type WhatsAppReport = {
   contacts: Array<WhatsAppSignal & { product_interest: string | null; scheduled_at: string | null }>;
-  orders: Array<WhatsAppSignal & { order_id: string; number: number; confirmed_at: string; total_cents: string }>;
+  orders: Array<WhatsAppSignal & { order_id: string | null; number: string; origin: 'NINEBIKE' | 'OLIST'; confirmed_at: string; total_cents: string }>;
 };
 const SIGNAL_LABELS = { PURCHASE_INTENT: 'Intenção de compra', VISIT_INTENT: 'Intenção de visita', WORKSHOP: 'Oficina' } satisfies Record<WhatsAppSignal['kind'], string>;
 const signalLabel = (kind: WhatsAppSignal['kind']) => SIGNAL_LABELS[kind];
@@ -193,9 +193,10 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
         <div className="table-wrap" style={{ border: 0 }}><table className="table">
           <thead><tr><th>Pedido</th><th>Cliente</th><th>Data da venda</th><th>Atendimento</th><th className="num">Valor</th></tr></thead>
           <tbody>{orders.map((o) => (
-            <tr key={o.order_id}>
-              <td><Link to={`/app/vendas/${o.order_id}`}>#{o.number}</Link></td><td>{o.customer_name}</td>
-              <td>{formatInstant(o.confirmed_at)}</td><td>{signalLabel(o.kind)}</td><td className="num">{formatCents(o.total_cents)}</td>
+            <tr key={o.origin + o.number}>
+              <td>{o.order_id ? <Link to={`/app/vendas/${o.order_id}`}>#{o.number}</Link> : <>#{o.number}<div className="subtle">Olist</div></>}</td>
+              <td><Link to={`/app/contatos/${o.contact_id}`}>{o.customer_name}</Link></td>
+              <td>{o.origin === 'OLIST' ? formatDay(o.confirmed_at) : formatInstant(o.confirmed_at)}</td><td>{signalLabel(o.kind)}</td><td className="num">{formatCents(o.total_cents)}</td>
             </tr>
           ))}</tbody>
         </table></div>
