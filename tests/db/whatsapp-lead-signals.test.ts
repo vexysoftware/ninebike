@@ -6,6 +6,8 @@ let owner: TestUser, seller: TestUser, token: string, productId: string;
 beforeAll(async () => {
   owner = await makeUser('OWNER');
   seller = await makeUser('SELLER');
+  // Sem responsável pelos leads, o sinal só fica registrado. A criação da negociação é coberta em karen-leads.test.ts.
+  await admin`update crm.settings set default_lead_owner_id = null`;
   token = (await call('POST', '/api/v1/admin/agent-clients', {
     user: owner, body: { name: 'WhatsApp', scopes: ['leads.write'] },
   })).body.data.token;

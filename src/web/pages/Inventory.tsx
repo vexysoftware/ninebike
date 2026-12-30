@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { HttpError, api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInput, displaySku, formatCents, formatInstant, parseMoneyInput, useLoad, useToast, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Menu, Status, centsToInput, displaySku, formatCents, formatInstant, parseMoneyInput, useLoad, useToast, Select, Thumb } from '../components/ui';
 import { useSession } from '../session';
 import { OfferCard } from './SalesKit';
 
@@ -161,6 +161,7 @@ export function InventoryPage() {
           <option value="">Todos os tipos</option><option value="BIKE">Bikes</option><option value="ACCESSORY">Acessórios</option><option value="SERVICE">Serviços</option>
         </Select>
         <div className="segmented" role="group" aria-label="Visualização">
+          <Thumb />
           <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><Icon name="grid" /> Grade</button>
           <button type="button" aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" /> Lista</button>
         </div>
@@ -452,7 +453,7 @@ function AdjustDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean)
       if (await cmd.run('POST', '/api/v1/inventory/adjustments', body, { success: 'Ajuste registrado.' })) onClose();
     }}>
       {err && <div className="alert alert-danger">{err}</div>}
-      <div className="segmented" role="group" aria-label="Direção"><button type="button" aria-pressed={dir === 'out'} onClick={() => setDir('out')}>Saída / perda</button><button type="button" aria-pressed={dir === 'in'} onClick={() => setDir('in')}>Entrada sem compra</button></div>
+      <div className="segmented" role="group" aria-label="Direção"><Thumb /><button type="button" aria-pressed={dir === 'out'} onClick={() => setDir('out')}>Saída / perda</button><button type="button" aria-pressed={dir === 'in'} onClick={() => setDir('in')}>Entrada sem compra</button></div>
       {p.type === 'BIKE' && dir === 'out' ? (
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}><legend className="label" style={{ fontSize: 14, fontWeight: 500, marginBottom: 4 }}>Bikes que saem</legend>
           {inStock.length === 0 && <p className="muted">Nenhuma bike disponível. Reservadas/vendidas não podem ser baixadas aqui.</p>}

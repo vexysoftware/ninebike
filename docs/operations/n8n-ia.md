@@ -227,7 +227,16 @@ O percentual e a janela são definidos pelo proprietário em **Gestão → Resul
 
 ## 10. Atendimento no WhatsApp, venda presencial
 
-Para a operação em que a loja registra os clientes e confirma as vendas presencialmente, use `POST /agent/v1/lead-signals` com uma chave de escopo `leads.write`. O evento é registrado sem criar outro contato, abrir pedido ou registrar recebimento. A loja cadastra o cliente e lança a venda no fluxo normal.
+Para a operação em que a loja registra os clientes e confirma as vendas presencialmente, use `POST /agent/v1/lead-signals` com uma chave de escopo `leads.write`. O evento não abre pedido nem registra recebimento. A loja lança a venda no fluxo normal.
+
+Desde 31/12/2026 (`20261231000200_karen_leads.sql`), cada `PURCHASE_INTENT` ou `VISIT_INTENT` também vira negociação, sem mudança no n8n:
+
+- Celular novo: cria o cliente e um cartão na primeira etapa, para o **responsável pelos novos leads**. Sem nome, o cadastro recebe `Cliente WhatsApp` e o final do celular.
+- Cliente com negociação aberta: acrescenta o resumo ao cartão existente.
+- O vendedor vê o cartão com o selo **Karen**, o resumo da conversa e a tarefa **Chamar cliente atendido pela Karen**.
+- Não cria cartão: celular em mais de um cadastro, cliente inativo, cadastro do Olist em revisão ou loja sem responsável. Em **Vendas IA → Intenções**, esses casos aparecem como **Sem cartão**.
+- Ao cadastrar na loja um celular que a Karen já registrou, o sistema completa esse cadastro enquanto ele não tiver compras.
+- Uma falha ao criar o cartão não impede o registro da intenção.
 
 ### O que registrar
 

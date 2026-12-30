@@ -70,7 +70,7 @@ export function LoginPage() {
     <div className="login-wrap">
       <div style={{ position: 'fixed', top: 12, right: 12 }}><ThemeToggle /></div>
       <form className="card login-card" onSubmit={submit} noValidate>
-        <div className="brand" style={{ padding: 0 }}><img src="/favicon.svg" alt="" className="brand-mark" /> Ninebike</div>
+        <div className="brand" style={{ padding: 0 }}><img src="/logo.svg" alt="" className="brand-mark" /> Ninebike</div>
         <h1>Entrar</h1>
         {isDevAuth && (
           <div className="alert alert-warn"><strong>Ambiente local de desenvolvimento</strong>

@@ -4,7 +4,7 @@ import { Field, displaySku, formatCents, formatPhone, useLoad } from '../compone
 
 export const LEAD_SOURCES: Record<string, string> = {
   manual: 'Cadastro manual', store: 'Loja', phone: 'Telefone', whatsapp_manual: 'WhatsApp da equipe',
-  instagram: 'Instagram', referral: 'Indicação', other: 'Outro', landing: 'Site', whatsapp_ai: 'WhatsApp',
+  instagram: 'Instagram', referral: 'Indicação', other: 'Outro', landing: 'Site', whatsapp_ai: 'Karen (IA)',
 };
 export const manualSources = ['manual', 'store', 'phone', 'whatsapp_manual', 'instagram', 'referral', 'other'];
 

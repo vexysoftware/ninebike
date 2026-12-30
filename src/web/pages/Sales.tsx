@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { HttpError, accessToken, api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Avatar, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Status, displaySku, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
+import { Avatar, Empty, ErrorBox, Field, Icon, KarenChip, Loading, PeriodFilter, Status, displaySku, formatCents, formatDateOnly, formatInstant, formatPhone, parseMoneyInput, centsToInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { ReceiptsCard } from './Cash';
 import { ReturnsCard } from './Returns';
@@ -215,6 +215,7 @@ type Order = {
   allocations?: Array<{ id: string; mode: string; installment_count: number | null; principal_cents: string; due_date: string; state: string }>;
   commission_target_cents?: string;
   recorded_receipts_cents?: string;
+  from_karen: boolean;
   opportunity_id?: string | null;
 };
 
@@ -279,7 +280,7 @@ export function SalesPage() {
             <tr key={o.id}><td>{selectable(o) && <input type="checkbox" aria-label={`Selecionar venda ${o.display_number}`} checked={sel.has(o.id)}
               onChange={(e) => { const n = new Set(sel); if (e.target.checked) n.add(o.id); else n.delete(o.id); setSel(n); }} />}</td>
               <td><Link className="row-link" to={`/app/vendas/${o.id}`}>#{o.display_number}</Link><div className="subtle">{formatInstant(o.confirmed_at)}</div></td>
-              <td><div className="cell-flex"><Avatar name={o.customer.name} /><div>{o.customer.name}<div className="subtle">{o.seller.name}</div></div></div></td>
+              <td><div className="cell-flex"><Avatar name={o.customer.name} /><div>{o.customer.name}<div className="subtle">{o.seller.name}</div></div>{o.from_karen && <KarenChip />}</div></td>
               <td><Status tone={STATE[o.commercial_state]?.[1] ?? 'neutral'}>{STATE[o.commercial_state]?.[0] ?? o.commercial_state}</Status></td>
               <td><Status tone={paymentStatus(o).settled ? 'ok' : 'warn'}>{paymentStatus(o).label}</Status></td>
               <td><Status tone={o.fiscal_state === 'AUTHORIZED_EXTERNAL' ? 'ok' : 'neutral'}>{FISCAL[o.fiscal_state]}</Status></td>
@@ -312,7 +313,7 @@ export function OrderPage() {
   const d = o.data;
   return (
     <>
-      <PageHead title={`Pedido #${d.display_number}`} subtitle={`${formatInstant(d.confirmed_at)} · Responsável: ${d.seller.name}`}>
+      <PageHead title={`Pedido #${d.display_number}`} subtitle={`${formatInstant(d.confirmed_at)} · Responsável: ${d.seller.name}`}>{d.from_karen && <KarenChip />}
         <Status tone={STATE[d.commercial_state]?.[1] ?? 'neutral'}>{STATE[d.commercial_state]?.[0]}</Status>
         <Link className="btn" to={`/app/vendas/${d.id}/cupom`}>Cupom</Link>
         <Link className="btn" to={`/app/propostas/${d.quote_id}`}>Proposta</Link>

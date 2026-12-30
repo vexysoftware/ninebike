@@ -1,5 +1,15 @@
 # NINEBIKE OS — design do produto v2.10.0
 
+**Atualização v3.0.0 — 30/12/2026:** a direção visual abaixo substitui a lima e o grafite das seções 1 e 2, por pedido do responsável, com referência de painel escuro enviada por ele. As regras de contraste, teclado, formulários, permissões e dados das demais seções continuam valendo.
+
+- **Estrutura:** casca (`--bg`) com o menu e a barra superior, painel de trabalho (`--panel`) e cartões (`--surface`). Azul fica para ação principal, seleção e destaque. Tokens em `src/web/styles.css`, nos temas escuro e claro.
+- **Marca:** o 9 é uma roda com raios (`public/logo.svg`). O ícone da aba usa a versão sem raios (`public/favicon.svg`).
+- **Fonte:** Geist (SIL OFL), servida pelo próprio site em `src/web/fonts`.
+- **Menu:** largura de 208 a 380 px por arraste ou setas do teclado; duplo clique volta a 248 px; recolhe para ícones. A preferência fica no navegador.
+- **Busca rápida:** Ctrl K abre telas, contatos e produtos. Abre sem animação por ser ação de teclado frequente.
+- **Movimento:** só `transform` e `opacity`, de 140 a 260 ms, com curva de saída forte. As exceções são altura de seções que abrem, largura do destaque dos seletores e barras do gráfico na primeira abertura. Com movimento reduzido, ficam cor e opacidade.
+- **Gráfico do painel:** série única de vendas por mês, somando Olist e Ninebike até o corte, com tabela equivalente para leitor de tela.
+
 **Atualização v2.10.0 — 26/10/2026:** implementação suspensa por pedido do responsável; provedor financeiro em revisão (recebimento integral D+1, condições comerciais em revisão privada). O fiscal reúne Olist e SHOP Simples com aprovação/confirmação humanas; o responsável confirmou que os dados saem pendentes do Olist e são aprovados/emitidos no SHOP; arquivo/layout e homologação ainda precisam de validação. As referências financeiras anteriores não representam fornecedor atualmente escolhido. Ver [decisões atuais](../../README.md) e [fluxo fiscal](fiscal.md).
 
 26/10/2026. Instruções para construir as telas do sistema operacional. Complementa [escopo](spec.md), [fiscal](fiscal.md), [tarefas](tasks.md) e [aceite](acceptance.md). Este documento define o acabamento esperado; não declara interface implementada ou conformidade já testada.

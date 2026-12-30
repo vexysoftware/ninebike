@@ -56,3 +56,39 @@ test('adiciona, edita e remove uma pessoa na ficha do contato', async ({ page })
   await dialog.getByRole('button', { name: 'Remover vínculo' }).click();
   await expect(section.getByText('Nenhuma pessoa vinculada.')).toBeVisible();
 });
+
+test('intenção da Karen vira cartão em Negociações e a venda aparece como dela', async ({ page, request }) => {
+  test.setTimeout(60000);
+  const token = (await (await request.post('/api/v1/dev/login', { data: { email: 'dono@ninebike.local' } })).json()).data.access_token;
+  const auth = () => ({ authorization: `Bearer ${token}`, 'idempotency-key': crypto.randomUUID() });
+  const me = (await (await request.get('/api/v1/session', { headers: auth() })).json()).data;
+  const settings = (await (await request.get('/api/v1/crm/settings', { headers: auth() })).json()).data;
+  expect((await request.patch('/api/v1/crm/settings', { headers: auth(), data: { expected_version: settings.version, default_lead_owner_id: me.user_id } })).status()).toBe(200);
+  const product = `Capacete ${uniq()}`;
+  expect((await request.post('/api/v1/catalog/products', { headers: auth(), data: { name: product, type: 'ACCESSORY', initial_quantity: 3, sale_price_cents: '20000' } })).status()).toBe(201);
+  const key = (await (await request.post('/api/v1/admin/agent-clients', { headers: auth(), data: { name: `Karen ${uniq()}`, scopes: ['leads.write'] } })).json()).data.token;
+  const name = `Cliente Karen ${uniq()}`;
+  const note = 'Quer o capacete e combinou de pagar no Pix.';
+  expect((await request.post('/agent/v1/lead-signals', { headers: { authorization: `Bearer ${key}` }, data: {
+    event_id: crypto.randomUUID(), mobile_phone: mobile(), kind: 'PURCHASE_INTENT', occurred_at: new Date().toISOString(), name, note, product_interest: product,
+  } })).status()).toBe(201);
+
+  await login(page, 'dono@ninebike.local');
+  await page.goto('/app/pipeline');
+  await page.getByLabel('Buscar negociação').fill(name);
+  const card = page.locator('.opp-card').filter({ hasText: name });
+  await expect(card).toContainText('Karen');
+  await card.getByRole('link', { name: product }).click();
+  await expect(page.getByRole('dialog').getByText(note)).toBeVisible();
+
+  await page.goto('/app/venda-rapida');
+  await page.getByLabel('Buscar por nome ou celular').fill(name);
+  await page.getByRole('button', { name: new RegExp(name) }).click();
+  await page.getByLabel('Buscar produto').fill(product);
+  await page.getByRole('button', { name: `Adicionar ${product}` }).click();
+  await page.getByRole('button', { name: /Confirmar venda de/ }).click();
+  await expect(page.getByRole('heading', { name: /Pedido #\d+/ })).toBeVisible();
+  await expect(page.locator('.page-head').getByText('Karen', { exact: true })).toBeVisible();
+  await page.goto('/app/ia?aba=vendas');
+  await expect(page.getByRole('row').filter({ hasText: name }).filter({ hasText: 'R$' })).toContainText('200,00');
+});

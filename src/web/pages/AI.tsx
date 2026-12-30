@@ -1,9 +1,9 @@
 // Visitas agendadas (IA ou loja) e painel de resultados/comissão da IA.
 import { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, describeError } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, PeriodFilter, Segmented, Status, monthPeriod, centsToInput, formatCents, formatInstant, formatPhone, parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
 
 type Visit = { id: string; contact_id: string; contact_name: string; mobile_phone: string | null; opportunity_id: string | null; scheduled_at: string;
   state: 'SCHEDULED' | 'ATTENDED' | 'NO_SHOW' | 'CANCELLED'; source: string; note: string | null; interest_product: string | null; seller_name: string; version: number };
@@ -70,7 +70,7 @@ const SIGNAL_LABELS = { PURCHASE_INTENT: 'Intenção de compra', VISIT_INTENT: '
 const signalLabel = (kind: WhatsAppSignal['kind']) => SIGNAL_LABELS[kind];
 type SignalDetails = Pick<WhatsAppSignal, 'kind' | 'occurred_at'> & {
   id: string; version: number; name: string | null; mobile_phone: string; product_interest: string | null;
-  budget_cents: string | null; expected_purchase_date: string | null; scheduled_at: string | null; note: string;
+  budget_cents: string | null; expected_purchase_date: string | null; scheduled_at: string | null; note: string; opportunity_id: string | null;
 };
 const SIGNAL_FIELDS = { kind: 'Tipo', name: 'Nome no WhatsApp', product_interest: 'Produto', budget_cents: 'Orçamento',
   expected_purchase_date: 'Previsão de compra', scheduled_at: 'Visita combinada', note: 'Resumo' } as const;
@@ -150,14 +150,16 @@ function SignalList({ from, to }: { from: string; to: string }) {
   if (!signals.data?.length) return <Empty title="Nenhum interesse de compra ou visita registrado neste período." />;
   return <>
     <section className="table-wrap"><table className="table">
-      <thead><tr><th>Contato</th><th>Intenção</th><th>Produto</th><th>Visita combinada</th><th /></tr></thead>
+      <thead><tr><th>Contato</th><th>Intenção</th><th>Produto</th><th>Visita combinada</th><th>Negociação</th><th /></tr></thead>
       <tbody>{signals.data.map((s) => <tr key={s.id}>
         <td><strong>{s.name ?? formatPhone(s.mobile_phone)}</strong>{s.name && <div className="subtle">{formatPhone(s.mobile_phone)}</div>}</td>
         <td>{signalLabel(s.kind)}<div className="subtle">{formatInstant(s.occurred_at)}</div></td>
         <td>{s.product_interest ?? '—'}</td><td>{s.scheduled_at ? formatInstant(s.scheduled_at) : '—'}</td>
+        <td>{s.opportunity_id ? <Link to={`/app/pipeline?abrir=${s.opportunity_id}`}>Abrir cartão</Link> : s.kind === 'WORKSHOP' ? '—' : <Status tone="warn">Sem cartão</Status>}</td>
         <td><button className="btn btn-sm" onClick={() => setEditing(s)}>Ver atendimento</button></td>
       </tr>)}</tbody>
     </table></section>
+    {signals.data.some((s) => !s.opportunity_id && s.kind !== 'WORKSHOP') && <p className="subtle">“Sem cartão” indica celular em mais de um cadastro, cliente inativo ou cadastro em revisão. Confira o contato e crie a negociação pela tela Negociações.</p>}
     {signals.data.length === 100 && <p className="subtle">Mostrando os 100 atendimentos mais recentes. Ajuste o período para ver os anteriores.</p>}
     {editing && <SignalCorrection signal={editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); signals.reload(); }} />}
   </>;
@@ -203,7 +205,8 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
 }
 
 export function AIResultsPage() {
-  const [view, setView] = useState<'sales' | 'signals' | 'commission'>('signals');
+  const [params] = useSearchParams();
+  const [view, setView] = useState<'sales' | 'signals' | 'commission'>(params.get('aba') === 'vendas' ? 'sales' : 'signals');
   const [showScheduled, setShowScheduled] = useState(false);
   const [from, setFrom] = useState(monthPeriod().from);
   const [to, setTo] = useState(monthPeriod().to);
@@ -219,7 +222,9 @@ export function AIResultsPage() {
   };
   return (
     <>
-      <PageHead title="Vendas IA" />
+      <PageHead title="Vendas IA" subtitle="A Karen registra quem quer comprar ou visitar. Cada intenção vira um cartão em Negociações, e a venda conta aqui quando o pedido é confirmado.">
+        <Link className="btn" to="/app/pipeline"><Icon name="kanban" /> Negociações</Link>
+      </PageHead>
       <div className="filters">
         <Segmented label="Vendas IA" value={view} onChange={setView} options={[['signals', 'Intenções'], ['sales', 'Vendas e clientes'], ['commission', 'Comissões e cobranças']] as const} />
         <div className="grow" />

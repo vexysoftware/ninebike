@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { HttpError, api, describeError, supabase } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, Loading, Status, formatCents, formatPhone, useLoad, waLink, Select } from '../components/ui';
+import { MonthlySales, type SalesMonth } from '../components/MonthlySales';
+import { Avatar, Dialog, Empty, Segmented, ErrorBox, Field, Icon, KarenChip, Loading, Status, formatCents, formatDay, formatPhone, useLoad, waLink, Select } from '../components/ui';
 import { PROFILE_LABEL, useSession, type Session } from '../session';
 import { PasswordPrompt, PasswordSettings } from './Auth';
 import { FiscalSettingsCard } from './Fiscal';
@@ -38,36 +39,76 @@ export function HomePage() {
   const now = Date.now();
   const d = dash.data;
   const storeScope = session?.scope === 'STORE';
-  const growth = d && d.previous_month.total_cents !== '0'
-    ? Math.round((Number(d.month.total_cents) / Number(d.previous_month.total_cents) - 1) * 100) : null;
   const late = agenda.data?.filter((a) => Date.parse(a.due_at) < now).length ?? 0;
   const top = d?.ranking?.length ? Math.max(...d.ranking.map((r) => Number(r.total))) : 0;
-  const Stat = ({ to, k, icon, v, sub }: { to?: string; k: string; icon: string; v: string | number; sub?: React.ReactNode }) => {
-    const inner = <><div className="k"><Icon name={icon} />{k}</div><div className="v">{v}</div>{sub && <div className="subtle">{sub}</div>}</>;
-    return to ? <Link to={to} className="stat stat-link">{inner}</Link> : <div className="stat">{inner}</div>;
-  };
+  const months = d?.months;
+  // Proprietário: o mês soma Olist e Ninebike até o corte. Vendedor: os próprios pedidos no Ninebike.
+  const sold = months ? { total: months[11].total_cents, orders: months[11].orders, priced: months[11].orders - months[11].without_total, before: months[10].total_cents }
+    : d && { total: d.month.total_cents, orders: d.month.orders, priced: d.month.orders, before: d.previous_month.total_cents };
+  const growth = sold && sold.before !== '0' ? Math.round((Number(sold.total) / Number(sold.before) - 1) * 100) : null;
+  const lastMonth = new Intl.DateTimeFormat('pt-BR', { timeZone: 'UTC', month: 'long' }).format(new Date(Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 2, 1)));
+  const tiles: Array<{ to: string; icon: string; k: string; v: string | number }> = !d ? [] : d.karen ? [
+    { to: '/app/ia', icon: 'spark', k: 'Intenções', v: d.karen.signals },
+    { to: '/app/pipeline', icon: 'kanban', k: 'Em negociação', v: d.karen.open_leads },
+    { to: '/app/ia?aba=vendas', icon: 'cart', k: 'Vendas', v: d.karen.orders },
+    { to: '/app/ia?aba=vendas', icon: 'money', k: 'Vendido', v: formatCents(d.karen.total_cents) },
+  ] : [
+    { to: '/app/pipeline', icon: 'users', k: 'Leads em 7 dias', v: d.new_leads_7d },
+    { to: '/app/comissoes', icon: 'money', k: 'Minha comissão', v: d.commission_configured ? formatCents(d.my_commission_cents) : '—' },
+  ];
   return (
     <>
-      <PageHead title={`${greeting()}, ${session?.name.split(' ')[0] ?? ''}`} subtitle={dayFmt.format(new Date()).replace(/^./, (c) => c.toUpperCase())}>
-        <Link to="/app/propostas/nova" className="btn"><Icon name="receipt" /> Nova proposta</Link>
-        <Link to="/app/venda-rapida" className="btn btn-primary"><Icon name="bolt" /> Venda rápida</Link>
-      </PageHead>
+      <PageHead title={`${greeting()}, ${session?.name.split(' ')[0] ?? ''}`} subtitle={dayFmt.format(new Date()).replace(/^./, (c) => c.toUpperCase())} />
       {dash.error && <ErrorBox error={dash.error} onRetry={dash.reload} />}
-      {dash.loading && !d && <div className="stats">{[0, 1, 2, 3].map((i) => <div className="stat" key={i}><div className="skeleton" style={{ width: '50%' }} /><div className="skeleton" style={{ height: 28, width: '70%' }} /></div>)}</div>}
-      {d && (
-        <div className="stats">
-          <Stat to="/app/vendas" icon="cart" k={storeScope ? 'Vendas no mês' : 'Minhas vendas'} v={formatCents(d.month.total_cents)}
-            sub={<>{growth !== null && <span className={`delta ${growth >= 0 ? 'delta-up' : 'delta-down'}`}><Icon name={growth >= 0 ? 'trendUp' : 'trendDown'} />{growth > 0 ? '+' : ''}{growth}%</span>}
-              {d.month.orders} {d.month.orders === 1 ? 'pedido' : 'pedidos'}{growth !== null && ' vs. mês anterior'}</>} />
-          <Stat icon="tag" k="Ticket médio" v={formatCents(d.month.average_cents)} sub="Pedidos confirmados no mês" />
-          <Stat to="/app/comissoes" icon="money" k="Minha comissão" v={d.commission_configured ? formatCents(d.my_commission_cents) : '—'}
-            sub={d.commission_configured ? 'Prevista no mês' : 'Regra não configurada'} />
-          <Stat to="/app/pipeline" icon="users" k="Novos leads" v={d.new_leads_7d} sub="Últimos 7 dias" />
-          {storeScope && d.fiscal_pending_review ? <Stat to="/app/notas" icon="receipt" k="Notas para revisar" v={d.fiscal_pending_review} sub="Aguardando aprovação" />
-            : <Stat icon="clock" k="Reservas ativas" v={d.active_reservations} sub="Unidades separadas" />}
+      {dash.loading && !d && <div className="dash"><div className="card dash-hero"><Loading rows={4} /></div><div className="card dash-chart"><Loading rows={4} /></div></div>}
+      {d && sold && (
+        <div className="dash" data-simple={!months || undefined}>
+          <section className="card dash-hero">
+            <div className="card-head"><span className="tile-icon"><Icon name="wallet" /></span><h2>{storeScope ? 'Vendas no mês' : 'Minhas vendas no mês'}</h2></div>
+            <p className="dash-total">{formatCents(sold.total)}</p>
+            <p className="dash-note">
+              {growth !== null && <span className={`delta ${growth >= 0 ? 'delta-up' : 'delta-down'}`}><Icon name={growth >= 0 ? 'trendUp' : 'trendDown'} />{growth > 0 ? '+' : ''}{growth}%</span>}
+              {growth !== null && `ante ${lastMonth} inteiro · `}{sold.orders} {sold.orders === 1 ? 'venda' : 'vendas'}</p>
+            <div className="dash-actions">
+              <Link to="/app/venda-rapida" className="btn btn-primary"><Icon name="bolt" /> Venda rápida</Link>
+              <Link to="/app/propostas/nova" className="btn btn-solid"><Icon name="receipt" /> Nova proposta</Link>
+            </div>
+            <h3 className="dash-sub">{d.karen ? <><Icon name="spark" />Karen neste mês</> : 'Seu mês'}</h3>
+            <div className="dash-tiles">{tiles.map((t) => (
+              <Link key={t.k} to={t.to} className="dash-tile"><span className="k"><Icon name={t.icon} />{t.k}</span><strong>{t.v}</strong></Link>))}</div>
+          </section>
+          <section className="card dash-stat">
+            <div className="card-head"><span className="tile-icon"><Icon name="tag" /></span><h2>Ticket médio</h2></div>
+            <p className="dash-value">{formatCents(sold.priced ? String(Math.round(Number(sold.total) / sold.priced)) : '0')}</p>
+            <p className="subtle">Por venda, neste mês</p>
+          </section>
+          {storeScope && d.fiscal_pending_review ? <Link to="/app/notas" className="card dash-stat">
+            <div className="card-head"><span className="tile-icon"><Icon name="receipt" /></span><h2>Notas para revisar</h2></div>
+            <p className="dash-value">{d.fiscal_pending_review}</p><p className="subtle">Aguardando aprovação</p>
+          </Link> : <section className="card dash-stat">
+            <div className="card-head"><span className="tile-icon"><Icon name="clock" /></span><h2>Reservas ativas</h2></div>
+            <p className="dash-value">{d.active_reservations}</p><p className="subtle">Unidades separadas</p>
+          </section>}
+          {months && <section className="card dash-chart">
+            <div className="card-head"><span className="tile-icon"><Icon name="chart" /></span><h2>Vendas por mês</h2><span className="subtle">Olist e Ninebike</span></div>
+            <MonthlySales months={months} />
+          </section>}
         </div>)}
       <div className="home-grid">
         <div className="home-col">
+          {d && <section className="card">
+            <div className="card-head"><span className="tile-icon"><Icon name="cart" /></span><h2>Últimas vendas</h2><Link to="/app/vendas" className="subtle">Ver todas <Icon name="arrowRight" /></Link></div>
+            {!d.recent_sales.length ? <Empty icon="cart" title="Nenhuma venda ainda." /> : (
+              <ul className="rows">{d.recent_sales.map((r) => (
+                <li key={`${r.origin}-${r.number}`}>
+                  <Avatar name={r.customer} />
+                  <div className="row-main">
+                    {r.id ? <Link className="row-title" to={`/app/vendas/${r.id}`}>{r.customer}</Link> : <span className="row-title">{r.customer}</span>}
+                    <span className="row-meta">#{r.number} · {formatDay(r.at)}{r.origin === 'OLIST' && ' · Olist'}</span></div>
+                  {r.from_karen && <KarenChip />}
+                  <strong className="num">{formatCents(r.total_cents)}</strong>
+                </li>))}</ul>)}
+          </section>}
           <section className="card">
             <div className="card-head">
               <h2>Retornos agendados {agenda.data && <span className="count">{agenda.data.length}</span>}</h2>
@@ -142,6 +183,8 @@ export function HomePage() {
 
 type Dashboard = { month: { orders: number; total_cents: string; average_cents: string }; previous_month: { orders: number; total_cents: string };
   ranking: Array<{ seller_name: string; orders: number; total: string }> | null; my_commission_cents: string; commission_configured: boolean;
+  months: SalesMonth[] | null; karen: { signals: number; open_leads: number; orders: number; total_cents: string } | null;
+  recent_sales: Array<{ origin: 'NINEBIKE' | 'OLIST'; id: string | null; number: string; customer: string; at: string; total_cents: string | null; from_karen: boolean }>;
   low_stock: Array<{ id: string; name: string; available: number; minimum: number }>; active_reservations: number; fiscal_pending_review: number | null; new_leads_7d: number };
 type Profile = Session['profile'];
 type Users = { users: Array<{ id: string; name: string; email: string; active: boolean; profile: Profile; version: number }>; invitations: Array<{ id: string; email: string; name: string; profile: Profile; created_at: string }> };

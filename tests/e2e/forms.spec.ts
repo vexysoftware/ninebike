@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { login } from './helpers';
+import { login, settled } from './helpers';
 
 test('o seletor da despesa abre sem deslocar o modal e funciona no desktop e no celular', async ({ page }) => {
   await login(page, 'dono@ninebike.local');
@@ -9,6 +9,7 @@ test('o seletor da despesa abre sem deslocar o modal e funciona no desktop e no 
     await page.getByRole('button', { name: 'Nova despesa' }).click();
     const dialog = page.getByRole('dialog', { name: 'Nova despesa' });
     const trigger = dialog.getByRole('combobox', { name: 'Categoria' });
+    await settled(dialog);
     const before = await dialog.boundingBox();
     await trigger.click();
     const list = dialog.getByRole('listbox');
@@ -47,6 +48,7 @@ test('o caixa tem ações alinhadas e a operação da loja abre sem política co
   const open = page.getByRole('button', { name: 'Abrir caixa' });
   await open.click();
   const dialog = page.getByRole('dialog', { name: 'Abrir caixa' });
+  await settled(dialog);
   const cancel = (await dialog.getByRole('button', { name: 'Cancelar' }).boundingBox())!;
   const confirm = (await dialog.getByRole('button', { name: 'Abrir', exact: true }).boundingBox())!;
   expect(cancel.y).toBe(confirm.y);

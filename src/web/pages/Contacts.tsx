@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select } from '../components/ui';
+import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, formatDateOnly, formatInstant, formatPhone, useLoad, waLink, Select, Thumb } from '../components/ui';
 import { useSession } from '../session';
 import { KarenCard } from './KarenCard';
 import { ContactAssociates } from './ContactAssociates';
@@ -469,7 +469,7 @@ export function BirthdaysPage() {
     <>
       <PageHead title="Aniversariantes" />
       <div className="toolbar">
-        <div className="segmented" role="group" aria-label="Período">
+        <div className="segmented" role="group" aria-label="Período"><Thumb />
           {(['day', 'month', 'range'] as const).map((m) => <button key={m} aria-pressed={mode === m} onClick={() => setMode(m)}>{{ day: 'Hoje', month: 'Este mês', range: 'Intervalo' }[m]}</button>)}
         </div>
         {mode === 'range' && <>

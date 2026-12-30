@@ -10,7 +10,7 @@ import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
 import {
   Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
-  parseMoneyInput, useLoad, waLink, Select } from '../components/ui';
+  parseMoneyInput, useLoad, waLink, Select, Thumb, KarenChip } from '../components/ui';
 import { useSession } from '../session';
 import { KIND } from './Contacts';
 import { LeadLookup, LEAD_SOURCES, manualSources } from './LeadFields';
@@ -118,6 +118,7 @@ export function PipelinePage() {
       </PageHead>
       <div className="board-toolbar">
         <div className="segmented" role="group" aria-label="Visualização">
+          <Thumb />
           <button aria-pressed={view === 'board'} onClick={() => setView('board')}><Icon name="kanban" /> Quadro</button>
           <button aria-pressed={view === 'list'} onClick={() => setView('list')}><Icon name="list" /> Lista</button>
         </div>
@@ -283,7 +284,7 @@ function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boole
         <button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
         <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
       </div>
-      {card.tags.length > 0 && <div className="opp-tags">{card.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</div>}
+      {(card.source === 'whatsapp_ai' || card.tags.length > 0) && <div className="opp-tags">{card.source === 'whatsapp_ai' && <KarenChip />}{card.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</div>}
       <div className="opp-foot">
         <Avatar name={card.owner_name} size="sm" />
         {card.expected_value_cents ? <span className="val">{formatCents(card.expected_value_cents)}</span> : <span>Sem valor</span>}
@@ -305,7 +306,7 @@ function ListView({ stages, loadingStage, onLoadStage, onOpen, onMenu }: { stage
         <tr key={c.id}>
           <td><div className="cell-flex"><Avatar name={c.contact_name} /><div>
             <a className="row-link" href={`?abrir=${c.id}`} onClick={(e) => { e.preventDefault(); onOpen(c.id); }}>{c.title}</a>
-            <div className="subtle">{c.contact_name} · {formatPhone(c.mobile_phone)}</div></div></div></td>
+            <div className="subtle">{c.contact_name} · {formatPhone(c.mobile_phone)}</div></div>{c.source === 'whatsapp_ai' && <KarenChip />}</div></td>
           <td><Status tone={s.kind === 'WON' ? 'ok' : s.kind === 'LOST' ? 'danger' : 'neutral'}>{s.name}</Status></td>
           <td><div className="cell-flex"><Avatar name={c.owner_name} size="sm" />{c.owner_name}</div></td>
           <td className="num">{c.expected_value_cents ? formatCents(c.expected_value_cents) : '—'}</td>
@@ -398,7 +399,7 @@ function NewLeadFlow({ onClose, onCreated }: { onClose: () => void; onCreated: (
     <button type="submit" form={formId} className="btn btn-primary" disabled={cmd.busy || (existing && !client)}>{cmd.busy ? 'Salvando…' : 'Salvar lead'}</button>
   </div>}>
     <form id={formId} onSubmit={submit} className="lead-form">
-      <div className="segmented" role="group" aria-label="Cadastro do cliente">
+      <div className="segmented" role="group" aria-label="Cadastro do cliente"><Thumb />
         <button type="button" aria-pressed={!existing} onClick={() => setExisting(false)}>Novo cliente</button>
         <button type="button" aria-pressed={existing} onClick={() => setExisting(true)}>Cliente existente</button>
       </div>
@@ -448,6 +449,8 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
     setProduct(item.interest_product_id ? { id: item.interest_product_id, name: item.interest_product_name ?? 'Produto do catálogo' } : null);
   }, [o.data]);
   const d = o.data;
+  // O resumo mais recente da Karen abre a ficha; os anteriores seguem na lista de atividades.
+  const karen = d?.activities.filter((a) => a.body.startsWith('Karen: ')).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (!d) return;
@@ -481,6 +484,7 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
             <span className="subtle">Origem: {LEAD_SOURCES[d.source] ?? 'Integração'}</span>
             <Link className="btn btn-sm btn-primary" to={`/app/propostas/nova?contato=${d.contact_id}&oportunidade=${d.id}`}>Criar proposta</Link>
           </div>
+          {karen && <section className="karen-note" aria-label="Resumo da Karen"><KarenChip /><p>{karen.body.slice('Karen: '.length)}</p><span className="subtle">{formatInstant(karen.created_at)}</span></section>}
           {d.lost_reason && <div className="alert alert-danger"><strong>Motivo da perda</strong>{d.lost_reason}</div>}
           <form onSubmit={submit} noValidate style={{ display: 'grid', gap: 16 }}>
             <div className="form-grid">
@@ -508,7 +512,7 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
                 <Field label="Descrição" error={fieldOf(add.error) === 'body' ? describeError(add.error) : null}>{(p) => <textarea {...p} className="input" value={act.body} onChange={(e) => setAct({ ...act, body: e.target.value })} />}</Field>
                 <div className="form-actions"><button className="btn" disabled={add.busy}>Registrar atividade</button></div>
               </form>
-              <ul className="timeline">{d.activities.map((a) => (
+              <ul className="timeline">{d.activities.filter((a) => a !== karen).map((a) => (
                 <li key={a.id}><span className="dot" /><div>
                   <div style={{ whiteSpace: 'pre-wrap' }}>{a.body}</div>
                   <div className="subtle">{KIND[a.kind]} · {a.author_name} · {formatInstant(a.created_at)}</div>

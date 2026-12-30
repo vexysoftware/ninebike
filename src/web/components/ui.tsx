@@ -241,6 +241,7 @@ export function PeriodFilter({ value, onChange, allowAll }: { value: Period; onC
   return (
     <div className="period">
       <div className="segmented" role="group" aria-label="Período">
+        <Thumb />
         {options.map(([k, l]) => (
           <button key={k} type="button" aria-pressed={active === k} onClick={() => {
             if (k === 'custom') { setCustom(true); return; }
@@ -260,10 +261,39 @@ export function PeriodFilter({ value, onChange, allowAll }: { value: Period; onC
   );
 }
 
+// ---------------------------------------------------------------- destaque que desliza entre as opções de um .segmented
+export function Thumb() {
+  const ref = useRef<HTMLSpanElement>(null);
+  const placed = useRef(false);
+  useLayoutEffect(() => {
+    const thumb = ref.current;
+    const box = thumb?.parentElement;
+    if (!thumb || !box) return;
+    const place = (slide: boolean) => {
+      const on = box.querySelector<HTMLElement>('button[aria-pressed="true"]');
+      thumb.toggleAttribute('data-ready', Boolean(on));
+      if (!on) return;
+      thumb.toggleAttribute('data-moving', slide && placed.current);
+      thumb.style.width = `${on.offsetWidth}px`;
+      thumb.style.height = `${on.offsetHeight}px`;
+      thumb.style.transform = `translate(${on.offsetLeft}px, ${on.offsetTop}px)`;
+      placed.current = true;
+    };
+    place(true);
+    // A primeira chamada do observador vem logo após observar; ela cancelaria o deslize.
+    let first = true;
+    const observer = new ResizeObserver(() => { if (first) first = false; else place(false); });
+    observer.observe(box);
+    return () => observer.disconnect();
+  });
+  return <span ref={ref} className="thumb-pill" aria-hidden="true" />;
+}
+
 // ---------------------------------------------------------------- alternador de seções (substitui botões soltos com btn-primary)
 export function Segmented<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: ReadonlyArray<readonly [T, string]>; onChange: (v: T) => void }) {
   return (
     <div className="segmented" role="group" aria-label={label}>
+      <Thumb />
       {options.map(([k, l]) => <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}>{l}</button>)}
     </div>
   );
@@ -366,20 +396,22 @@ export function Dialog({ open, title, onClose, children, footer, wide }: {
 }
 
 // ---------------------------------------------------------------- avisos discretos
-type Toast = { id: number; text: string; kind: 'ok' | 'error' };
+type Toast = { id: number; text: string; kind: 'ok' | 'error'; leaving?: boolean };
 const ToastCtx = createContext<(text: string, kind?: 'ok' | 'error') => void>(() => {});
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
   const push = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
     const id = Date.now() + Math.random();
     setItems((x) => [...x, { id, text, kind }]);
-    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), kind === 'error' ? 7000 : 3500);
+    const life = kind === 'error' ? 7000 : 3500;
+    setTimeout(() => setItems((x) => x.map((t) => (t.id === id ? { ...t, leaving: true } : t))), life);
+    setTimeout(() => setItems((x) => x.filter((t) => t.id !== id)), life + 200);
   }, []);
   return (
     <ToastCtx.Provider value={push}>
       {children}
       <div className="toasts" role="status" aria-live="polite">
-        {items.map((t) => <div key={t.id} className={`toast ${t.kind === 'error' ? 'toast-error' : ''}`}><Icon name={t.kind === 'error' ? 'alert' : 'checkCircle'} /><span>{t.text}</span></div>)}
+        {items.map((t) => <div key={t.id} data-leaving={t.leaving || undefined} className={`toast ${t.kind === 'error' ? 'toast-error' : ''}`}><Icon name={t.kind === 'error' ? 'alert' : 'checkCircle'} /><span>{t.text}</span></div>)}
       </div>
     </ToastCtx.Provider>
   );
@@ -388,6 +420,11 @@ export const useToast = () => useContext(ToastCtx);
 
 export function Status({ tone, children }: { tone: 'ok' | 'warn' | 'danger' | 'info' | 'neutral'; children: ReactNode }) {
   return <span className={`status status-${tone}`}>{children}</span>;
+}
+
+/** Origem do lead ou da venda: atendimento da Karen (IA) no WhatsApp ou no Instagram. */
+export function KarenChip() {
+  return <span className="chip chip-karen"><Icon name="spark" />Karen</span>;
 }
 
 export function Empty({ title, children, icon = 'inbox' }: { title: string; children?: ReactNode; icon?: string }) {
