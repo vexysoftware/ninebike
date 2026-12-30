@@ -106,7 +106,11 @@ describe('Karen → Negociações', () => {
     expect(mine.karen.orders).toBeGreaterThan(0);
     expect(mine.months).toHaveLength(12);
     expect(Number(mine.months[11].total_cents)).toBeGreaterThanOrEqual(12345 + 1000);
-    expect(mine.recent_sales.map((s: { origin: string }) => s.origin)).toEqual(expect.arrayContaining(['NINEBIKE', 'OLIST']));
+    // As mais recentes dos dois sistemas, na mesma ordem. A venda deste teste é a última.
+    expect(mine.recent_sales[0]).toMatchObject({ origin: 'NINEBIKE', from_karen: true, total_cents: '1000' });
+    const dates = mine.recent_sales.map((s: { at: string }) => Date.parse(s.at));
+    expect(dates).toEqual([...dates].sort((a: number, b: number) => b - a));
+    expect(dates.length).toBeLessThanOrEqual(6);
     const theirs = (await call('GET', '/api/v1/dashboard', { user: seller })).body.data;
     expect([theirs.karen, theirs.months]).toEqual([null, null]);
   });
