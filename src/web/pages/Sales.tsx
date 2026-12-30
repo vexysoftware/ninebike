@@ -115,7 +115,7 @@ export function QuoteEditorPage() {
           <button className="btn"><Icon name="search" /> Buscar</button>
         </form>
         {results.length > 0 && <ul className="timeline" style={{ marginTop: 12 }}>{results.map((p) => (
-          <li key={p.id}><span className="dot" /><div className="unit-row"><span style={{ flex: 1 }}>{p.name} <span className="subtle">{displaySku(p.sku) && displaySku(p.sku) + ' · '}{formatCents(p.sale_price_cents)} · disponível {p.counts.available ?? '—'}</span></span>
+          <li key={p.id}><span className="dot" /><div className="unit-row"><span style={{ flex: 1 }}>{p.name} <span className="subtle">{displaySku(p.sku) && displaySku(p.sku) + ' · '}{formatCents(p.sale_price_cents)} · {p.type === 'SERVICE' ? 'serviço' : `disponível ${p.counts.available ?? '—'}`}</span></span>
             <button className="btn btn-sm" disabled={!p.sale_price_cents} onClick={() => { setLines([...lines, { product_id: p.id, name: p.name, price: p.sale_price_cents, quantity: '1', discount: '' }]); setResults([]); setQ(''); }}>
               {p.sale_price_cents ? 'Adicionar' : 'Sem preço'}</button></div></li>))}</ul>}
         <div className="form-grid" style={{ marginTop: 16, maxWidth: 260 }}>

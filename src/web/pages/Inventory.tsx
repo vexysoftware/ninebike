@@ -9,7 +9,7 @@ import { OfferCard } from './SalesKit';
 
 type Counts = { known: boolean; physical_on_hand: number | null; available: number | null; reserved: number | null; committed: number | null; inspection_maintenance: number | null };
 type Product = {
-  id: string; name: string; sku: string; type: 'BIKE' | 'ACCESSORY' | null; active: boolean; sale_price_cents: string | null;
+  id: string; name: string; sku: string; type: 'BIKE' | 'ACCESSORY' | 'SERVICE' | null; active: boolean; sale_price_cents: string | null;
   migration_pending: boolean; archived_reason: string | null;
   reference_cost_cents?: string | null; brand: string | null; category: string | null; size: string | null; color: string | null;
   location: string | null; minimum_stock: number | null; warranty_note: string | null; variant_description: string | null;
@@ -93,18 +93,20 @@ function usePhotoUrl(id: string | null) {
 }
 export function Photo({ id, size = 40, type }: { id: string | null; size?: number; type?: Product['type'] }) {
   const url = usePhotoUrl(id);
-  return <span className="thumb" style={{ width: size, height: size }}>{url ? <img src={url} alt="" /> : <Icon name={type === 'ACCESSORY' ? 'box' : 'bike'} />}</span>;
+  return <span className="thumb" style={{ width: size, height: size }}>{url ? <img src={url} alt="" /> : <Icon name={typeIcon(type)} />}</span>;
 }
 
-const typeLabel = (t: Product['type']) => (t === 'BIKE' ? 'Bike' : t === 'ACCESSORY' ? 'Acessório' : null);
+const typeLabel = (t: Product['type']) => (t === 'BIKE' ? 'Bike' : t === 'ACCESSORY' ? 'Acessório' : t === 'SERVICE' ? 'Serviço' : null);
+const typeIcon = (t?: Product['type']) => (t === 'ACCESSORY' ? 'box' : t === 'SERVICE' ? 'list' : 'bike');
 function stockLevel(p: Product): ['ok' | 'low' | 'out' | 'unknown', string] {
+  if (p.active && p.type === 'SERVICE') return ['ok', 'Sem controle de estoque'];
   if (!p.active || !p.counts.known || p.counts.available === null) return ['unknown', 'Não conferido'];
   if (p.counts.available === 0) return ['out', 'Esgotado'];
   if (p.minimum_stock !== null && p.counts.available <= p.minimum_stock) return ['low', `${p.counts.available} un. · repor`];
   return ['ok', `${p.counts.available} disponíve${p.counts.available === 1 ? 'l' : 'is'}`];
 }
 function ProductStatus({ p }: { p: Product }) {
-  return p.active && p.counts.known ? null : p.archived_reason ? <Status tone="neutral">Arquivado</Status> : <Status tone="warn">A conferir</Status>;
+  return p.active && (p.counts.known || p.type === 'SERVICE') ? null : p.archived_reason ? <Status tone="neutral">Arquivado</Status> : <Status tone="warn">A conferir</Status>;
 }
 
 function ProductCard({ p }: { p: Product }) {
@@ -112,7 +114,7 @@ function ProductCard({ p }: { p: Product }) {
   const [level, text] = stockLevel(p);
   return (
     <article className="product-card">
-      <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={p.type === 'ACCESSORY' ? 'box' : 'bike'} /><span>{p.category ?? typeLabel(p.type) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
+      <div className="media">{url ? <img src={url} alt="" loading="lazy" /> : <span className="ph"><Icon name={typeIcon(p.type)} /><span>{p.category ?? typeLabel(p.type) ?? 'Sem foto'}</span></span>}<ProductStatus p={p} /></div>
       <div className="body">
         <Link className="name" to={`/app/estoque/${p.id}`}>{p.name}</Link>
         <span className="meta">{[typeLabel(p.type), p.brand, p.color].filter(Boolean).join(' · ') || displaySku(p.sku)}</span>
@@ -156,7 +158,7 @@ export function InventoryPage() {
           <option value="PENDING">A conferir</option><option value="ARCHIVED">Arquivados</option>
         </Select>
         <Select className="input" aria-label="Tipo" value={type} onChange={(e) => { setType(e.target.value); setCursors([]); }}>
-          <option value="">Todos os tipos</option><option value="BIKE">Bikes</option><option value="ACCESSORY">Acessórios</option>
+          <option value="">Todos os tipos</option><option value="BIKE">Bikes</option><option value="ACCESSORY">Acessórios</option><option value="SERVICE">Serviços</option>
         </Select>
         <div className="segmented" role="group" aria-label="Visualização">
           <button type="button" aria-pressed={view === 'grid'} onClick={() => setView('grid')}><Icon name="grid" /> Grade</button>
@@ -211,14 +213,14 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
   async function submit(e: FormEvent) {
     e.preventDefault();
     const errs: Record<string, string> = {};
-    const qty = Number(f.qty);
+    const qty = f.type === 'SERVICE' ? 0 : Number(f.qty);
     if (!Number.isInteger(qty) || qty < 0 || qty > 200) errs.initial_quantity = 'Informe um número inteiro de 0 a 200.';
     const price = parseMoneyInput(f.price);
     const cost = parseMoneyInput(f.cost);
     if (price === undefined) errs.sale_price_cents = 'Use o formato 12.900,00.';
     if (cost === undefined) errs.acquisition_cost_cents = 'Use o formato 8.500,00.';
     const serials = f.serials.split(/\n|,/).map((s) => s.trim()).filter(Boolean);
-    if (serials.length && serials.length !== qty) errs.initial_units = `Informe ${qty} séries (uma por bike) ou deixe em branco para preencher depois.`;
+    if (f.type === 'BIKE' && serials.length && serials.length !== qty) errs.initial_units = `Informe ${qty} séries (uma por bike) ou deixe em branco para preencher depois.`;
     setLocalErr(errs);
     if (Object.keys(errs).length) return;
     const body: Record<string, unknown> = { name: f.name, type: f.type, initial_quantity: qty };
@@ -226,7 +228,7 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
     if (cost && qty > 0) body.acquisition_cost_cents = cost;
     if (serials.length && f.type === 'BIKE') body.initial_units = serials.map((s) => ({ serial_number: s }));
     for (const k of ['brand', 'category', 'size', 'color', 'location'] as const) if (f[k].trim()) body[k] = f[k];
-    if (f.minimum.trim()) body.minimum_stock = Number(f.minimum);
+    if (f.type !== 'SERVICE' && f.minimum.trim()) body.minimum_stock = Number(f.minimum);
     const technical = technicalChanges(details);
     if (Object.keys(technical).length) body.technical_details = technical;
     const r = await cmd.run<{ id: string }>('POST', '/api/v1/catalog/products', body, { success: 'Produto cadastrado.' });
@@ -241,11 +243,11 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
         {cmd.error instanceof HttpError && !fieldOf(cmd.error) && <div className="alert alert-danger" role="alert">{describeError(cmd.error)}</div>}
         <Field label="Nome do modelo" error={fe('name')}>{(p) => <input {...p} className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} autoFocus />}</Field>
         <div className="form-grid">
-          <Field label="Tipo">{(p) => <Select {...p} className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="BIKE">Bike (unidade por peça)</option><option value="ACCESSORY">Acessório / peça (quantidade)</option></Select>}</Field>
-          <Field label="Quantidade inicial" help="Gera entrada auditada. Zero não cria estoque." error={fe('initial_quantity')}>
-            {(p) => <input {...p} className="input" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value.replace(/\D/g, '') })} disabled={!can('inventory.manage')} />}</Field>
+          <Field label="Tipo">{(p) => <Select {...p} className="input" value={f.type} onChange={(e) => setF({ ...f, type: e.target.value })}><option value="BIKE">Bike (unidade por peça)</option><option value="ACCESSORY">Acessório / peça (quantidade)</option><option value="SERVICE">Serviço (sem estoque)</option></Select>}</Field>
+          {f.type !== 'SERVICE' && <Field label="Quantidade inicial" help="Gera entrada auditada. Zero não cria estoque." error={fe('initial_quantity')}>
+            {(p) => <input {...p} className="input" inputMode="numeric" value={f.qty} onChange={(e) => setF({ ...f, qty: e.target.value.replace(/\D/g, '') })} disabled={!can('inventory.manage')} />}</Field>}
           <Field label="Preço de venda" optional help="Necessário para gerar proposta." error={fe('sale_price_cents')}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="12.900,00" value={f.price} onChange={(e) => setF({ ...f, price: e.target.value })} />}</Field>
-          {can('inventory.cost.read') && <Field label="Custo unitário desta entrada" optional help="Sem custo, a margem fica “não informada”." error={fe('acquisition_cost_cents')}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="8.500,00" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />}</Field>}
+          {f.type !== 'SERVICE' && can('inventory.cost.read') && <Field label="Custo unitário desta entrada" optional help="Sem custo, a margem fica “não informada”." error={fe('acquisition_cost_cents')}>{(p) => <input {...p} className="input" inputMode="decimal" placeholder="8.500,00" value={f.cost} onChange={(e) => setF({ ...f, cost: e.target.value })} />}</Field>}
         </div>
         {f.type === 'BIKE' && Number(f.qty) > 0 && <Field label="Números de série" optional help="Um por linha, na mesma quantidade. Pode deixar em branco e preencher antes da entrega." error={fe('initial_units')}>
           {(p) => <textarea {...p} className="input mono" value={f.serials} onChange={(e) => setF({ ...f, serials: e.target.value })} />}</Field>}
@@ -254,7 +256,7 @@ function ProductCreateDialog({ open, onClose, onCreated }: { open: boolean; onCl
             {(['brand', 'category', 'size', 'color', 'location'] as const).map((k) => (
               <Field key={k} label={{ brand: 'Marca', category: 'Categoria', size: 'Tamanho', color: 'Cor', location: 'Localização' }[k]} optional>
                 {(p) => <input {...p} className="input" value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} />}</Field>))}
-            <Field label="Estoque mínimo" optional>{(p) => <input {...p} className="input" inputMode="numeric" value={f.minimum} onChange={(e) => setF({ ...f, minimum: e.target.value.replace(/\D/g, '') })} />}</Field>
+            {f.type !== 'SERVICE' && <Field label="Estoque mínimo" optional>{(p) => <input {...p} className="input" inputMode="numeric" value={f.minimum} onChange={(e) => setF({ ...f, minimum: e.target.value.replace(/\D/g, '') })} />}</Field>}
           </div>
         </details>
         <ProductTechnicalFields draft={details} onChange={setDetails} error={cmd.error} />
@@ -273,6 +275,7 @@ export function ProductDetailPage() {
   if (p.error || !p.data) return <ErrorBox error={p.error ?? ''} onRetry={p.reload} />;
   const d = p.data;
   const manage = can('inventory.manage');
+  const stocked = d.type !== 'SERVICE';
   const pending = d.migration_pending && !d.archived_reason;
   const editable = can('catalog.manage') && (d.active || pending);
   const specs = d.technical_details ?? {};
@@ -281,24 +284,24 @@ export function ProductDetailPage() {
     <>
       <PageHead title={d.name} subtitle={[displaySku(d.sku), typeLabel(d.type), d.brand].filter(Boolean).join(' · ')}>
         {editable && <button className="btn" onClick={() => setDlg('edit')}><Icon name="edit" /> Editar produto</button>}
-        {(editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
+        {stocked && (editable || (manage && d.active)) && <Menu label="Mais ações do produto" text="Mais ações" icon="more" items={[
           { label: 'Recontagem', icon: 'refresh', onSelect: () => setDlg('recount'), disabled: !(manage && d.active) },
           { label: 'Ajuste de estoque', icon: 'sort', onSelect: () => setDlg('adjust'), disabled: !(manage && d.active) },
         ]} />}
         {editable && (d.active || pending) && <button className="btn" onClick={() => setDlg('archive')}><Icon name="archive" /> Retirar do catálogo</button>}
         {editable && pending && manage && <button className="btn btn-primary" onClick={() => setDlg('opening')}><Icon name="checkCircle" /> Conferir estoque</button>}
-        {manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
+        {stocked && manage && d.active && <button className="btn btn-primary" onClick={() => setDlg('receipt')}><Icon name="plus" /> Registrar entrada</button>}
       </PageHead>
       {!d.active && d.archived_reason && <div className="alert" role="status" style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
         <div style={{ flex: 1 }}><strong>Fora do catálogo.</strong> Motivo: {d.archived_reason}. Não aparece na busca nem na venda rápida; o histórico continua aqui.</div>
         {can('catalog.manage') && <button className="btn btn-sm" onClick={() => setDlg('restore')}>Restaurar ao catálogo</button>}
       </div>}
-      {!d.counts.known && <div className="alert alert-warn">{pending ? 'Produto importado. Confira a quantidade física antes de vender.' : 'Estoque ainda não conferido.'}</div>}
+      {(stocked || pending) && !d.counts.known && <div className="alert alert-warn">{pending ? 'Produto importado. Confira a quantidade física antes de vender.' : 'Estoque ainda não conferido.'}</div>}
       {d.counts.known && <div className="stats">
         {([['Físico em loja', d.counts.physical_on_hand], ['Disponível', d.counts.available], ['Reservado', d.counts.reserved], ['Vendido p/ entrega', d.counts.committed], ['Inspeção/manutenção', d.counts.inspection_maintenance]] as const).map(([k, v]) => (
           <div className="stat" key={k}><div className="k">{k}</div><div className="v">{d.counts.known ? v : '—'}</div></div>))}
       </div>}
-      {d.active && <OfferCard name={d.name} priceCents={d.sale_price_cents} available={d.counts.known ? d.counts.available : null} color={d.color} size={d.size} brand={d.brand} />}
+      {stocked && d.active && <OfferCard name={d.name} priceCents={d.sale_price_cents} available={d.counts.known ? d.counts.available : null} color={d.color} size={d.size} brand={d.brand} />}
       <div className="grid-2">
         <section className="card">
           <div className="card-head"><h2>Produto</h2></div>
@@ -357,7 +360,7 @@ export function ProductDetailPage() {
           </section>
         )}
       </div>
-      {d.movements && (
+      {stocked && d.movements && (
         <section className="card">
           <div className="card-head"><h2>Movimentos</h2><span className="subtle">Histórico imutável</span></div>
           {d.movements.length === 0 ? <p className="muted">Nenhum movimento.</p> : (
@@ -489,21 +492,23 @@ function RecountDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
 }
 
 function OpeningDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean) => void }) {
-  const [type, setType] = useState(p.type ?? '');
+  // Sugestão pelo nome importado; quem confere confirma o tipo antes de ativar.
+  const [type, setType] = useState<string>(p.type ?? (/^servi[cç]o/i.test(p.name) ? 'SERVICE' : ''));
+  const service = type === 'SERVICE';
   const [count, setCount] = useState('');
   const cmd = useCommand();
   return <StockDialog title="Conferir estoque" onClose={onClose} busy={cmd.busy} error={cmd.error} cta="Confirmar e ativar" onSubmit={async () => {
-    if (!type || count === '' || Number(count) < 0 || Number(count) > 200) return;
+    if (!type || (!service && (count === '' || Number(count) < 0 || Number(count) > 200))) return;
     const body = { expected_version: p.version, expected_inventory_version: p.inventory_version,
-      type, counted_quantity: Number(count), reason: 'Contagem física para abertura do produto importado' };
-    if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/opening`, body, { success: 'Produto ativado com o estoque contado.' })) onClose();
+      type, counted_quantity: service ? 0 : Number(count), reason: service ? 'Item importado ativado como serviço' : 'Contagem física para abertura do produto importado' };
+    if (await cmd.run('POST', `/api/v1/catalog/products/${p.id}/opening`, body, { success: service ? 'Serviço liberado para venda.' : 'Produto ativado com o estoque contado.' })) onClose();
   }}>
     <Field label="Tipo de produto">{(props) => <Select {...props} className="input" value={type} onChange={(e) => setType(e.target.value)} required>
-      <option value="">Selecione</option><option value="BIKE">Bike</option><option value="ACCESSORY">Acessório</option>
+      <option value="">Selecione</option><option value="BIKE">Bike</option><option value="ACCESSORY">Acessório</option><option value="SERVICE">Serviço (sem estoque)</option>
     </Select>}</Field>
-    <Field label="Quantidade contada na loja" help="Informe de 0 a 200. Cada bike recebe um código individual.">{(props) => (
+    {!service && <Field label="Quantidade contada na loja" help="Informe de 0 a 200. Cada bike recebe um código individual.">{(props) => (
       <input {...props} className="input" type="number" min={0} max={200} step={1} value={count} onChange={(e) => setCount(e.target.value)} required />
-    )}</Field>
+    )}</Field>}
   </StockDialog>;
 }
 

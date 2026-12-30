@@ -236,3 +236,32 @@ test('nota rejeitada mantém modelo e exige nova aprovação para reenviar', asy
   await expect(page.getByLabel('Modelo fiscal')).toBeDisabled();
   await expect(page.getByRole('button',{name:/Enviar para homologação|Reenviar correção|Registrar nota autorizada/})).toHaveCount(0);
 });
+
+test('cadastra um serviço sem estoque e vende na venda rápida', async ({ page }) => {
+  const name = `Revisão ${uniq()}`;
+  await login(page, 'dono@ninebike.local');
+  await page.goto('/app/estoque');
+  await page.getByRole('button', { name: 'Novo produto' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Novo produto' });
+  await dialog.getByLabel('Nome do modelo').fill(name);
+  await dialog.getByLabel('Tipo').click();
+  await page.getByRole('option', { name: 'Serviço (sem estoque)' }).click();
+  await expect(dialog.getByLabel('Quantidade inicial')).toHaveCount(0);
+  await dialog.getByLabel('Preço de venda').fill('150,00');
+  await dialog.getByRole('button', { name: 'Cadastrar produto' }).click();
+  await expect(page.getByRole('heading', { name, level: 1 })).toBeVisible();
+  await expect(page.getByText('Estoque ainda não conferido.')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Registrar entrada' })).toHaveCount(0);
+  await page.goto('/app/venda-rapida');
+  await page.getByRole('button', { name: '+ Cliente novo' }).click();
+  await page.getByLabel('Nome', { exact: true }).fill(`Cliente ${uniq()}`);
+  await page.getByLabel('Celular', { exact: true }).fill(mobile());
+  await page.getByRole('button', { name: 'Cadastrar', exact: true }).click();
+  await page.getByLabel('Buscar produto').fill(name);
+  await expect(page.getByText('R$ 150,00 · Serviço')).toBeVisible();
+  await page.getByRole('button', { name: `Adicionar ${name}` }).click();
+  await page.getByLabel(`Quantidade de ${name}`).fill('2');
+  await page.getByRole('button', { name: /Confirmar venda de R\$\s300,00/ }).click();
+  await expect(page.getByRole('heading', { name: /Pedido #\d+/ })).toBeVisible();
+  await expect(page.getByRole('row').filter({ hasText: name })).toContainText('300,00');
+});

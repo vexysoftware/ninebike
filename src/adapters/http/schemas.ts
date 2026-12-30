@@ -222,7 +222,7 @@ const productFields = {
   technical_details: opt(technicalDetails),
 };
 const productCreate = object({
-  name: req(name), initial_quantity: req(int({ min: 0, max: 200 })), type: opt(enumOf('BIKE', 'ACCESSORY')),
+  name: req(name), initial_quantity: req(int({ min: 0, max: 200 })), type: opt(enumOf('BIKE', 'ACCESSORY', 'SERVICE')),
   acquisition_cost_cents: opt(nullable(moneyCents)), initial_units: opt(serialList), ...productFields,
 });
 export function parseProductCreate(body: unknown): Rec {
@@ -230,8 +230,9 @@ export function parseProductCreate(body: unknown): Rec {
   const type = (p.type as string) ?? 'BIKE';
   const qty = p.initial_quantity as number;
   if (p.initial_units && type !== 'BIKE') throw fieldError('initial_units', 'only_for_bikes');
+  if (type === 'SERVICE' && qty) throw fieldError('initial_quantity', 'service_without_stock');
   const { type: _t, initial_units, ...rest } = p;
-  return { ...rest, tracking: type === 'BIKE' ? 'UNIT' : 'QUANTITY',
+  return { ...rest, tracking: type === 'BIKE' ? 'UNIT' : type === 'SERVICE' ? 'SERVICE' : 'QUANTITY',
     initial_units: normalizeUnits(initial_units as never, qty, 'initial_units') };
 }
 const productPatch = object({
@@ -248,7 +249,7 @@ export function parseProductPatch(body: unknown): Rec {
 export const productRestore = object({ expected_version: req(positiveInt), reason: opt(optionalText(300)) });
 export const productArchive = object({ expected_version: req(positiveInt), reason: req(string({ min: 1, max: 300 })) });
 export const importedProductOpen = object({ expected_version: req(positiveInt), expected_inventory_version: req(positiveInt),
-  type: req(enumOf('BIKE', 'ACCESSORY')), counted_quantity: req(int({ min: 0, max: 200 })), reason: req(string({ min: 1, max: 300 })) });
+  type: req(enumOf('BIKE', 'ACCESSORY', 'SERVICE')), counted_quantity: req(int({ min: 0, max: 200 })), reason: req(string({ min: 1, max: 300 })) });
 
 const reason = string({ min: 1, max: 300 });
 const stockReceipt = object({

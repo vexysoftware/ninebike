@@ -2,6 +2,14 @@
 
 ## Retomada
 
+### Conferência de 30/12/2026 (produção)
+
+- **Lote por ID:** contatos, CPFs, celulares, ordens de serviço, pedidos históricos, preço e contas a pagar foram atualizados a partir de exportações do dia. A prévia com reversão e a gravação usaram o mesmo SQL. A leitura posterior conferiu cada ID e não encontrou mudança em estoque, caixa, vendas ou recebíveis. Os números ficam no registro da migração, fora do Git.
+- **Contas a receber:** os títulos do Olist nunca foram baixados e correspondem quase todos a vendas em dinheiro, Pix e cartão. Não importe esses títulos como dívida.
+- **Estoque:** a maior parte dos saldos negativos equivale ao total vendido com sinal trocado, por falta de lançamento das entradas. Não use esses saldos. A Venda rápida leva à conferência do produto ainda não contado.
+- **Serviços:** o Olist exporta serviços como produto. O tipo **Serviço** (`20261231000100_services.sql`) vende sem saldo e sem movimento de estoque. Estado: **teste** (local), publicação pendente. Evidência: `tests/db/services.test.ts` e `tests/e2e/sales.spec.ts`. Depois de publicar, cada item importado é ativado em **Conferir estoque → Serviço (sem estoque)**. A nota fiscal de serviços não faz parte desta entrega.
+- **Corte:** o histórico precisa de uma carga final quando as vendas no Olist pararem.
+
 Em 30/12/2026, a edição do preço unitário na venda rápida passou em teste local com PostgreSQL 16 e no Chromium com dados simulados. O pedido preservou o preço negociado e o catálogo manteve o valor original. A redução respeita a alçada de desconto. Publicação pendente.
 
 A referência de produção é [app.ninebike.com.br](https://app.ninebike.com.br/health). A base 5e29ca6 já contém retirada e restauração de produtos e exclusão de ordens elegíveis. Leia o [repasse](repasse-ninebike.md) e a [operação fiscal](../fiscal/operacao.md) antes de continuar.

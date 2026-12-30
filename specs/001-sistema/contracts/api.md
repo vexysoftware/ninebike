@@ -196,7 +196,7 @@ QuoteCreate = {contact_id: UUID, opportunity_id?: UUID|null,
                         discount_cents?: MoneyCents}], freight_cents?: MoneyCents}
 QuoteRevision = QuoteCreate & {expected_version: PositiveInt}
 ProductCreate = {
-  name: string, initial_quantity: NonNegativeInt, type?: BIKE|ACCESSORY,
+  name: string, initial_quantity: NonNegativeInt, type?: BIKE|ACCESSORY|SERVICE,
   sku?: string|null, sale_price_cents?: MoneyCents|null,
   acquisition_cost_cents?: MoneyCents|null, initial_units?: [{serial_number?: string|null}],
   brand?: string|null, category?: string|null, size?: string|null, color?: string|null,
@@ -212,7 +212,7 @@ ProductPatch = {expected_version: PositiveInt, name?: string, photo_attachment_i
                 supplier_contact_id?: UUID|null, minimum_stock?: NonNegativeInt|null, location?: string|null}
 ArchiveProduct = {expected_version: PositiveInt, reason: string}
 ImportedProductOpen = {expected_version: PositiveInt, expected_inventory_version: PositiveInt,
-                       type: BIKE|ACCESSORY, counted_quantity: 0..200, reason: string}
+                       type: BIKE|ACCESSORY|SERVICE, counted_quantity: 0..200, reason: string}
 StockReceipt = {product_id: UUID, expected_inventory_version: PositiveInt,
                 quantity: PositiveInt, reason: string, units?: [{serial_number?: string|null}],
                 unit_acquisition_cost_cents?: MoneyCents|null, supplier_contact_id?: UUID|null,
@@ -230,7 +230,7 @@ Nome não pode ser vazio após trim; preservar acentos e nome completo. Para Con
 
 SupplierCreate exige somente nome/tipo PF/PJ; celular/documento/endereço são opcionais até uso específico. Validar documento informado e consistência PF/PJ; Address é objeto fechado de campos postais opcionais normalizados, sem exigir endereço para prospectar. POST /suppliers cria contact com SUPPLIER; GET /suppliers é projeção/filtro dos mesmos contatos. Para pessoa já existente, AddContactRole usa o ID existente e revalida campos do novo papel no commit. Dados de fornecedor/custos não aparecem na resposta comercial sem grant; editar campos exclusivos de fornecedor exige suppliers.write mesmo com crm.write. Nenhuma dessas rotas aceita beneficiário/chave Pix/conta de saque.
 
-Mapeamentos internos: `mobile_phone` normalizado persiste em `contacts.mobile_e164`; `notes` em `contacts.note`; `type=BIKE/ACCESSORY` deriva `products.tracking=UNIT/QUANTITY`. Esses nomes da persistência não alteram o contrato HTTP. Mover para etapa `LOST` exige motivo de perda conforme a regra comercial; reabrir/mover nunca altera finanças.
+Mapeamentos internos: `mobile_phone` normalizado persiste em `contacts.mobile_e164`; `notes` em `contacts.note`; `type=BIKE/ACCESSORY/SERVICE` deriva `products.tracking=UNIT/QUANTITY/SERVICE`. SERVICE exige quantidade zero, vende sem saldo e recusa entrada, ajuste e recontagem (`service_without_stock`). Esses nomes da persistência não alteram o contrato HTTP. Mover para etapa `LOST` exige motivo de perda conforme a regra comercial; reabrir/mover nunca altera finanças.
 
 Modelo é `BIKE` por padrão; SKU e IDs internos são gerados se ausentes. `initial_quantity` cria entrada auditada com produto, unidades/saldo e autor em uma transação; quantidade positiva exige também `inventory.manage`, impedindo contornar permissão de estoque pelo catálogo. Quantidade zero não cria estoque fictício. Bikes recebem uma unidade UUID/código interno por peça sem exigir série/chassi inicial. Lista de séries é opcional; se fornecida, deve corresponder à quantidade de unidades e validar duplicatas preenchidas. Acessórios usam quantidade. Preço ausente impede proposta vendável; custo ausente retorna `null` e margem indisponível, sem convertê-lo em zero. Ler/editar custo exige grant específico, sem conceder saldo ou saques. Pedidos existentes preservam snapshots de preço/custo.
 

@@ -17,7 +17,8 @@ type Product = { id: string; name: string; sku: string; type: string; sale_price
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; price: string; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
-const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && (product.counts.available ?? 0) > 0);
+const sellable = (product: Product) => product.type === 'SERVICE' ? 50 : product.counts.available ?? 0;
+const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && sellable(product) > 0);
 
 export function QuickSalePage() {
   const nav = useNavigate();
@@ -46,7 +47,7 @@ export function QuickSalePage() {
     scan.current = null;
     setLines((current) => current.some((line) => line.product.id === product.id)
       ? current.map((line) => line.product.id === product.id
-        ? { ...line, quantity: Math.min(line.quantity + 1, 50, product.counts.available ?? 1) } : line)
+        ? { ...line, quantity: Math.min(line.quantity + 1, 50, sellable(product)) } : line)
       : [...current, { product, price: centsToInput(product.sale_price_cents), quantity: 1, discount: '' }]);
     setPq('');
     productInput.current?.focus();
@@ -64,7 +65,7 @@ export function QuickSalePage() {
   const paid = sum(paymentLines.map((p) => toCents(p.amount)));
   const missing = total - paid;
   const invalidCart = parseMoneyInput(freight) === undefined || lines.some((l) =>
-    toCents(l.price) === '0' || toCents(l.price).length > 15 || !Number.isSafeInteger(l.quantity) || l.quantity < 1 || l.quantity > Math.min(50, l.product.counts.available ?? 0)
+    toCents(l.price) === '0' || toCents(l.price).length > 15 || !Number.isSafeInteger(l.quantity) || l.quantity < 1 || l.quantity > Math.min(50, sellable(l.product))
     || parseMoneyInput(l.discount) === undefined || BigInt(toCents(l.discount)) > BigInt(toCents(l.price)) * BigInt(l.quantity));
   const invalidPayment = paymentLines.some((p) => BigInt(toCents(p.amount)) <= 0n
     || (p.method === 'CREDIT' && (!Number.isInteger(p.installments) || p.installments < 1 || p.installments > 24)));
@@ -126,7 +127,7 @@ export function QuickSalePage() {
             {[...productResults.active, ...productResults.pending].map((p) => {
               const pending = productResults.pending.includes(p);
               const details = !p.sale_price_cents || p.sale_price_cents === '0' ? 'Sem preço de venda' : formatCents(p.sale_price_cents);
-              const available = p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
+              const available = p.type === 'SERVICE' ? 'Serviço' : p.counts.available == null ? 'Estoque a conferir' : p.counts.available === 0 ? 'Sem estoque' : `${p.counts.available} disponíveis`;
               return <li key={p.id} className="pdv-result">
                 <Photo id={p.primary_photo_id ?? null} size={44} />
                 <div className="pdv-result-name"><strong>{p.name}</strong><span className="subtle">{details} · {available}</span></div>
@@ -146,7 +147,7 @@ export function QuickSalePage() {
                 <td><input aria-label={`Preço unitário de ${l.product.name}`} className="input" style={{ width: 126 }} inputMode="decimal"
                   value={l.price} onFocus={(e) => e.currentTarget.select()} aria-invalid={toCents(l.price) === '0' || toCents(l.price).length > 15}
                   onChange={(e) => { const n = [...lines]; n[i] = { ...l, price: e.target.value }; setLines(n); }} /></td>
-                <td><input aria-label={`Quantidade de ${l.product.name}`} className="input" style={{ width: 70 }} type="number" min={1} max={Math.min(50, l.product.counts.available ?? 0)} value={l.quantity}
+                <td><input aria-label={`Quantidade de ${l.product.name}`} className="input" style={{ width: 70 }} type="number" min={1} max={Math.min(50, sellable(l.product))} value={l.quantity}
                   onChange={(e) => { const n = [...lines]; n[i] = { ...l, quantity: Math.max(1, Math.min(51, Math.trunc(Number(e.target.value)) || 1)) }; setLines(n); }} /></td>
                 <td><input aria-label={`Desconto de ${l.product.name}`} className="input" style={{ width: 120 }} inputMode="decimal" value={l.discount} onChange={(e) => { const n = [...lines]; n[i] = { ...l, discount: e.target.value }; setLines(n); }} /></td>
                 <td><button className="btn btn-ghost btn-sm" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remover</button></td></tr>))}</tbody>

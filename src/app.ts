@@ -413,7 +413,8 @@ route('PATCH', '/api/v1/crm/settings', async (c) => command(c, 'crm.settings', '
 route('GET', '/api/v1/catalog/products', async (c) => {
   const type = c.url.searchParams.get('type');
   const status = c.url.searchParams.get('catalog_status');
-  const filters = { q: c.url.searchParams.get('q') || null, type: type === 'BIKE' || type === 'ACCESSORY' ? type : null,
+  const filters = { q: c.url.searchParams.get('q') || null,
+    type: type === 'BIKE' || type === 'ACCESSORY' || type === 'SERVICE' ? type : null,
     include_archived: c.url.searchParams.get('include_archived') === 'true',
     ...(status && ['ALL', 'ACTIVE', 'PENDING', 'ARCHIVED'].includes(status) ? { catalog_status: status } : {}) };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
