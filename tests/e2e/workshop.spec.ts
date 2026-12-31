@@ -11,7 +11,7 @@ test('recepção da oficina registra orçamento e conclui uma ordem', async ({ p
   await contact.getByLabel('Celular').fill(mobile());
   await contact.getByRole('button', { name: 'Salvar contato' }).click();
   await expect(page.getByRole('heading', { name: customer })).toBeVisible();
-  await page.getByRole('link', { name: 'Ordens de serviço', exact: true }).last().click();
+  await page.locator('main').getByRole('link', { name: 'Ordens de serviço', exact: true }).click();
   await page.getByRole('button', { name: 'Nova ordem' }).click();
   const order = page.getByRole('dialog', { name: 'Nova ordem de serviço' });
   await expect(order.getByText(customer, { exact: true })).toBeVisible();

@@ -292,8 +292,16 @@ export function FiscalSettingsCard() {
   const cfg = useLoad(() => api.get<{ provider?:string; mode: string; issuer: Record<string, string>; version: number }>('/api/v1/admin/fiscal-configurations'), []);
   const [f, setF] = useState({ legal_name: '', cnpj: '', state_registration: '', state: '', tax_regime: '' });
   const cmd = useCommand();
+  const [confirming, setConfirming] = useState(false);
   useEffect(() => { if (cfg.data?.issuer?.cnpj) setF({ ...f, ...cfg.data.issuer }); }, [cfg.data?.version]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!cfg.data) return null;
+  const save = async () => {
+    const issuer: Record<string, string> = { legal_name: f.legal_name, cnpj: f.cnpj, state: f.state, tax_regime: f.tax_regime };
+    if (f.state_registration?.trim()) issuer.state_registration = f.state_registration.trim();
+    // Trocar o emitente pede a senha de novo; confirmada, o salvamento segue sozinho.
+    if (await cmd.run('PATCH', '/api/v1/admin/fiscal-configurations', { expected_version: cfg.data!.version, issuer }, { success: 'Emitente salvo.', quiet: true,
+      onError: (e) => setConfirming(e instanceof HttpError && e.code === 'MFA_RECENCY_REQUIRED') })) cfg.reload();
+  };
   return (
     <section className="card">
       <div className="card-head"><h2>Fiscal · emitente</h2><Status tone={cfg.data.provider==='live'?'ok':'warn'}>{cfg.data.provider==='live'?'Corvo · produção':cfg.data.provider==='test'?'Corvo · homologação':'Envio desativado'}</Status></div>
@@ -305,13 +313,10 @@ export function FiscalSettingsCard() {
         <Field label="Regime">{(p) => <Select {...p} className="input" value={f.tax_regime} onChange={(e) => setF({ ...f, tax_regime: e.target.value })}>
           <option value="" disabled>Selecione o regime</option><option value="SIMPLES_NACIONAL">Simples Nacional</option><option value="LUCRO_PRESUMIDO">Lucro Presumido</option><option value="LUCRO_REAL">Lucro Real</option></Select>}</Field>
       </div>
-      {f.state.trim().length===2 && f.state.toUpperCase()!=='SP' && <p className="muted">A NFC-e pelo Corvo está disponível somente em São Paulo. Continue usando o emissor atual para esse modelo.</p>}
-      {cmd.error != null && <div className="alert alert-danger" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
-      <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy || !f.tax_regime} onClick={async () => {
-        const issuer: Record<string, string> = { legal_name: f.legal_name, cnpj: f.cnpj, state: f.state, tax_regime: f.tax_regime };
-        if (f.state_registration?.trim()) issuer.state_registration = f.state_registration.trim();
-        if (await cmd.run('PATCH', '/api/v1/admin/fiscal-configurations', { expected_version: cfg.data!.version, issuer }, { success: 'Emitente salvo.' })) cfg.reload();
-      }}>Salvar emitente</button></div>
+      {f.state.trim().length===2 && f.state.toUpperCase()!=='SP' && <p className="muted" style={{ marginTop: 12 }}>A NFC-e pelo Corvo está disponível somente em São Paulo. Continue usando o emissor atual para esse modelo.</p>}
+      {cmd.error != null && !confirming && <div className="alert alert-danger" role="alert" style={{ marginTop: 12 }}>{describeError(cmd.error)}</div>}
+      <div className="form-actions" style={{ marginTop: 12 }}><button className="btn btn-primary" disabled={cmd.busy || !f.tax_regime} onClick={() => void save()}>Salvar emitente</button></div>
+      <PasswordPrompt open={confirming} onCancel={() => { setConfirming(false); cmd.setError(null); }} onDone={() => { setConfirming(false); void save(); }} />
     </section>
   );
 }
