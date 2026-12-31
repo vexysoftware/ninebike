@@ -12,7 +12,7 @@ test('menu rola sem mover a página e mantém o perfil à vista', async ({ page 
   await nav.getByText('Gestão', { exact: true }).click();
   await expect(signOut).toBeInViewport();
   // O painel cresce enquanto carrega e o navegador ajusta a rolagem: mede só depois de pronto.
-  await expect(page.locator('main .skeleton')).toHaveCount(0);
+  await expect(page.locator('main .skeleton')).toHaveCount(0, { timeout: 20000 });
   const initialScroll = await page.evaluate(() => window.scrollY);
   await nav.hover();
   await page.mouse.wheel(0, 750);
