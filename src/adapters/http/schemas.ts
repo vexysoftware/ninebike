@@ -404,17 +404,11 @@ export const webhookActive = object({ active: req(boolean) });
 export const agentLead = object({ event_id: req(uuid), name: req(name), mobile_phone: req(string({ min: 8, max: 30 })),
   note: opt(optionalText(2000)), interest_product_id: opt(nullable(uuid)) });
 export const whatsappLeadSignal = object({
-  event_id: req(uuid), mobile_phone: req(string({ min: 8, max: 40 })),
+  event_id: req(uuid), mobile_phone: opt(string({ min: 8, max: 40 })), email: opt(string({ min: 5, max: 254 })),
   kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT')), occurred_at: req(instant),
   note: req(string({ min: 1, max: 2400 })), name: opt(optionalText(200)),
   product_interest: opt(optionalText(200)), budget_cents: opt(moneyCents),
   expected_purchase_date: opt(date), scheduled_at: opt(instant),
-});
-export const whatsappSignalUpdate = object({
-  expected_version: req(positiveInt), kind: req(enumOf('PURCHASE_INTENT', 'VISIT_INTENT', 'WORKSHOP')),
-  reason: req(string({ min: 1, max: 300 })),
-  name: req(optionalText(200)), product_interest: req(optionalText(200)), budget_cents: req(nullable(moneyCents)),
-  expected_purchase_date: req(nullable(date)), scheduled_at: req(nullable(instant)),
 });
 const associateFields = { department: opt(optionalText(120)), email: opt(optionalText(320)),
   phone: opt(optionalText(80)), extension: opt(optionalText(40)) };

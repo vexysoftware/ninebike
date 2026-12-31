@@ -1,3 +1,5 @@
+import { splash } from './water';
+
 export type ThemePref = 'light' | 'dark';
 const KEY = 'nb-theme';
 let memory: ThemePref = 'dark';
@@ -27,5 +29,5 @@ export function applyTheme(pref: ThemePref) {
     apply();
     return;
   }
-  document.startViewTransition(apply);
+  splash(apply);
 }

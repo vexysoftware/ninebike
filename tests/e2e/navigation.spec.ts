@@ -50,7 +50,7 @@ test('a largura do menu ajusta por arraste e teclado, recolhe em ícones e persi
   const sidebar = page.locator('.sidebar');
   const width = async () => Math.round((await sidebar.boundingBox())!.width);
   const handle = page.getByRole('separator', { name: 'Largura do menu' });
-  expect(await width()).toBe(248);
+  expect(await width()).toBe(200);
   const box = (await handle.boundingBox())!;
   await page.mouse.move(box.x + 5, box.y + 300);
   await page.mouse.down();
@@ -69,7 +69,7 @@ test('a largura do menu ajusta por arraste e teclado, recolhe em ícones e persi
   await page.getByRole('button', { name: 'Expandir menu' }).click();
   await expect.poll(width).toBe(336);
   await handle.dblclick();
-  await expect.poll(width).toBe(248);
+  await expect.poll(width).toBe(200);
 });
 
 test('a busca rápida abre pelo teclado e leva à tela escolhida', async ({ page }) => {

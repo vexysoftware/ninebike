@@ -451,7 +451,7 @@ export function ErrorBox({ error, onRetry }: { error: string; onRetry?: () => vo
 // ---------------------------------------------------------------- formatação sem ponto flutuante
 const intFmt = new Intl.NumberFormat('pt-BR');
 export function displaySku(value: string | null | undefined): string {
-  return value && !/^OLIST-/i.test(value) ? value : '';
+  return value && !/^(OLIST|IMP)-/i.test(value) ? value : '';
 }
 
 export function formatCents(c: string | null | undefined): string {

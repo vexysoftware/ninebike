@@ -166,7 +166,7 @@ export function WorkshopOrderPage() {
 }
 
 const DELETE_BLOCK: Record<string, string> = {
-  imported_history: 'Esta ordem veio do Olist e faz parte do histórico da loja. Ela não pode ser apagada.',
+  imported_history: 'Esta ordem foi importada e faz parte do histórico da loja. Ela não pode ser apagada.',
   completed: 'Ordens finalizadas ficam guardadas porque o serviço já foi feito. Ela não pode ser apagada.',
   in_progress: 'O serviço já começou. Para encerrar sem concluir, use Cancelar ordem e informe o motivo.',
   not_creator: 'Só quem criou a ordem, a gerência ou o proprietário podem apagá-la. Se ela não deve seguir, use Cancelar ordem.',

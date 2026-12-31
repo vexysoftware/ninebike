@@ -63,19 +63,6 @@ describe('visitas confirmadas pela Karen', () => {
     expect((await visitsOf(id)).visits).toHaveLength(1);
   });
 
-  it('proprietário remarca o sinal: compromisso acompanha; troca para compra cancela', async () => {
-    const m = randomMobile(); const id = await customer(m);
-    await send(signal(m, { scheduled_at: inHours(40) }));
-    const [s] = await admin`select id, version from integrations.whatsapp_lead_signals where mobile_e164 = ${e164(m)}`;
-    const newAt = inHours(44);
-    await admin`update integrations.whatsapp_lead_signals set scheduled_at = ${newAt} where id = ${s.id}`;
-    let w = await visitsOf(id);
-    expect(Date.parse(w.visits[0].scheduled_at)).toBe(Date.parse(newAt));
-    await admin`update integrations.whatsapp_lead_signals set kind = 'PURCHASE_INTENT', scheduled_at = null where id = ${s.id}`;
-    w = await visitsOf(id);
-    expect(w.visits[0].state).toBe('CANCELLED');
-  });
-
   it('vendedor abre o contato da loja, com histórico da Karen restrito', async () => {
     const m = randomMobile(); const id = await customer(m, owner);
     const other = await makeUser('SELLER');

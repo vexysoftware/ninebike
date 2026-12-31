@@ -83,9 +83,10 @@ svg { flex: none; }
 /* ---------------------------------------------------------------- shell */
 .shell { display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; min-height: 100dvh; }
 @media (prefers-reduced-motion: no-preference) {
-  ::view-transition-old(root) { animation: none; }
-  ::view-transition-new(root) { animation: reveal-theme var(--motion-slow) both; }
-  @keyframes reveal-theme { from { clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+  /* Tema: a abertura em círculo e a onda ficam em water.ts. */
+  ::view-transition { pointer-events: none; }
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  :root[data-water]::view-transition-group(root) { filter: url(#nb-water); }
 }
 /* Rolagem independente: o menu tem altura da janela e rola sozinho; o conteúdo rola no documento. */
 .sidebar { display: flex; flex-direction: column; position: sticky; top: 0; height: 100vh; height: 100dvh; min-width: 0; }
@@ -553,7 +554,7 @@ details.product-details > summary { min-height: 44px; }
 .board-summary strong { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
 .board { display: flex; gap: var(--space-3); overflow-x: auto; padding-bottom: var(--space-3); margin: 0 calc(var(--page-x) * -1); padding-inline: var(--page-x);
   overscroll-behavior-x: contain; scroll-snap-type: x proximity; scroll-padding-inline: var(--page-x); scrollbar-width: thin; scrollbar-color: var(--line-strong) transparent; align-items: flex-start; }
-.column { --stage: var(--tone-6); flex: 0 0 292px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); border-radius: var(--radius-lg);
+.column { --stage: var(--tone-6); flex: 1 0 252px; max-width: 420px; background: color-mix(in srgb, var(--surface) 70%, transparent); border: 1px solid var(--line); border-radius: var(--radius-lg);
   display: flex; flex-direction: column; max-height: max(320px, calc(100dvh - 250px)); scroll-snap-align: start; }
 .column[data-tone="0"] { --stage: var(--tone-6); } .column[data-tone="1"] { --stage: var(--tone-1); } .column[data-tone="2"] { --stage: var(--tone-2); }
 .column[data-tone="3"] { --stage: var(--tone-3); } .column[data-tone="4"] { --stage: var(--tone-4); } .column[data-tone="5"] { --stage: var(--tone-1); }
@@ -599,7 +600,7 @@ details.product-details > summary { min-height: 44px; }
 @media (pointer: coarse) { .opp-card .handle { opacity: 1; width: 36px; height: 36px; } .opp-card .menu { width: 36px; height: 36px; } }
 @media (max-width: 900px) {
   .board { scroll-snap-type: x mandatory; }
-  .column { flex-basis: min(300px, 84vw); }
+  .column { flex: 0 0 min(300px, 84vw); }
   .board-toolbar form { justify-content: stretch; }
   .board-toolbar form .search, .board-toolbar form .select { flex: 1 1 100%; width: 100%; }
 }

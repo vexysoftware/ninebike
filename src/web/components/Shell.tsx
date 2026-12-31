@@ -54,7 +54,7 @@ function NavPill({ path, rail }: { path: string; rail: boolean }) {
   return <span ref={ref} className="nav-pill" aria-hidden="true" />;
 }
 
-const RAIL = 72, MIN = 208, MAX = 380, DEFAULT = 248, SIDEBAR_KEY = 'nb-sidebar';
+const RAIL = 72, MIN = 184, MAX = 380, DEFAULT = 200, SIDEBAR_KEY = 'nb-menu';
 const clampSidebar = (px: number) => (px < (RAIL + MIN) / 2 ? RAIL : Math.round(Math.min(MAX, Math.max(MIN, px))));
 function useSidebarWidth() {
   const [width, setWidth] = useState(() => {
@@ -67,7 +67,7 @@ function useSidebarWidth() {
 const TITLES: Array<[RegExp, string, string?]> = [
   [/^\/app\/perfil/, 'Meu perfil'], [/^\/app\/pipeline/, 'Negociações'], [/^\/app\/contatos\/./, 'Ficha de contato', '/app/contatos'], [/^\/app\/contatos/, 'Contatos'],
   [/^\/app\/estoque\/./, 'Produto', '/app/estoque'], [/^\/app\/estoque/, 'Catálogo e estoque'],
-  [/^\/app\/vendas\/historico$/, 'Vendas do Olist', '/app/vendas'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
+  [/^\/app\/vendas\/historico$/, 'Histórico de vendas', '/app/vendas'], [/^\/app\/vendas\/./, 'Pedido', '/app/vendas'],
   [/^\/app\/vendas/, 'Vendas'], [/^\/app\/venda-rapida/, 'Venda rápida'], [/^\/app\/caixa/, 'Caixa do dia'], [/^\/app\/propostas/, 'Proposta'],
   [/^\/app\/aniversariantes/, 'Aniversariantes'], [/^\/app\/importar/, 'Importar contatos'],
   [/^\/app\/oficina\/./, 'Ordem de serviço', '/app/oficina'], [/^\/app\/oficina/, 'Ordens de serviço'],

@@ -8,7 +8,6 @@ import { SortableContext, arrayMove, sortableKeyboardCoordinates, useSortable, v
 import { CSS } from '@dnd-kit/utilities';
 import { api, describeError, fieldOf } from '../api';
 import { PageHead, useCommand } from '../components/Shell';
-import { OlistRecords } from '../components/OlistRecords';
 import {
   Avatar, Dialog, Empty, ErrorBox, Field, Icon, Loading, Status, centsToInput, formatCents, formatDateOnly, formatInstant, formatPhone,
   parseMoneyInput, useLoad, waLink, Select, Thumb, KarenChip } from '../components/ui';
@@ -114,7 +113,7 @@ export function PipelinePage() {
 
   return (
     <>
-      <PageHead title="Negociações">
+      <PageHead title="Negociações" subtitle="A Karen abre e move os cartões conforme a conversa. Venda registrada leva o cartão para “Comprou”.">
         <button className="btn btn-primary" onClick={() => setNewLead(true)}><Icon name="plus" /> Novo lead</button>
       </PageHead>
       <div className="board-toolbar">
@@ -150,7 +149,6 @@ export function PipelinePage() {
       <MoveToDialog card={moveMenu} stages={stages} onClose={() => setMoveMenu(null)} onMove={(m) => { setMoveMenu(null); requestMove(m); }} />
       {newLead && <NewLeadFlow onClose={() => setNewLead(false)} onCreated={(id) => { setNewLead(false); board.reload(); setParams({ abrir: id }); }} />}
       {openId && <OpportunityDialog id={openId} onClose={() => { setParams({}); board.reload(); }} owners={users.data?.users ?? []} />}
-      <OlistRecords kind="CRM" />
     </>
   );
 }
@@ -261,7 +259,7 @@ function Column({ stage, tone, pending, loadingStage, onLoadStage, onOpen, onMen
       <SortableContext items={stage.cards.map((c) => c.id)} strategy={verticalListSortingStrategy}>
         <div ref={setNodeRef} className="column-body" role="group" aria-labelledby={`col-${stage.id}`} tabIndex={stage.cards.length ? 0 : undefined}>
           {stage.cards.map((c) => <OppCard key={c.id} card={c} pending={pending === c.id} onOpen={onOpen} onMenu={onMenu} />)}
-          {stage.cards.length === 0 && <p className="column-note column-empty">Arraste uma negociação para cá</p>}
+          {stage.cards.length === 0 && <p className="column-note column-empty">Nenhum cartão nesta etapa</p>}
           {stage.cards.length < stage.total && stage.next_cursor && <button className="btn btn-sm column-more" disabled={Boolean(loadingStage) || Boolean(pending)}
             onClick={() => onLoadStage(stage)}>{loadingStage === stage.id ? 'Carregando…' : `Carregar mais · ${stage.total - stage.cards.length} restantes`}</button>}
         </div>
@@ -273,7 +271,8 @@ function Column({ stage, tone, pending, loadingStage, onLoadStage, onOpen, onMen
 const shortWhen = new Intl.DateTimeFormat('pt-BR', { timeZone: 'America/Sao_Paulo', day: '2-digit', month: 'short' });
 
 function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boolean; onOpen: (id: string) => void; onMenu: (c: Card) => void }) {
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging, setActivatorNodeRef } = useSortable({ id: card.id, data: { card } });
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, setActivatorNodeRef } = useSortable({ id: card.id, data: { card }, disabled: { draggable: card.source === 'whatsapp_ai' } });
+  const auto = card.source === 'whatsapp_ai';
   const late = card.next_contact_at ? Date.parse(card.next_contact_at) < Date.now() : false;
   return (
     <article ref={setNodeRef} className="opp-card" data-dragging={isDragging} data-pending={pending} aria-busy={pending}
@@ -283,8 +282,8 @@ function OppCard({ card, pending, onOpen, onMenu }: { card: Card; pending: boole
           <span className="opp-client">{card.contact_name}{card.mobile_phone && <> · {formatPhone(card.mobile_phone)}</>}</span>
           <a className="title" href={`?abrir=${card.id}`} onClick={(e) => { e.preventDefault(); onOpen(card.id); }}>{card.title}</a>
         </div>
-        <button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
-        <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button>
+        {!auto && <><button ref={setActivatorNodeRef} className="handle" {...attributes} {...listeners} aria-label={`Arrastar ${card.title}`}><Icon name="grip" /></button>
+        <button className="btn btn-ghost btn-sm icon-btn menu" aria-label={`Mover ${card.title} para…`} onClick={() => onMenu(card)}><Icon name="more" /></button></>}
       </div>
       {(card.source === 'whatsapp_ai' || card.tags.length > 0) && <div className="opp-tags">{card.source === 'whatsapp_ai' && <KarenChip />}{card.tags.slice(0, 3).map((t) => <span key={t} className="chip">{t}</span>)}</div>}
       <div className="opp-foot">
@@ -313,7 +312,7 @@ function ListView({ stages, loadingStage, onLoadStage, onOpen, onMenu }: { stage
           <td><div className="cell-flex"><Avatar name={c.owner_name} size="sm" />{c.owner_name}</div></td>
           <td className="num">{c.expected_value_cents ? formatCents(c.expected_value_cents) : '—'}</td>
           <td className="subtle">{formatInstant(c.next_contact_at)}</td>
-          <td className="num"><button className="btn btn-sm" onClick={() => onMenu(c)}>Mover para…</button></td>
+          <td className="num">{c.source !== 'whatsapp_ai' && <button className="btn btn-sm" onClick={() => onMenu(c)}>Mover para…</button>}</td>
         </tr>))}</tbody>
     </table></div>
     {stages.some((stage) => stage.next_cursor && stage.cards.length < stage.total) && <div className="board-toolbar">
@@ -528,7 +527,7 @@ function OpportunityDialog({ id, onClose, owners }: { id: string; onClose: () =>
               <h3 style={{ marginBottom: 12 }}>Histórico</h3>
               <ul className="timeline">{d.history.map((h, i) => (
                 <li key={i}><span className="dot" /><div>{HISTORY[h.action]?.(h.details) ?? h.action}
-                  <div className="subtle">{h.actor_name ?? 'Sistema'} · {formatInstant(h.occurred_at)}</div></div></li>))}</ul>
+                  <div className="subtle">{h.actor_name ?? (h.details?.by === 'KAREN' ? 'Karen' : 'Sistema')} · {formatInstant(h.occurred_at)}</div></div></li>))}</ul>
               {d.expected_purchase_date && <p className="subtle" style={{ marginTop: 12 }}>Previsão: {formatDateOnly(d.expected_purchase_date)}</p>}
             </section>
           </div>

@@ -27,10 +27,8 @@ test('Vendas IA mostra a visita e preserva o resumo da Karen', async ({ page, re
   await row.getByRole('button', { name: 'Ver atendimento' }).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByText(note)).toBeVisible();
-  await dialog.getByRole('button', { name: 'Corrigir dados' }).click();
-  await expect(dialog.getByText(note)).toBeVisible();
-  await expect(dialog.getByRole('textbox', { name: 'Resumo' })).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: /excluir|apagar|remover/i })).toHaveCount(0);
+  await expect(dialog.getByRole('textbox')).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /corrigir|excluir|apagar|remover/i })).toHaveCount(0);
 });
 
 test('adiciona, edita e remove uma pessoa na ficha do contato', async ({ page }) => {
@@ -81,6 +79,10 @@ test('intenção da Karen vira cartão em Negociações e a venda aparece como d
   await card.getByRole('link', { name: product }).click();
   await expect(page.getByRole('dialog').getByText(note)).toBeVisible();
 
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('region', { name: 'Quer comprar' }).locator('.opp-card').filter({ hasText: name })).toBeVisible();
+  await expect(card.getByRole('button', { name: /Mover|Arrastar/ })).toHaveCount(0);
+
   await page.goto('/app/venda-rapida');
   await page.getByLabel('Buscar por nome ou celular').fill(name);
   await page.getByRole('button', { name: new RegExp(name) }).click();
@@ -89,6 +91,9 @@ test('intenção da Karen vira cartão em Negociações e a venda aparece como d
   await page.getByRole('button', { name: /Confirmar venda de/ }).click();
   await expect(page.getByRole('heading', { name: /Pedido #\d+/ })).toBeVisible();
   await expect(page.locator('.page-head').getByText('Karen', { exact: true })).toBeVisible();
+  await page.goto('/app/pipeline');
+  await page.getByLabel('Buscar negociação').fill(name);
+  await expect(page.getByRole('region', { name: 'Comprou' }).locator('.opp-card').filter({ hasText: name })).toBeVisible();
   await page.goto('/app/ia?aba=vendas');
   await expect(page.getByRole('row').filter({ hasText: name }).filter({ hasText: 'R$' })).toContainText('200,00');
 });

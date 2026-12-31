@@ -6,7 +6,7 @@ import { PageHead, useCommand } from '../components/Shell';
 import { Dialog, Empty, ErrorBox, Field, Icon, Loading, Segmented, Status, formatCents, formatDateOnly, parseMoneyInput, useLoad, Select } from '../components/ui';
 import { useSession } from '../session';
 import { Receivables } from './Receivables';
-import { OlistRecords } from '../components/OlistRecords';
+import { HistoryRecords } from '../components/HistoryRecords';
 
 type Payment = { id: string; amount_cents: string; paid_on: string; method: string; note: string | null; reversed_at: string | null; reversed_reason: string | null };
 type Expense = { id: string; description: string; category_name: string; supplier_name: string | null; amount_cents: string; paid_cents: string; open_cents: string;
@@ -29,14 +29,14 @@ const WARN: Record<string, string> = {
 export function FinancePage() {
   const [params, setParams] = useSearchParams();
   const section = params.get('secao');
-  const tab = section === 'receber' || section === 'resultado' || section === 'olist' ? section : 'pagar';
+  const tab = section === 'receber' || section === 'resultado' || section === 'historico' ? section : 'pagar';
   const orderId = params.get('pedido');
   return (
     <>
       <PageHead title="Financeiro" />
       <div className="filters"><Segmented label="Seção do financeiro" value={tab} onChange={(value) => setParams(value === 'pagar' ? {} : { secao: value })}
-        options={[['pagar', 'Contas a pagar'], ['receber', 'Contas a receber'], ['resultado', 'Resultado do mês'], ['olist', 'Olist']] as const} /></div>
-      {tab === 'pagar' ? <Payables /> : tab === 'receber' ? <Receivables key={orderId} orderId={orderId} /> : tab === 'olist' ? <><OlistRecords kind="RECEIVABLE" /><OlistRecords kind="CASH" /></> : <ResultView />}
+        options={[['pagar', 'Contas a pagar'], ['receber', 'Contas a receber'], ['resultado', 'Resultado do mês'], ['historico', 'Histórico']] as const} /></div>
+      {tab === 'pagar' ? <Payables /> : tab === 'receber' ? <Receivables key={orderId} orderId={orderId} /> : tab === 'historico' ? <><HistoryRecords kind="RECEIVABLE" /><HistoryRecords kind="CASH" /></> : <ResultView />}
     </>
   );
 }

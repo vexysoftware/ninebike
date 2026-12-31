@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
-import { OlistRecords } from '../components/OlistRecords';
+import { HistoryRecords } from '../components/HistoryRecords';
 import { PageHead } from '../components/Shell';
 import { Empty, ErrorBox, Field, Loading, Segmented, Status, formatCents, formatDateOnly, useLoad } from '../components/ui';
 
@@ -20,12 +20,12 @@ type HistoryOrder = {
 export function OrderHistoryPage() {
   const [tab, setTab] = useState<'orders' | 'QUOTE' | 'RETURN'>('orders');
   return <>
-    <PageHead title="Vendas do Olist" subtitle="Pedidos, propostas e devoluções trazidos do Olist.">
+    <PageHead title="Histórico de vendas" subtitle="Pedidos, propostas e devoluções de antes do Ninebike.">
       <Link className="btn" to="/app/vendas">Vendas atuais</Link>
     </PageHead>
-    <div className="filters"><Segmented label="Vendas do Olist" value={tab} onChange={setTab}
+    <div className="filters"><Segmented label="Histórico de vendas" value={tab} onChange={setTab}
       options={[['orders', 'Pedidos'], ['QUOTE', 'Propostas'], ['RETURN', 'Devoluções']] as const} /></div>
-    {tab === 'orders' ? <Orders /> : <OlistRecords key={tab} kind={tab} />}
+    {tab === 'orders' ? <Orders /> : <HistoryRecords key={tab} kind={tab} />}
   </>;
 }
 

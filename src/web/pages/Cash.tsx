@@ -17,7 +17,7 @@ type Product = { id: string; name: string; sku: string; type: string; sale_price
 type Contact = { id: string; name: string; mobile_phone: string | null };
 type Line = { product: Product; price: string; quantity: number; discount: string };
 type Pay = { method: string; amount: string; installments: number; received: boolean };
-// Saldo trazido do Olist não impede a venda, como lá.
+// Saldo inicial, que pode ser negativo, não impede a venda.
 const sellable = (product: Product) => product.type === 'SERVICE' || product.counts.allow_negative ? 50 : product.counts.available ?? 0;
 const canAddProduct = (product: Product) => Boolean(product.sale_price_cents && product.sale_price_cents !== '0' && sellable(product) > 0);
 
@@ -27,7 +27,7 @@ export function QuickSalePage() {
   const { can } = useSession();
   const [cq, setCq] = useState('');
   const [contact, setContact] = useState<Contact | null>(null);
-  const [newC, setNewC] = useState<{ name: string; phone: string } | null>(null);
+  const [newC, setNewC] = useState<{ name: string; phone: string; email: string } | null>(null);
   const [pq, setPq] = useState('');
   const productInput = useRef<HTMLInputElement>(null);
   const scan = useRef<string | null>(null);
@@ -73,7 +73,7 @@ export function QuickSalePage() {
 
   async function createContact() {
     if (!newC) return;
-    const r = await cmd.run<{ id: string }>('POST', '/api/v1/contacts', { name: newC.name, mobile_phone: newC.phone });
+    const r = await cmd.run<{ id: string }>('POST', '/api/v1/contacts', { name: newC.name, mobile_phone: newC.phone, ...(newC.email.trim() ? { email: newC.email.trim().toLowerCase() } : {}) });
     if (r) { setContact({ id: r.id, name: newC.name, mobile_phone: newC.phone }); setNewC(null); }
   }
   async function finish() {
@@ -100,6 +100,7 @@ export function QuickSalePage() {
             <div className="form-grid">
               <Field label="Nome">{(p) => <input {...p} className="input" value={newC.name} onChange={(e) => setNewC({ ...newC, name: e.target.value })} />}</Field>
               <Field label="Celular">{(p) => <input {...p} className="input" inputMode="tel" value={newC.phone} onChange={(e) => setNewC({ ...newC, phone: e.target.value })} placeholder="(11) 99999-9999" />}</Field>
+              <Field label="E-mail" optional>{(p) => <input {...p} className="input" type="email" value={newC.email} onChange={(e) => setNewC({ ...newC, email: e.target.value })} />}</Field>
               <div className="form-actions"><button className="btn" onClick={() => setNewC(null)}>Cancelar</button><button className="btn btn-primary" disabled={cmd.busy} onClick={() => void createContact()}>Cadastrar</button></div>
             </div>
           ) : (<>
@@ -107,7 +108,7 @@ export function QuickSalePage() {
             <ul className="lead-options">{!contacts.loading && cq.trim().length >= 2 && contacts.data?.map((c) => (
               <li key={c.id}><button className="btn" onClick={() => setContact(c)}><span>{c.name}</span><small>{formatPhone(c.mobile_phone)}</small></button></li>))}</ul>
             {contacts.error && <ErrorBox error={contacts.error} onRetry={contacts.reload} />}
-            <button className="btn btn-sm" onClick={() => setNewC({ name: cq, phone: '' })}>+ Cliente novo</button>
+            <button className="btn btn-sm" onClick={() => setNewC({ name: cq, phone: '', email: '' })}>+ Cliente novo</button>
           </>)}
         </section>
         <section className="card">

@@ -1,34 +1,33 @@
-// Registros do Olist, para consulta, dentro da área a que pertencem.
+// Registros de antes do Ninebike, para consulta, dentro da área a que pertencem.
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
 import { Empty, ErrorBox, Field, Loading, formatCents, formatDateOnly, useLoad } from './ui';
 
-export type OlistKind = 'RECEIVABLE' | 'CASH' | 'COMMISSION' | 'INVOICE' | 'PURCHASE_INVOICE' | 'RETURN' | 'QUOTE' | 'CRM';
+export type HistoryKind = 'RECEIVABLE' | 'CASH' | 'COMMISSION' | 'INVOICE' | 'PURCHASE_INVOICE' | 'RETURN' | 'QUOTE';
 type Row = { external_id: string; number: string | null; happened_on: string | null; due_on: string | null; party_name: string | null;
   description: string | null; status: string | null; amount_cents: string | null; contact_id: string | null };
 type Page = { data: Row[]; page: { next_cursor: string | null }; count: number; total_cents: string };
 
-const TEXT: Record<OlistKind, { title: string; person: string; due?: boolean; note: string }> = {
-  RECEIVABLE: { title: 'Contas a receber do Olist', person: 'Cliente', due: true,
-    note: 'Como estão no Olist, onde a loja não dava baixa nos títulos: “Em aberto” aqui não quer dizer que o cliente deve.' },
-  CASH: { title: 'Caixa do Olist', person: 'Cliente ou vendedor', note: 'Lançamentos do caixa do Olist. Não entram no caixa do dia.' },
-  COMMISSION: { title: 'Comissões do Olist', person: 'Vendedor', note: 'Saldo de cada vendedor no Olist.' },
-  INVOICE: { title: 'Notas de saída do Olist', person: 'Cliente', note: 'Notas registradas no Olist. Consulta apenas.' },
-  PURCHASE_INVOICE: { title: 'Notas de entrada do Olist', person: 'Fornecedor', note: 'Notas de compra registradas no Olist. Consulta apenas.' },
-  RETURN: { title: 'Devoluções do Olist', person: 'Cliente', note: 'Devoluções registradas no Olist. Consulta apenas.' },
-  QUOTE: { title: 'Propostas do Olist', person: 'Cliente', note: 'Propostas registradas no Olist. Para vender, crie uma proposta nova.' },
-  CRM: { title: 'Assuntos do CRM do Olist', person: 'Cliente', note: 'Assuntos registrados no Olist. Consulta apenas.' },
+const TEXT: Record<HistoryKind, { title: string; person: string; due?: boolean; note: string }> = {
+  RECEIVABLE: { title: 'Contas a receber anteriores', person: 'Cliente', due: true,
+    note: 'Títulos de antes do Ninebike. A loja não dava baixa neles: “Em aberto” aqui não quer dizer que o cliente deve.' },
+  CASH: { title: 'Caixa anterior', person: 'Cliente ou vendedor', note: 'Lançamentos de antes do Ninebike. Não entram no caixa do dia.' },
+  COMMISSION: { title: 'Comissões anteriores', person: 'Vendedor', note: 'Comissões de cada vendedor antes do Ninebike.' },
+  INVOICE: { title: 'Notas de saída anteriores', person: 'Cliente', note: 'Notas de antes do Ninebike. Consulta apenas.' },
+  PURCHASE_INVOICE: { title: 'Notas de entrada anteriores', person: 'Fornecedor', note: 'Notas de compra de antes do Ninebike. Consulta apenas.' },
+  RETURN: { title: 'Devoluções anteriores', person: 'Cliente', note: 'Devoluções de antes do Ninebike. Consulta apenas.' },
+  QUOTE: { title: 'Propostas anteriores', person: 'Cliente', note: 'Para vender, crie uma proposta nova.' },
 };
 
-export function OlistRecords({ kind }: { kind: OlistKind }) {
+export function HistoryRecords({ kind }: { kind: HistoryKind }) {
   const text = TEXT[kind];
   const [search, setSearch] = useState('');
   const [query, setQuery] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
   const cursor = cursors.at(-1);
   const params = new URLSearchParams({ kind, ...(query ? { q: query } : {}), ...(cursor ? { cursor } : {}) }).toString();
-  const list = useLoad(() => api.page<Row>(`/api/v1/olist-records?${params}`) as unknown as Promise<Page>, [params]);
+  const list = useLoad(() => api.page<Row>(`/api/v1/history-records?${params}`) as unknown as Promise<Page>, [params]);
   const rows = list.data?.data ?? [];
   const next = list.data?.page.next_cursor;
   if (!query && list.data?.count === 0) return null;

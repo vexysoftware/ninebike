@@ -254,7 +254,7 @@ export function SalesPage() {
   return (
     <>
       <PageHead title="Vendas">
-        <Link className="btn" to="/app/vendas/historico">Vendas do Olist</Link>
+        <Link className="btn" to="/app/vendas/historico">Histórico de vendas</Link>
         <Link className="btn btn-primary" to="/app/venda-rapida"><Icon name="bolt" /> Venda rápida</Link>
       </PageHead>
       <div className="filters">

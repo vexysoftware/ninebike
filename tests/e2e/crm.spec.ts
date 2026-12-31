@@ -24,27 +24,27 @@ test('lead sem CPF vira oportunidade e muda de etapa pelo menu acessível', asyn
   await expect(page.getByRole('dialog', { name }).getByText('Retornar ao cliente')).toBeVisible();
   await page.getByRole('dialog', { name }).getByRole('button', { name: 'Fechar' }).click();
 
-  const novo = page.getByRole('region', { name: 'Novo' });
+  const novo = page.getByRole('region', { name: 'Quer comprar' });
   await expect(novo.getByRole('link', { name })).toBeVisible();
   await novo.getByRole('button', { name: `Mover ${name} para…` }).click();
   const mv = page.getByRole('dialog', { name: `Mover “${name}”` });
   await mv.getByLabel('Etapa').click();
-  await page.getByRole('option', { name: 'Qualificação', exact: true }).click();
+  await page.getByRole('option', { name: 'Vai à loja', exact: true }).click();
   await mv.getByRole('button', { name: 'Mover' }).click();
-  await expect(page.getByRole('region', { name: 'Qualificação' }).getByRole('link', { name })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Vai à loja' }).getByRole('link', { name })).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('region', { name: 'Qualificação' }).getByRole('link', { name })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Vai à loja' }).getByRole('link', { name })).toBeVisible();
 
   // Perdido exige motivo
-  await page.getByRole('region', { name: 'Qualificação' }).getByRole('button', { name: `Mover ${name} para…` }).click();
+  await page.getByRole('region', { name: 'Vai à loja' }).getByRole('button', { name: `Mover ${name} para…` }).click();
   await page.getByRole('dialog', { name: `Mover “${name}”` }).getByLabel('Etapa').click();
-  await page.getByRole('option', { name: 'Perdido', exact: true }).click();
+  await page.getByRole('option', { name: 'Não comprou', exact: true }).click();
   await page.getByRole('dialog', { name: `Mover “${name}”` }).getByRole('button', { name: 'Mover' }).click();
   const loss = page.getByRole('dialog', { name: 'Motivo da perda' });
   await loss.getByLabel('Motivo').fill('Preço acima do orçamento');
   await loss.getByRole('button', { name: 'Registrar perda' }).click();
-  await expect(page.getByRole('region', { name: 'Perdido' }).getByRole('link', { name })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Não comprou' }).getByRole('link', { name })).toBeVisible();
 });
 
 test('cadastro: CPF inválido mostra erro no campo; observação opcional', async ({ page }) => {
@@ -126,7 +126,7 @@ test('arraste por teclado reordena dentro da etapa e persiste', async ({ page })
     await dlg.getByRole('button', { name: 'Salvar lead' }).click();
     await page.getByRole('dialog', { name: n }).getByRole('button', { name: 'Fechar' }).click();
   }
-  const col = page.getByRole('region', { name: 'Novo' });
+  const col = page.getByRole('region', { name: 'Quer comprar' });
   const titles = async () => (await col.locator('.opp-card .title').allInnerTexts()).filter((t) => t === a || t === b);
   expect(await titles()).toEqual([a, b]);
   await page.waitForLoadState('networkidle');
@@ -160,8 +160,8 @@ test('rolagem e carregamento de uma etapa cheia da pipeline', async ({ page }) =
     ({ id, name, kind: 'OPEN', position: 1, version: 1, cards_version: 1, total, cards, next_cursor });
 
   await page.route('**/api/v1/pipeline-stages?*', (route) => route.fulfill({ json: { data: [
-    makeStage('novo', 'Novo', Array.from({ length: 100 }, (_, i) => makeCard(i + 1)), 101, 'next-page'),
-    makeStage('contato', 'Contato', [], 0, null), makeStage('proposta', 'Proposta', [], 0, null),
+    makeStage('novo', 'Quer comprar', Array.from({ length: 100 }, (_, i) => makeCard(i + 1)), 101, 'next-page'),
+    makeStage('contato', 'Vai à loja', [], 0, null), makeStage('proposta', 'Proposta', [], 0, null),
   ] } }));
   await page.route('**/api/v1/pipeline-stages/novo/opportunities?*', (route) => {
     expect(new URL(route.request().url()).searchParams.get('cursor')).toBe('next-page');
@@ -171,8 +171,8 @@ test('rolagem e carregamento de uma etapa cheia da pipeline', async ({ page }) =
   for (const width of [1280, 390]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto('/app/pipeline');
-    const column = page.getByRole('region', { name: 'Novo' });
-    const list = column.getByRole('group', { name: 'Novo' });
+    const column = page.getByRole('region', { name: 'Quer comprar' });
+    const list = column.getByRole('group', { name: 'Quer comprar' });
     await expect(column.getByRole('link', { name: 'Negociação 100', exact: true })).toBeAttached();
     await list.focus();
     await expect(list).toBeFocused();

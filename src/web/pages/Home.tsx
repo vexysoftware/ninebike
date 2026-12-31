@@ -42,7 +42,7 @@ export function HomePage() {
   const late = agenda.data?.filter((a) => Date.parse(a.due_at) < now).length ?? 0;
   const top = d?.ranking?.length ? Math.max(...d.ranking.map((r) => Number(r.total))) : 0;
   const months = d?.months;
-  // Proprietário: o mês soma Olist e Ninebike até o corte. Vendedor: os próprios pedidos no Ninebike.
+  // Proprietário: o mês soma o histórico anterior e o Ninebike. Vendedor: os próprios pedidos no Ninebike.
   const sold = months ? { total: months[11].total_cents, orders: months[11].orders, priced: months[11].orders - months[11].without_total, before: months[10].total_cents }
     : d && { total: d.month.total_cents, orders: d.month.orders, priced: d.month.orders, before: d.previous_month.total_cents };
   const growth = sold && sold.before !== '0' ? Math.round((Number(sold.total) / Number(sold.before) - 1) * 100) : null;
@@ -90,7 +90,7 @@ export function HomePage() {
             <p className="dash-value">{d.active_reservations}</p><p className="subtle">Unidades separadas</p>
           </section>}
           {months && <section className="card dash-chart">
-            <div className="card-head"><span className="tile-icon"><Icon name="chart" /></span><h2>Vendas por mês</h2><span className="subtle">Olist e Ninebike</span></div>
+            <div className="card-head"><span className="tile-icon"><Icon name="chart" /></span><h2>Vendas por mês</h2></div>
             <MonthlySales months={months} />
           </section>}
         </div>)}
@@ -104,7 +104,7 @@ export function HomePage() {
                   <Avatar name={r.customer} />
                   <div className="row-main">
                     {r.id ? <Link className="row-title" to={`/app/vendas/${r.id}`}>{r.customer}</Link> : <span className="row-title">{r.customer}</span>}
-                    <span className="row-meta">#{r.number} · {formatDay(r.at)}{r.origin === 'OLIST' && ' · Olist'}</span></div>
+                    <span className="row-meta">#{r.number} · {formatDay(r.at)}</span></div>
                   {r.from_karen && <KarenChip />}
                   <strong className="num">{formatCents(r.total_cents)}</strong>
                 </li>))}</ul>)}

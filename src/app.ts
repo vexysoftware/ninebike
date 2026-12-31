@@ -453,7 +453,7 @@ route('PATCH', '/api/v1/quotes/{id}', async (c) => command(c, 'quote.revise', 'q
 route('POST', '/api/v1/reservations', async (c) => command(c, 'reservation.create', 'reservation_create', [await body(c, S.reservationCreate)], 201));
 route('POST', '/api/v1/quotes/{id}/reservation-release', async (c) => command(c, 'reservation.release', 'reservation_release', [c.params.id]));
 route('POST', '/api/v1/orders', async (c) => command(c, 'order.confirm', 'order_confirm', [await body(c, S.orderCreate)], 201));
-const OLIST_KINDS = ['RECEIVABLE', 'CASH', 'COMMISSION', 'INVOICE', 'PURCHASE_INVOICE', 'RETURN', 'QUOTE', 'CRM'];
+const HISTORY_KINDS = ['RECEIVABLE', 'CASH', 'COMMISSION', 'INVOICE', 'PURCHASE_INVOICE', 'RETURN', 'QUOTE'];
 route('GET', '/api/v1/order-history', async (c) => {
   const filters = { q: c.url.searchParams.get('q')?.trim().slice(0, 120) || null };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
@@ -463,9 +463,9 @@ route('GET', '/api/v1/order-history', async (c) => {
   const next = r.has_more && last ? await encodeCursor([last.ordered_on, last.external_id], filters) : null;
   return json(c, 200, { data: r.data, page: { next_cursor: next, has_more: next !== null }, request_id: c.requestId });
 });
-route('GET', '/api/v1/olist-records', async (c) => {
+route('GET', '/api/v1/history-records', async (c) => {
   const kind = c.url.searchParams.get('kind') ?? '';
-  if (!OLIST_KINDS.includes(kind)) throw new ApiError('VALIDATION_FAILED', { field: 'kind', reason: 'invalid' });
+  if (!HISTORY_KINDS.includes(kind)) throw new ApiError('VALIDATION_FAILED', { field: 'kind', reason: 'invalid' });
   const filters = { kind, q: c.url.searchParams.get('q')?.trim().slice(0, 120) || null };
   const cur = await decodeCursor(c.url.searchParams.get('cursor'), filters);
   const r = await q<{ data: Array<{ happened_on: string | null; external_id: string }>; has_more: boolean; count: number; total_cents: string }>(
@@ -746,13 +746,15 @@ route('POST', '/agent/v1/leads', async (c) => {
 async function hashed(args: Record<string, unknown>) { return { ...args, request_hash: await sha256Hex(canonical(args)) }; }
 route('POST', '/agent/v1/lead-signals', async (c) => {
   const p = await body(c, S.whatsappLeadSignal);
-  const raw = p.mobile_phone.trim();
-  if (!(raw.includes('@') ? /^\d+@(?:s\.whatsapp\.net|c\.us)$/i.test(raw) : /^\+?[\d ()-]+$/.test(raw)))
+  const raw = p.mobile_phone?.trim() || null, email = p.email?.trim().toLowerCase() || null;
+  if (!raw && !email) throw fieldError('mobile_phone', 'phone_or_email_required');
+  if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw fieldError('email', 'invalid_email');
+  if (raw && !(raw.includes('@') ? /^\d+@(?:s\.whatsapp\.net|c\.us)$/i.test(raw) : /^\+?[\d ()-]+$/.test(raw)))
     throw fieldError('mobile_phone', 'verified_phone_required');
   if (p.scheduled_at && (p.kind !== 'VISIT_INTENT' || Date.parse(p.scheduled_at) < Date.parse(p.occurred_at)))
     throw fieldError('scheduled_at', 'invalid_visit_schedule');
   const args = {
-    event_id: p.event_id.toLowerCase(), mobile_e164: agentPhone(raw, 'mobile_phone'),
+    event_id: p.event_id.toLowerCase(), mobile_e164: raw ? agentPhone(raw, 'mobile_phone') : null, ...(email ? { email } : {}),
     kind: p.kind, occurred_at: new Date(p.occurred_at).toISOString(), note: p.note.trim(),
     name: p.name ?? null, product_interest: p.product_interest ?? null, budget_cents: p.budget_cents ?? null,
     expected_purchase_date: p.expected_purchase_date ?? null, scheduled_at: p.scheduled_at ? new Date(p.scheduled_at).toISOString() : null,
@@ -798,11 +800,9 @@ route('GET', '/api/v1/ai-charges', async (c) => ok(c, await q(c, 'ai_charge_list
 route('POST', '/api/v1/ai-charges/{id}/review', async (c) => command(c, 'ai_charge.review', 'ai_charge_review', [c.params.id, await body(c, S.aiChargeReview)]));
 route('GET', '/api/v1/reports/ai', async (c) => ok(c, await q(c, 'ai_report', [rangeParams(c)])));
 route('GET', '/api/v1/reports/whatsapp', async (c) => ok(c, await q(c, 'whatsapp_lead_report', [rangeParams(c)])));
+route('GET', '/api/v1/reports/whatsapp/suspects', async (c) => ok(c, await q(c, 'karen_suspect_sales', [rangeParams(c)])));
 route('GET', '/api/v1/whatsapp-signals', async (c) => ok(c, await q(c, 'whatsapp_signal_list', [rangeParams(c)])));
-route('PATCH', '/api/v1/whatsapp-signals/{id}', async (c) =>
-  command(c, 'whatsapp.signal.update', 'whatsapp_signal_update', [c.params.id, await body(c, S.whatsappSignalUpdate)]));
 route('POST', '/api/v1/admin/ai-commission-rules', async (c) => command(c, 'ai_commission.rule', 'ai_commission_rule_create', [await body(c, S.aiCommissionRule)], 201));
-route('POST', '/api/v1/ai-attributions/{id}/removal', async (c) => command(c, 'ai_attribution.remove', 'ai_attribution_remove', [c.params.id, await body(c, S.reasonOnly)]));
 
 // ---------------------------------------------------------------- loja e cupom
 route('GET', '/api/v1/store', async (c) => ok(c, await q(c, 'store_get')));

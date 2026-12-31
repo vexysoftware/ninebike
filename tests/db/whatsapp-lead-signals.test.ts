@@ -61,18 +61,10 @@ describe('intenção de compra e visita no WhatsApp', () => {
 
     const visit = payload(mobile);
     expect((await send({ ...visit, kind: 'VISIT_INTENT', scheduled_at: new Date(Date.now() + 3600000).toISOString() })).status).toBe(201);
-    const [signal] = await admin`select id, version from integrations.whatsapp_lead_signals where event_id = ${visit.event_id}`;
-    const correction = await call('PATCH', '/api/v1/whatsapp-signals/' + signal.id, { user: owner, body: {
-      expected_version: signal.version, kind: 'WORKSHOP', name: null, product_interest: null, budget_cents: null,
-      expected_purchase_date: null, scheduled_at: null, reason: 'Visita para oficina',
-    } });
-    expect(correction.status).toBe(200);
-    expect(await admin`select state from crm.visits where signal_id = ${signal.id}`).toEqual([{ state: 'CANCELLED' }]);
-    expect((await report()).contacts).not.toContainEqual(expect.objectContaining({ contact_id }));
-    expect((await commissionReport()).visits).toEqual(before.visits);
+    expect((await report()).contacts).toContainEqual(expect.objectContaining({ contact_id, kind: 'VISIT_INTENT' }));
   });
 
-  it('WhatsApp primeiro → reaproveita o cadastro manual pelo número e conta a venda confirmada uma vez', async () => {
+  it('WhatsApp primeiro → reaproveita o cadastro manual pelo número e conta toda compra confirmada, uma vez cada', async () => {
     const mobile = randomMobile();
     const signal = payload(`55${mobile.replace(/\D/g, '')}@s.whatsapp.net`);
     const first = await send(signal);
@@ -90,7 +82,7 @@ describe('intenção de compra e visita no WhatsApp', () => {
     const repeat = await sell(contact_id);
     const result = await report();
     expect(result.orders).toContainEqual(expect.objectContaining({ order_id, contact_id, kind: 'PURCHASE_INTENT' }));
-    expect(result.orders).not.toContainEqual(expect.objectContaining({ order_id: repeat }));
+    for (const id of [order_id, repeat]) expect(result.orders.filter((o: { order_id: string }) => o.order_id === id)).toHaveLength(1);
   });
 
   it('loja primeiro → consegue ver o interesse de visita sem horário e ignora celular compartilhado', async () => {
@@ -104,7 +96,8 @@ describe('intenção de compra e visita no WhatsApp', () => {
     const result = await report();
     expect(result.contacts).not.toContainEqual(expect.objectContaining({ contact_id }));
     expect(result.contacts).not.toContainEqual(expect.objectContaining({ contact_id: other }));
-    expect(result.orders).not.toContainEqual(expect.objectContaining({ order_id }));
+    // O cartão da conversa é deste cliente: outro cadastro com o mesmo celular não tira a venda da Karen.
+    expect(result.orders).toContainEqual(expect.objectContaining({ order_id }));
   });
 
   it('exclui pedido anterior ao sinal e restringe o relatório e a entrada', async () => {

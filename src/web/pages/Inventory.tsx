@@ -97,7 +97,7 @@ export function Photo({ id, size = 40, type }: { id: string | null; size?: numbe
 }
 
 const typeLabel = (t: Product['type']) => (t === 'BIKE' ? 'Bike' : t === 'ACCESSORY' ? 'Acessório' : t === 'SERVICE' ? 'Serviço' : null);
-// Bicicleta que veio do Olist é controlada por quantidade, mas continua sendo bike na tela.
+// Bicicleta importada é controlada por quantidade, mas continua sendo bike na tela.
 const shownType = (p: Product): Product['type'] => (p.is_bike ? 'BIKE' : p.type);
 const typeIcon = (t?: Product['type']) => (t === 'ACCESSORY' ? 'box' : t === 'SERVICE' ? 'list' : 'bike');
 function stockLevel(p: Product): ['ok' | 'low' | 'out' | 'unknown', string] {
@@ -373,7 +373,7 @@ export function ProductDetailPage() {
               <tbody>{d.movements.map((m) => (
                 <tr key={m.id}><td className="subtle">{formatInstant(m.created_at)}</td><td>{MOVE[m.kind] ?? m.kind}</td>
                   <td className="num">{m.quantity_delta > 0 ? `+${m.quantity_delta}` : `−${-m.quantity_delta}`}</td>
-                  <td className="mono">{m.unit_code ?? '—'}</td><td>{m.reason}</td><td>{m.actor_name}</td>
+                  <td className="mono">{m.unit_code ?? '—'}</td><td>{m.reason.replace(/^Saldo trazido do Olist/, 'Saldo inicial')}</td><td>{m.actor_name}</td>
                   <td className="num">{m.cost_snapshot_cents ? formatCents(m.cost_snapshot_cents) : '—'}</td></tr>))}</tbody>
             </table></div>
           )}
@@ -561,7 +561,7 @@ function ArchiveDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
     }}>
       <ul style={{ margin: '0 0 12px', paddingLeft: 18, display: 'grid', gap: 4 }}>
         <li>Deixa de aparecer na busca, na venda rápida e em novas propostas e entradas.</li>
-        <li>Vendas, movimentos de estoque e o SKU <strong>{p.sku}</strong> ficam preservados.</li>
+        <li>Vendas, movimentos de estoque e o SKU <strong>{displaySku(p.sku)}</strong> ficam preservados.</li>
         {p.counts.known && (p.counts.physical_on_hand ?? 0) > 0 && <li>Ainda há <strong>{p.counts.physical_on_hand}</strong> em estoque físico. Confira antes de retirar.</li>}
         <li>Dá para restaurar depois, pela página do produto.</li>
       </ul>
@@ -578,7 +578,7 @@ function RestoreDialog({ p, onClose }: { p: ProductDetail; onClose: (r?: boolean
         { success: p.migration_pending ? 'Produto de volta à lista a conferir.' : 'Produto de volta ao catálogo.' })) onClose();
     }}>
       {p.migration_pending
-        ? <p>O produto veio do Olist e o estoque dele ainda não foi conferido. Ele volta para a lista <strong>A conferir</strong>, com o mesmo SKU e histórico. A venda fica liberada depois de <strong>Conferir estoque</strong>.</p>
+        ? <p>O produto foi importado e o estoque dele ainda não foi conferido. Ele volta para a lista <strong>A conferir</strong>, com o mesmo SKU e histórico. A venda fica liberada depois de <strong>Conferir estoque</strong>.</p>
         : <p>O produto volta à busca, à venda rápida e às propostas, com o mesmo SKU e histórico. Confira preço e estoque antes de vender.</p>}
     </StockDialog>
   );

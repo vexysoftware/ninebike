@@ -78,7 +78,7 @@ describe('registros do Olist', () => {
     const tag = `Cliente ${n()}`;
     for (let i = 0; i < 3; i++) await admin`insert into integrations.olist_records (kind, external_id, number, happened_on, party_name, status, amount_cents, source)
       values ('RECEIVABLE', ${n()}, ${String(i)}, ${i === 0 ? null : `2026-12-0${i}`}, ${tag}, 'Em aberto', 100, '{}')`;
-    const get = (extra = '') => call('GET', `/api/v1/olist-records?kind=RECEIVABLE&q=${encodeURIComponent(tag)}&limit=2${extra}`, { user: seller });
+    const get = (extra = '') => call('GET', `/api/v1/history-records?kind=RECEIVABLE&q=${encodeURIComponent(tag)}&limit=2${extra}`, { user: seller });
     const first = await get();
     expect(first.body).toMatchObject({ count: 3, total_cents: '300' });
     expect(first.body.data.map((r: { number: string }) => r.number)).toEqual(['2', '1']);
@@ -88,9 +88,9 @@ describe('registros do Olist', () => {
   });
 
   it('comissões só para o proprietário e área desconhecida é recusada', async () => {
-    expect((await call('GET', '/api/v1/olist-records?kind=COMMISSION', { user: owner })).status).toBe(200);
-    expect((await call('GET', '/api/v1/olist-records?kind=COMMISSION', { user: seller })).status).toBe(403);
-    expect((await call('GET', '/api/v1/olist-records?kind=OUTRA', { user: owner })).status).toBe(422);
+    expect((await call('GET', '/api/v1/history-records?kind=COMMISSION', { user: owner })).status).toBe(200);
+    expect((await call('GET', '/api/v1/history-records?kind=COMMISSION', { user: seller })).status).toBe(403);
+    expect((await call('GET', '/api/v1/history-records?kind=OUTRA', { user: owner })).status).toBe(422);
   });
 });
 

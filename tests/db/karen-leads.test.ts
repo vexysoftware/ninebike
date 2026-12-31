@@ -54,17 +54,19 @@ describe('Karen → Negociações', () => {
     expect(notes).toHaveLength(2);
   });
 
-  it('não cria cartão com celular em dois cadastros, cliente inativo ou loja sem responsável', async () => {
+  it('celular em dois cadastros ou cliente inativo ainda gera um cartão só; loja sem responsável não gera', async () => {
     const shared = randomMobile();
     for (const name of ['Ana', 'Bia']) await call('POST', '/api/v1/contacts', { user: owner, body: { name, mobile_phone: shared } });
     await send(shared);
-    for (const c of await contacts(shared)) expect(await cards(c.id)).toHaveLength(0);
+    await send(shared);
+    const perContact = await Promise.all((await contacts(shared)).map(async (c) => (await cards(c.id)).length));
+    expect(perContact.sort()).toEqual([0, 1]);
 
     const inactive = randomMobile();
     const id = (await call('POST', '/api/v1/contacts', { user: owner, body: { name: 'Inativo', mobile_phone: inactive } })).body.data.id;
     await admin`update crm.contacts set directory_status = 'inactive' where id = ${id}`;
     await send(inactive);
-    expect(await cards(id)).toHaveLength(0);
+    expect(await cards(id)).toHaveLength(1);
 
     await setLeadOwner(null);
     const orphan = randomMobile();
@@ -85,9 +87,9 @@ describe('Karen → Negociações', () => {
     const first = await sell(created.id);
     const second = await sell(created.id);
     const origin = async (order: string) => (await call('GET', `/api/v1/orders/${order}`, { user: seller })).body.data.from_karen;
-    expect([await origin(first), await origin(second)]).toEqual([true, false]);
+    expect([await origin(first), await origin(second)]).toEqual([true, true]);
     const report = (await call('GET', '/api/v1/reports/whatsapp', { user: owner })).body.data.orders.map((o: { order_id: string }) => o.order_id);
-    expect([report.includes(first), report.includes(second)]).toEqual([true, false]);
+    expect([report.includes(first), report.includes(second)]).toEqual([true, true]);
 
     // Quem já comprou não é sobrescrito por um cadastro novo com o mesmo celular.
     const other = await call('POST', '/api/v1/contacts', { user: seller, body: { name: 'Outra pessoa', mobile_phone: mobile } });

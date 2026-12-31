@@ -30,10 +30,10 @@ beforeAll(async () => { owner = await makeUser('OWNER'); seller = await makeUser
 describe('mover cartões', () => {
   it('ordem dentro da etapa persiste após recarregar (âncora antes/depois)', async () => {
     const a = await newOpp(seller, 'Ordem A'); const b = await newOpp(seller, 'Ordem B'); const c = await newOpp(seller, 'Ordem C');
-    let novo = await stage(seller, 'Novo');
+    let novo = await stage(seller, 'Quer comprar');
     const r = await move(seller, c, novo, novo, { before_opportunity_id: a });
     expect(r.status).toBe(200);
-    novo = await stage(seller, 'Novo');
+    novo = await stage(seller, 'Quer comprar');
     const ids = novo.cards.map((x) => x.id).filter((id) => [a, b, c].includes(id));
     expect(ids).toEqual([c, a, b]);
     await assertContiguous();
@@ -41,9 +41,9 @@ describe('mover cartões', () => {
 
   it('dois movimentos concorrentes do mesmo cartão com as mesmas versões: um grava, outro 409', async () => {
     const id = await newOpp(seller, 'Disputa');
-    const novo = await stage(seller, 'Novo');
-    const contato = await stage(seller, 'Contato');
-    const qualif = await stage(seller, 'Qualificação');
+    const novo = await stage(seller, 'Quer comprar');
+    const contato = await stage(seller, 'Vai à loja');
+    const qualif = await stage(seller, 'Comprou');
     const [r1, r2] = await Promise.all([move(seller, id, contato, novo), move(seller, id, qualif, novo)]);
     expect([r1.status, r2.status].sort()).toEqual([200, 409]);
     const [row] = await admin`select stage_id from crm.opportunities where id = ${id}`;
@@ -53,7 +53,7 @@ describe('mover cartões', () => {
 
   it('cartões diferentes para a mesma etapa com cards_version antiga: o segundo reconsulta (409)', async () => {
     const x = await newOpp(seller, 'Paralelo X'); const y = await newOpp(seller, 'Paralelo Y');
-    const novo = await stage(seller, 'Novo'); const prop = await stage(seller, 'Proposta');
+    const novo = await stage(seller, 'Quer comprar'); const prop = await stage(seller, 'Vai à loja');
     const [r1, r2] = await Promise.all([move(seller, x, prop, novo), move(seller, y, prop, novo)]);
     expect([r1.status, r2.status].sort()).toEqual([200, 409]);
     await assertContiguous();
@@ -62,7 +62,7 @@ describe('mover cartões', () => {
   it('Perdido exige motivo; mover não cria nenhum efeito financeiro/estoque', async () => {
     const id = await newOpp(seller, 'Perda');
     const [{ n: before }] = await admin`select count(*)::int n from inventory.inventory_movements`;
-    const novo = await stage(seller, 'Novo'); const perdido = await stage(seller, 'Perdido');
+    const novo = await stage(seller, 'Quer comprar'); const perdido = await stage(seller, 'Não comprou');
     expect((await move(seller, id, perdido, novo)).status).toBe(422);
     const ok = await move(seller, id, perdido, novo, { loss_reason: 'Comprou em outra loja' });
     expect(ok.status).toBe(200);
@@ -76,7 +76,7 @@ describe('mover cartões', () => {
   it('vendedor move cartão da mesma loja', async () => {
     const other = await makeUser('SELLER');
     const id = await newOpp(other, 'Alheio');
-    const novo = await stage(other, 'Novo'); const contato = await stage(other, 'Contato');
+    const novo = await stage(other, 'Quer comprar'); const contato = await stage(other, 'Vai à loja');
     expect((await move(seller, id, contato, novo)).status).toBe(200);
   });
 });
@@ -94,7 +94,7 @@ describe('colunas (OWNER)', () => {
     await call('POST', '/api/v1/pipeline-stages/reorder', { user: owner, body: { stages: [...cur].reverse().map((s) => ({ id: s.id, expected_version: s.version })) } });
   });
   it('arquivar etapa ocupada é negado; criar/renomear/arquivar vazia funciona', async () => {
-    const novo = await stage(owner, 'Novo');
+    const novo = await stage(owner, 'Quer comprar');
     expect((await call('POST', `/api/v1/pipeline-stages/${novo.id}/archive`, { user: owner, body: { expected_version: novo.version } })).status).toBe(422);
     const c = await call('POST', '/api/v1/pipeline-stages', { user: owner, body: { name: 'Test-drive', position: 2, kind: 'OPEN' } });
     expect(c.status).toBe(201);
@@ -112,7 +112,7 @@ it('continua a mesma etapa com o cursor do quadro e preserva a busca', async () 
   const a = await newOpp(seller, 'Paginação QA A');
   const b = await newOpp(seller, 'Paginação QA B');
   const first = await call('GET', '/api/v1/pipeline-stages?limit=1&q=Paginação%20QA', { user: seller });
-  const novo = first.body.data.find((s: Stage) => s.name === 'Novo');
+  const novo = first.body.data.find((s: Stage) => s.name === 'Quer comprar');
   expect(novo.cards.map((c: { id: string }) => c.id)).toEqual([a]);
   expect(novo.next_cursor).toBeTruthy();
   const next = await call('GET', `/api/v1/pipeline-stages/${novo.id}/opportunities?limit=1&q=Paginação%20QA&cursor=${encodeURIComponent(novo.next_cursor)}`, { user: seller });

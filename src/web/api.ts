@@ -157,6 +157,9 @@ const REASONS: Record<string, string> = {
 
   inactive_contact: 'Reative o cadastro antes de iniciar um novo atendimento ou venda.',
   receive_by_installment: 'Registre a baixa da parcela em Contas a receber.',
+  buyer_identification_required: 'Venda a partir de R$ 500 precisa do celular ou do e-mail de quem comprou. Escolha o cliente ou cadastre um novo.',
+  card_moved_by_karen: 'Este cartão é movido pela Karen e pela venda registrada.',
+  charge_already_reviewed: 'Esta cobrança já foi conferida.',
   order_unavailable_for_schedule: 'Este pedido já tem parcelas, tem recebimentos ou está encerrado.',
   installments_exceed_cents: 'O valor é baixo demais para o número de parcelas.',
   due_before_issued: 'A data final precisa ser igual ou posterior à data inicial.',
@@ -180,7 +183,7 @@ const REASONS: Record<string, string> = {
   product_type_required: 'Defina se o item é bike, acessório ou serviço antes de restaurar.',
   already_archived: 'Este produto já está fora do catálogo. Atualize a página.',
   not_archived: 'Este produto já está no catálogo. Atualize a página.',
-  workshop_delete_imported_history: 'Esta ordem veio do Olist e faz parte do histórico. Ela não pode ser apagada.',
+  workshop_delete_imported_history: 'Esta ordem foi importada e faz parte do histórico. Ela não pode ser apagada.',
   workshop_delete_completed: 'Ordens finalizadas não podem ser apagadas.',
   workshop_delete_in_progress: 'O serviço já começou. Use Cancelar ordem e informe o motivo.',
   workshop_delete_not_creator: 'Só quem criou a ordem, a gerência ou o proprietário podem apagá-la.', already_member: 'já pertence à equipe',

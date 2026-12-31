@@ -231,11 +231,10 @@ Para a operação em que a loja registra os clientes e confirma as vendas presen
 
 Desde 31/12/2026 (`20261231000200_karen_leads.sql`), cada `PURCHASE_INTENT` ou `VISIT_INTENT` também vira negociação, sem mudança no n8n:
 
-- Celular novo: cria o cliente e um cartão na primeira etapa, para o **responsável pelos novos leads**. Sem nome, o cadastro recebe `Cliente WhatsApp` e o final do celular.
-- Cliente com negociação aberta: acrescenta o resumo ao cartão existente.
-- O vendedor vê o cartão com o selo **Karen**, o resumo da conversa e a tarefa **Chamar cliente atendido pela Karen**.
-- Não cria cartão: celular em mais de um cadastro, cliente inativo, cadastro do Olist em revisão ou loja sem responsável. Em **Vendas IA → Intenções**, esses casos aparecem como **Sem cartão**.
-- Ao cadastrar na loja um celular que a Karen já registrou, o sistema completa esse cadastro enquanto ele não tiver compras.
+- Pessoa nova: cria o cliente e um cartão para o **responsável pelos novos leads**. Um cartão por cliente.
+- **Quadro (`20261231000600_karen_moves_cards.sql`):** `PURCHASE_INTENT` deixa o cartão em **Quer comprar** e `VISIT_INTENT` leva para **Vai à loja**. Venda registrada leva para **Comprou**; venda cancelada devolve. Sem conversa há 30 dias vai para **Não comprou** e volta se a pessoa falar de novo. Ninguém da loja move esses cartões.
+- **Venda da Karen (`20261231000500_karen_records_locked.sql`):** conta toda compra em até 90 dias em que o celular **ou** o e-mail do comprador é o da conversa. Valem o que foi gravado no pedido, o cadastro, as pessoas vinculadas e outros cadastros com o mesmo celular, e-mail ou CPF. A venda é reconhecida na hora e fica gravada em `integrations.karen_sales`.
+- **Proteção:** conversa, atribuição e venda reconhecida não podem ser alteradas nem apagadas, nem pelo proprietário. Venda a partir de R$ 500 exige celular ou e-mail do comprador. **Vendas IA → Vendas para conferir** mostra ao proprietário vendas com número parecido, mesmo nome, pedido da Karen cancelado e refeito, e celular repetido em vários cadastros.
 - Uma falha ao criar o cartão não impede o registro da intenção.
 
 ### O que registrar
@@ -243,7 +242,8 @@ Desde 31/12/2026 (`20261231000200_karen_leads.sql`), cada `PURCHASE_INTENT` ou `
 | Campo | Origem e regra |
 | --- | --- |
 | `event_id` | UUID determinístico por instância, ID da mensagem e tipo de evento |
-| `mobile_phone` | Celular verificado da mensagem recebida, em E.164 ou JID de telefone |
+| `mobile_phone` | Celular verificado da mensagem recebida, em E.164 ou JID de telefone. Obrigatório quando não houver `email` |
+| `email` | E-mail informado na conversa. Pode ir junto com o celular ou sozinho |
 | `kind` | `PURCHASE_INTENT` para compromisso de compra de bicicleta ou produto de balcão. `VISIT_INTENT` para ida à loja com objetivo comercial, como ver, testar ou comprar. |
 | `occurred_at` | Horário original da mensagem, em ISO 8601 UTC (`Z`) |
 | `note` | Até 2.400 caracteres. Registre em 3 a 5 frases o objetivo, o produto, o que ficou combinado, as condições mencionadas e o próximo passo. Inclua apenas fatos da conversa. |
@@ -252,7 +252,7 @@ Desde 31/12/2026 (`20261231000200_karen_leads.sql`), cada `PURCHASE_INTENT` ou `
 
 Perguntas genéricas de preço, horário ou endereço não disparam o evento. Oficina, revisão, conserto, diagnóstico, garantia, instalação e troca de peças pela equipe de mecânica seguem como atendimento, inclusive com orçamento ou horário confirmado. Quando uma conversa também confirmar uma compra independente, resuma somente os fatos dessa compra. Guarde o contexto comercial sem a transcrição e sem solicitar CPF ou e-mail no WhatsApp.
 
-O proprietário pode corrigir a classificação para **Oficina** em **Vendas IA → Intenções**. O motivo e a classificação anterior ficam na auditoria. O resumo da Karen fica disponível para leitura, e o registro é preservado. Registros de oficina ficam fora de **Vendas e clientes** e a visita comercial ainda agendada é cancelada.
+A classificação feita pela Karen não pode ser corrigida na loja. Registros de oficina ficam fora de **Vendas e clientes**.
 
 ### Onde conectar
 

@@ -132,8 +132,8 @@ console.log(`✓ ${contacts.length} clientes`);
 // ---------------------------------------------------------------- negociações espalhadas pelas etapas
 const stages = await call(owner, 'GET', '/api/v1/pipeline-stages?limit=100');
 const byName = Object.fromEntries(stages.map((s) => [s.name, s]));
-const plan = ['Novo', 'Novo', 'Novo', 'Contato', 'Contato', 'Contato', 'Contato', 'Qualificação', 'Qualificação', 'Qualificação', 'Proposta', 'Proposta', 'Proposta',
-  'Negociação', 'Negociação', 'Aguardando pagamento', 'Ganho', 'Ganho', 'Ganho', 'Perdido', 'Perdido', 'Novo', 'Contato', 'Proposta', 'Qualificação', 'Negociação', 'Novo', 'Contato'];
+const plan = ['Quer comprar', 'Quer comprar', 'Quer comprar', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Vai à loja',
+  'Quer comprar', 'Quer comprar', 'Vai à loja', 'Comprou', 'Comprou', 'Comprou', 'Não comprou', 'Não comprou', 'Quer comprar', 'Vai à loja', 'Vai à loja', 'Vai à loja', 'Quer comprar', 'Quer comprar', 'Vai à loja'];
 const tagsBy = [['Urbana'], ['Test ride'], ['Cartão 10x'], ['Indicação'], ['Mountain', 'Test ride'], ['Entrega'], [], ['Cargo'], ['Retorno']];
 const bikes = products.filter((p) => p.type === 'BIKE');
 const activityText = ['Cliente pediu fotos da cor grafite.', 'Ligou perguntando sobre autonomia da bateria.', 'Agendou test ride para sábado às 10h.',
@@ -157,7 +157,7 @@ for (let i = 0; i < Math.min(plan.length, contacts.length); i++) {
 }
 // Move em ordem para respeitar as versões das colunas.
 for (const o of opps) {
-  if (o.target === 'Novo') continue;
+  if (o.target === 'Quer comprar') continue;
   const fresh = await call(owner, 'GET', '/api/v1/pipeline-stages?limit=100');
   const from = fresh.find((s) => s.cards.some((c) => c.id === o.id));
   const card = from?.cards.find((c) => c.id === o.id);
