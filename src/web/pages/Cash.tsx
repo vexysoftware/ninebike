@@ -154,7 +154,7 @@ export function QuickSalePage() {
                 <td><input aria-label={`Desconto de ${l.product.name}`} className="input" style={{ width: 120 }} inputMode="decimal" value={l.discount} onChange={(e) => { const n = [...lines]; n[i] = { ...l, discount: e.target.value }; setLines(n); }} /></td>
                 <td><button className="btn btn-ghost btn-sm" onClick={() => setLines(lines.filter((_, j) => j !== i))}>Remover</button></td></tr>))}</tbody>
           </table></div>)}
-        <details className="more"><summary>Frete</summary><Field label="Frete (R$)" optional>{(p) => <input {...p} className="input" inputMode="decimal" value={freight} onChange={(e) => setFreight(e.target.value)} />}</Field></details>
+        <details className="more"><summary>Cobrar frete</summary><Field label="Valor do frete (R$)" optional>{(p) => <input {...p} className="input" inputMode="decimal" value={freight} onChange={(e) => setFreight(e.target.value)} />}</Field></details>
       </section>
       </div>
       <section className="card pdv-checkout">

@@ -54,6 +54,20 @@ describe('Karen → Negociações', () => {
     expect(notes).toHaveLength(2);
   });
 
+  it('e-mail contado depois completa o cadastro do cliente, sem trocar o que já existe', async () => {
+    const mobile = randomMobile(), email = `ana-${mobile.slice(-6)}@exemplo.com`;
+    const read = async () => (await admin`select id, email from crm.contacts where mobile_e164 = ${e164(mobile)}`);
+    await send(mobile, { name: 'Ana' });
+    expect(await read()).toMatchObject([{ email: null }]);
+    await send(mobile, { email });
+    expect(await read()).toMatchObject([{ email }]);
+    await send(mobile, { email: 'outro@exemplo.com' });
+    const [c, ...others] = await read();
+    expect(others).toEqual([]);
+    expect(c.email).toBe(email);
+    expect(await cards(c.id)).toHaveLength(1);
+  });
+
   it('celular em dois cadastros ou cliente inativo ainda gera um cartão só; loja sem responsável não gera', async () => {
     const shared = randomMobile();
     for (const name of ['Ana', 'Bia']) await call('POST', '/api/v1/contacts', { user: owner, body: { name, mobile_phone: shared } });

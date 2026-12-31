@@ -77,6 +77,7 @@ test('dono convida vendedora e ela opera o catálogo compartilhado', async ({ pa
   const seller = await ctx.newPage();
   await login(seller, sellerEmail);
   await seller.getByRole('button', { name: 'Gestão', exact: true }).click();
+  await seller.getByRole('button', { name: 'Estoque', exact: true }).click();
   await expect(seller.getByRole('link', { name: 'Configurações' })).toBeVisible();
   await expect(seller.getByRole('link', { name: 'Fornecedores' })).toBeVisible();
   await expect(seller.getByRole('link', { name: 'Financeiro' })).toBeVisible();

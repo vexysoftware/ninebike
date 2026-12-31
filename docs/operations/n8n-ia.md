@@ -223,7 +223,7 @@ Base da comissão:
 - vendas (sem frete) desses clientes confirmadas dentro da janela configurada (padrão de 90 dias desde o primeiro contato);
 - mais as cobranças da IA pagas e confirmadas que não viraram pedido.
 
-O percentual e a janela são definidos pelo proprietário em **Gestão → Resultados do WhatsApp → Comissões e cobranças**. O proprietário também pode **contestar** um cliente, com motivo registrado.
+O percentual e a janela são definidos pelo proprietário em **Vendas → Vendas IA → Comissões e cobranças**. Conversas, atribuições e vendas reconhecidas não podem ser alteradas nem apagadas por ninguém da loja.
 
 ## 10. Atendimento no WhatsApp, venda presencial
 
@@ -243,14 +243,14 @@ Desde 31/12/2026 (`20261231000200_karen_leads.sql`), cada `PURCHASE_INTENT` ou `
 | --- | --- |
 | `event_id` | UUID determinístico por instância, ID da mensagem e tipo de evento |
 | `mobile_phone` | Celular verificado da mensagem recebida, em E.164 ou JID de telefone. Obrigatório quando não houver `email` |
-| `email` | E-mail informado na conversa. Pode ir junto com o celular ou sozinho |
+| `email` | E-mail que o próprio cliente informou na conversa. Opcional: o celular é o dado principal. Completa o cadastro que está sem e-mail e nunca troca um já preenchido. Não envie JID de WhatsApp, e-mail de terceiros nem repasse o e-mail ao grupo da equipe |
 | `kind` | `PURCHASE_INTENT` para compromisso de compra de bicicleta ou produto de balcão. `VISIT_INTENT` para ida à loja com objetivo comercial, como ver, testar ou comprar. |
 | `occurred_at` | Horário original da mensagem, em ISO 8601 UTC (`Z`) |
 | `note` | Até 2.400 caracteres. Registre em 3 a 5 frases o objetivo, o produto, o que ficou combinado, as condições mencionadas e o próximo passo. Inclua apenas fatos da conversa. |
 | `name`, `product_interest`, `budget_cents`, `expected_purchase_date` | Envie só os dados informados na conversa. Preço em centavos como texto e data no formato `AAAA-MM-DD` |
 | `scheduled_at` | Só para `VISIT_INTENT` com data e hora combinadas, em ISO 8601 UTC |
 
-Perguntas genéricas de preço, horário ou endereço não disparam o evento. Oficina, revisão, conserto, diagnóstico, garantia, instalação e troca de peças pela equipe de mecânica seguem como atendimento, inclusive com orçamento ou horário confirmado. Quando uma conversa também confirmar uma compra independente, resuma somente os fatos dessa compra. Guarde o contexto comercial sem a transcrição e sem solicitar CPF ou e-mail no WhatsApp.
+Perguntas genéricas de preço, horário ou endereço não disparam o evento. Oficina, revisão, conserto, diagnóstico, garantia, instalação e troca de peças pela equipe de mecânica seguem como atendimento, inclusive com orçamento ou horário confirmado. Quando uma conversa também confirmar uma compra independente, resuma somente os fatos dessa compra. Guarde o contexto comercial sem a transcrição e sem solicitar CPF. O e-mail é um convite, feito uma vez, sem insistir.
 
 A classificação feita pela Karen não pode ser corrigida na loja. Registros de oficina ficam fora de **Vendas e clientes**.
 
@@ -263,7 +263,7 @@ A classificação feita pela Karen não pode ser corrigida na loja. Registros de
 
 ### Conferência
 
-Em **Gestão → Resultados do WhatsApp**, os contatos aparecem na seção **Clientes atendidos pelo WhatsApp** quando houver um único cadastro de cliente para o telefone. O nome do cadastro da loja é o exibido. Um celular em dois contatos ativos fica fora da associação até a duplicidade ser resolvida. Na aba **Atendimentos**, proprietários podem corrigir os dados comerciais e consultar o histórico com autor, horário, motivo e valores antes e depois da correção.
+Em **Vendas → Vendas IA**, os contatos aparecem na seção **Clientes atendidos pelo WhatsApp** quando houver um único cadastro de cliente para o telefone. O nome do cadastro da loja é o exibido. Um celular em dois contatos ativos fica fora da associação até a duplicidade ser resolvida. Na aba **Atendimentos**, proprietários podem corrigir os dados comerciais e consultar o histórico com autor, horário, motivo e valores antes e depois da correção.
 
 **Vendas após atendimento no WhatsApp** mostra o primeiro pedido presencial confirmado depois de cada sinal, dentro de 90 dias. O telefone usado no pedido precisa continuar associado a um único cliente. Pedidos cancelados ou anteriores à intenção ficam fora. As regras de comissão, recebimentos e cobrança existentes continuam independentes.
 
@@ -282,6 +282,6 @@ Quando a Karen **confirmar dia e hora** com o cliente, envie o sinal com `kind: 
 - **Com `scheduled_at`:** vira compromisso em **Visitas** e na ficha do cliente, mostrado no horário de Brasília. Isso só acontece quando o celular pertence a um único cliente.
 - **Sem `scheduled_at`** (cliente só disse que quer passar na loja): fica apenas no histórico de atendimento da ficha. Não cria compromisso.
 - **Reenvio:** reenviar o mesmo `event_id` não duplica. Um evento novo com o mesmo cliente e o mesmo horário também não duplica.
-- **Número compartilhado** (mais de um cadastro com o mesmo celular): não há vínculo automático. O sinal fica registrado e a equipe vincula manualmente.
-- **Remarcação:** envie um novo evento com o novo horário. O compromisso antigo continua na agenda até a equipe marcar o resultado. Se a remarcação for frequente, a equipe pode corrigir o sinal em Resultados do WhatsApp; quando o proprietário edita o horário ali, o compromisso acompanha.
+- **Número compartilhado** (mais de um cadastro com o mesmo celular): o compromisso não é vinculado sozinho. O sinal fica registrado e a venda continua sendo reconhecida pelo celular ou pelo e-mail.
+- **Remarcação:** envie um novo evento com o novo horário. O compromisso antigo continua na agenda até a equipe marcar o resultado. O registro da conversa não é editado.
 - **Testes:** use apenas conversas e números fictícios. Não use números de clientes reais nem o grupo de avisos.

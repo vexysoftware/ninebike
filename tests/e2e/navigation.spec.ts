@@ -6,11 +6,13 @@ test('menu rola sem mover a página e mantém o perfil à vista', async ({ page 
   await login(page, 'dono@ninebike.local');
   const nav = page.locator('.sidebar nav');
   const signOut = page.getByRole('button', { name: 'Sair da conta' });
-  await nav.getByText('Atendimento', { exact: true }).click();
+  await nav.getByText('Clientes', { exact: true }).click();
   await expect(nav.getByRole('link', { name: 'Configurações' })).toBeVisible();
   await expect(nav.locator('#nav-gestao').getByRole('link', { name: 'Configurações' })).toHaveCount(0);
   await nav.getByText('Gestão', { exact: true }).click();
   await expect(signOut).toBeInViewport();
+  // O painel cresce enquanto carrega e o navegador ajusta a rolagem: mede só depois de pronto.
+  await expect(page.locator('main .skeleton')).toHaveCount(0);
   const initialScroll = await page.evaluate(() => window.scrollY);
   await nav.hover();
   await page.mouse.wheel(0, 750);
@@ -18,6 +20,19 @@ test('menu rola sem mover a página e mantém o perfil à vista', async ({ page 
   await page.mouse.wheel(0, 2200);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(initialScroll);
   await expect(signOut).toBeInViewport();
+});
+
+test('sair da conta pede confirmação', async ({ page }) => {
+  await login(page, 'dono@ninebike.local');
+  const signOut = page.getByRole('button', { name: 'Sair da conta' });
+  const ask = page.getByRole('dialog', { name: 'Sair da conta?' });
+  await signOut.click();
+  await ask.getByRole('button', { name: 'Continuar aqui' }).click();
+  await expect(ask).toBeHidden();
+  await expect(signOut).toBeVisible();
+  await signOut.click();
+  await ask.getByRole('button', { name: 'Sair', exact: true }).click();
+  await expect(page).toHaveURL(/\/app\/entrar/);
 });
 
 test('o tema alterna entre claro e escuro, persiste e preserva a tela', async ({ page }) => {
@@ -44,7 +59,7 @@ test('o tema alterna entre claro e escuro, persiste e preserva a tela', async ({
   await expect(menu).toBeFocused();
 });
 
-test('a largura do menu ajusta por arraste e teclado, recolhe em ícones e persiste', async ({ page }) => {
+test('a largura do menu ajusta por arraste e teclado, some ao recolher e persiste', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await login(page, 'dono@ninebike.local');
   const sidebar = page.locator('.sidebar');
@@ -63,13 +78,18 @@ test('a largura do menu ajusta por arraste e teclado, recolhe em ícones e persi
   await page.keyboard.press('ArrowRight');
   await expect(handle).toHaveAttribute('aria-valuenow', '336');
   await page.getByRole('button', { name: 'Recolher menu' }).click();
-  await expect.poll(width).toBe(72);
-  await sidebar.getByRole('link', { name: 'Financeiro' }).click();
-  await expect(page.getByRole('heading', { name: 'Financeiro', level: 1 })).toBeVisible();
+  // Recolhido, não sobra ícone nem logo: só o botão de abrir.
+  await expect(sidebar.getByRole('link')).toHaveCount(0);
+  await expect(page.locator('.brand-mark')).toBeHidden();
+  await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeFocused();
   await page.getByRole('button', { name: 'Expandir menu' }).click();
   await expect.poll(width).toBe(336);
   await handle.dblclick();
   await expect.poll(width).toBe(200);
+  await page.getByRole('button', { name: 'Recolher menu' }).click();
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Expandir menu' })).toBeVisible();
+  await expect(sidebar.getByRole('link')).toHaveCount(0);
 });
 
 test('a busca rápida abre pelo teclado e leva à tela escolhida', async ({ page }) => {
