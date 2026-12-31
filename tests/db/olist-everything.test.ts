@@ -115,7 +115,28 @@ describe('venda da Karen lançada no Olist', () => {
     expect((await talked(mobile)).status).toBe(201);
     await olistOrder(c.external, 'Cancelado');
     const number = await olistOrder(c.external);
-    expect((await report()).filter((o) => o.contact_id === c.id)).toMatchObject([{ origin: 'OLIST', number, total_cents: '200000' }]);
+    expect((await report()).filter((o) => o.contact_id === c.id)).toMatchObject([{ origin: 'OLIST', number: `Pedido ${number}`, total_cents: '200000' }]);
+  });
+
+  const invoice = (mobile: string, status = 'Pendente', day = today()) => { const id = n();
+    return admin`insert into integrations.olist_records (kind, external_id, number, happened_on, party_name, description, status, amount_cents, source)
+      values ('INVOICE', ${'NFE-' + id}, ${id}, ${day}, 'Comprador da nota', 'NF-e · Venda de mercadorias', ${status}, 850000, ${admin.json({ celular: e164(mobile) })})`.then(() => id); };
+
+  it('pedido em nome de Consumidor Final conta pelo celular da nota', async () => {
+    const mobile = randomMobile();
+    await talked(mobile);
+    await invoice(mobile, 'Cancelada');
+    const id = await invoice(mobile);
+    const [c] = await admin`select id from crm.contacts where mobile_e164 = ${e164(mobile)}`;
+    expect((await report()).filter((o) => o.contact_id === c.id)).toMatchObject([{ origin: 'OLIST', number: `NF-e ${id}`, total_cents: '850000' }]);
+  });
+
+  it('nota e pedido da mesma compra contam uma vez; nota anterior à conversa não conta', async () => {
+    const mobile = randomMobile(); const c = await linked(mobile);
+    await talked(mobile);
+    await invoice(mobile, 'Emitida', '2026-01-05');
+    await olistOrder(c.external); await invoice(mobile);
+    expect((await report()).filter((o) => o.contact_id === c.id)).toHaveLength(1);
   });
 
   it('não conta cliente que não falou com a Karen', async () => {

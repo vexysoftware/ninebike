@@ -194,7 +194,7 @@ function WhatsAppResults({ from, to }: { from: string; to: string }) {
           <thead><tr><th>Pedido</th><th>Cliente</th><th>Data da venda</th><th>Atendimento</th><th className="num">Valor</th></tr></thead>
           <tbody>{orders.map((o) => (
             <tr key={o.origin + o.number}>
-              <td>{o.order_id ? <Link to={`/app/vendas/${o.order_id}`}>#{o.number}</Link> : <>#{o.number}<div className="subtle">Olist</div></>}</td>
+              <td>{o.order_id ? <Link to={`/app/vendas/${o.order_id}`}>#{o.number}</Link> : <>{o.number}<div className="subtle">Olist</div></>}</td>
               <td><Link to={`/app/contatos/${o.contact_id}`}>{o.customer_name}</Link></td>
               <td>{o.origin === 'OLIST' ? formatDay(o.confirmed_at) : formatInstant(o.confirmed_at)}</td><td>{signalLabel(o.kind)}</td><td className="num">{formatCents(o.total_cents)}</td>
             </tr>
