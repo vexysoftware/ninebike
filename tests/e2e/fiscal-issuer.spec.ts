@@ -26,3 +26,20 @@ test('salvar o emitente pede a senha e continua sozinho depois de confirmada', a
   await expect(page.getByText('Emitente salvo.')).toBeVisible();
   expect(sent).toEqual(['RJ', 'RJ']);
 });
+
+test('dados da loja continuam na tela depois de salvar, e salvar de novo não apaga nada', async ({ page }) => {
+  await login(page, 'dono@ninebike.local');
+  await page.goto('/app/configuracoes?secao=loja');
+  const card = page.locator('section.card').filter({ has: page.getByRole('heading', { name: 'Dados da loja e cupom' }) });
+  const line = `Rua Fictícia ${Date.now()}`;
+  const saved = () => page.waitForResponse((r) => r.url().endsWith('/api/v1/admin/store') && r.request().method() === 'PATCH' && r.ok());
+  await card.getByLabel('Endereço').fill(line);
+  for (let i = 0; i < 2; i++) {
+    const reload = page.waitForResponse((r) => r.url().endsWith('/api/v1/store'));
+    await Promise.all([saved(), card.getByRole('button', { name: 'Salvar' }).click()]);
+    await reload;
+    await expect(card.getByLabel('Endereço')).toHaveValue(line);
+  }
+  await page.reload();
+  await expect(card.getByLabel('Endereço')).toHaveValue(line);
+});

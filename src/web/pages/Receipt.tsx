@@ -103,7 +103,7 @@ export function StoreCard() {
       <form className="form-grid" onSubmit={async (e) => {
         e.preventDefault();
         const body = { expected_version: st.data!.version, ...Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'paper_width_mm')), paper_width_mm: Number(f.paper_width_mm) };
-        if (await cmd.run('PATCH', '/api/v1/admin/store', body, { success: 'Dados da loja salvos.' })) { setF(null); st.reload(); }
+        if (await cmd.run('PATCH', '/api/v1/admin/store', body, { success: 'Dados da loja salvos.' })) st.reload();
       }}>
         {input('trade_name', 'Nome da loja', 'Ninebike')}
         {input('document', 'CNPJ', '00.000.000/0001-00')}
